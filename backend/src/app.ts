@@ -3,9 +3,17 @@ import cors from "cors";
 
 import healthRoutes from "./modules/health/health.routes";
 import academicsRoutes from "./modules/academics/academics.routes";
-
+import authRoutes from "./modules/auth/auth.routes";
 import { notFoundMiddleware } from "./middleware/not-found.middleware";
 import { errorMiddleware } from "./middleware/error.middleware";
+import userRoleRoutes from "./modules/users/user-role.routes";
+import examCardRoutes from "./modules/exam-cards/exam-card.routes";
+
+
+
+
+
+
 
 const app = express();
 
@@ -29,7 +37,9 @@ app.get("/", (_req, res) => {
 
 app.use("/api/health", healthRoutes);
 app.use("/api/academics", academicsRoutes);
-
+app.use("/api/auth", authRoutes);
+app.use("/api/users", userRoleRoutes);
+app.use("/api/exam-cards", examCardRoutes);
 // -------------------------
 // 404
 // -------------------------

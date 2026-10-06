@@ -28,7 +28,8 @@ import { validate } from "../../middleware/validate.middleware";
 import { upload } from "../../middleware/upload.middleware";
 import { parseEligibleStudentsFileMiddleware } from "../../middleware/parse-file.middleware";
 import { validateFileData } from "../../middleware/validate-file.middleware";
-
+import { authMiddleware } from "../auth/auth.middleware";
+import { requireClassRepresentative } from "../../middleware/class-rep.middleware";
 import { asyncHandler } from "../../utils/asyncHandler";
 
 const router = Router();
@@ -105,6 +106,8 @@ router.get(
 
 router.post(
   "/class-lists/:id/eligible-students",
+  authMiddleware,
+  requireClassRepresentative,
   validate(classListIdParamsSchema, "params"),
   validate(createEligibleStudentSchema, "body"),
   asyncHandler(createEligibleStudentController)
@@ -116,6 +119,8 @@ router.post(
 
 router.post(
   "/class-lists/:id/eligible-students/upload",
+  authMiddleware,
+  requireClassRepresentative,
   validate(classListIdParamsSchema, "params"),
   upload.single("file"),
   parseEligibleStudentsFileMiddleware,
