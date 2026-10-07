@@ -14,13 +14,13 @@ http://localhost:5001/api
 
 The remote URL is provided by ngrok and may change when the tunnel is restarted.
 
-Current remote URL:
+Current remote URL:https://evergreen-nimbly-skater.ngrok-free.dev/api
 
 TBD
 
 When ngrok is running, the frontend developer should use:
 
-NEXT_PUBLIC_API_URL=https://evergreen-nimbly-skater.ngrok-free.dev/api
+NEXT_PUBLIC_API_URL=<CURRENT_NGROK_URL>/api
 
 Do not hard-code the API URL inside frontend components.
 
@@ -771,7 +771,7 @@ NEXT_PUBLIC_API_URL=http://localhost:5001/api
 
 Remote:
 
-NEXT_PUBLIC_API_URL=https://evergreen-nimbly-skater.ngrok-free.dev/api
+NEXT_PUBLIC_API_URL=<CURRENT_NGROK_URL>/api
 
 Do not hard-code the API URL in frontend components.
 
