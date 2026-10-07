@@ -24,3 +24,37 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* Engineering Hub Marketplace */
+
+.marketplace-slider {
+  width: 100%;
+  overflow: hidden;
+}
+
+.marketplace-track {
+  display: flex;
+  width: max-content;
+  gap: 20px;
+  animation: marketplace-scroll 45s linear infinite;
+}
+
+.marketplace-track:hover {
+  animation-play-state: paused;
+}
+
+@keyframes marketplace-scroll {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    transform: translateX(calc(-50% - 10px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marketplace-track {
+    animation-play-state: paused;
+  }
+}
