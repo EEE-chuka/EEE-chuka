@@ -1,29 +1,53 @@
 # Engineering Hub API Contract
 
-## Base URL
-
-Local:
-
-http://localhost:5001/api
-
-Remote development:
-
-https://evergreen-nimbly-skater.ngrok-free.dev/api
-
-> The ngrok URL may change.
+This document describes the API that the Engineering Hub frontend should use.
 
 ---
 
-## Response Format
+# Base URL
 
-### Success
+## Local development
+
+http://localhost:5001/api
+
+## Remote development
+
+The remote URL is provided by ngrok and may change when the tunnel is restarted.
+
+Current remote URL:
+
+TBD
+
+When ngrok is running, the frontend developer should use:
+
+NEXT_PUBLIC_API_URL=https://evergreen-nimbly-skater.ngrok-free.dev/api
+
+Do not hard-code the API URL inside frontend components.
+
+---
+
+# Authentication
+
+Protected endpoints require:
+
+Authorization: Bearer <token>
+
+Example:
+
+Authorization: Bearer eyJ...
+
+---
+
+# Response Format
+
+## Success
 
 {
   "success": true,
   "data": {}
 }
 
-### Success with message
+## Success with message
 
 {
   "success": true,
@@ -31,7 +55,7 @@ https://evergreen-nimbly-skater.ngrok-free.dev/api
   "data": {}
 }
 
-### Error
+## Error
 
 {
   "success": false,
@@ -43,21 +67,32 @@ https://evergreen-nimbly-skater.ngrok-free.dev/api
 
 ---
 
-# Authentication
+# Roles
 
-Protected endpoints require:
+## Platform roles
 
-Authorization: Bearer <token>
+USER
+ADMIN
+SUPER_ADMIN
+
+## Organization roles
+
+STUDENT
+CLASS_REP
+CLUB_LEADER
+TREASURER
+
+SUPER_ADMIN can access all protected areas.
 
 ---
 
+# Authentication API
+
 ## Student Onboarding
 
-### POST
+POST /auth/student/onboard
 
-/api/auth/student/onboard
-
-Used by eligible students to create their student account.
+Creates a student account using an eligible student's registration number.
 
 Body:
 
@@ -66,15 +101,11 @@ Body:
   "registrationNumber": "EB24/12345/25"
 }
 
-The registration number must belong to an eligible student.
-
 ---
 
 ## Student Login
 
-### POST
-
-/ api/auth/student/login
+POST /auth/student/login
 
 Body:
 
@@ -89,9 +120,7 @@ Returns an authentication token.
 
 ## Normal Registration
 
-### POST
-
-/api/auth/register
+POST /auth/register
 
 Body:
 
@@ -101,15 +130,11 @@ Body:
   "password": "password"
 }
 
-Used for normal platform users who are not onboarding through the student system.
-
 ---
 
 ## Normal Login
 
-### POST
-
-/api/auth/login
+POST /auth/login
 
 Body:
 
@@ -124,9 +149,7 @@ Returns an authentication token.
 
 ## Current User
 
-### GET
-
-/api/auth/me
+GET /auth/me
 
 Requires authentication.
 
@@ -134,42 +157,19 @@ Returns the currently authenticated user.
 
 ---
 
-# Roles
-
-There are two types of roles.
-
-## Platform Roles
-
-USER
-ADMIN
-SUPER_ADMIN
-
-## Organization Roles
-
-STUDENT
-CLASS_REP
-CLUB_LEADER
-TREASURER
-
-A user can have multiple organization roles.
-
-SUPER_ADMIN has access to all protected areas.
-
----
-
 # Academics API
 
 ## Departments
 
-### GET
-
-/api/academics/departments
+GET /academics/departments
 
 Returns all departments.
 
-### POST
+---
 
-/api/academics/departments
+POST /academics/departments
+
+Requires ADMIN.
 
 Body:
 
@@ -182,15 +182,15 @@ Body:
 
 ## Programmes
 
-### GET
+GET /academics/programmes
 
-/api/academics/programmes
+Returns all programmes.
 
-Returns all programmes with their department.
+---
 
-### POST
+POST /academics/programmes
 
-/api/academics/programmes
+Requires ADMIN.
 
 Body:
 
@@ -204,15 +204,15 @@ Body:
 
 ## Academic Years
 
-### GET
-
-/api/academics/academic-years
+GET /academics/academic-years
 
 Returns all academic years.
 
-### POST
+---
 
-/api/academics/academic-years
+POST /academics/academic-years
+
+Requires ADMIN.
 
 Body:
 
@@ -226,15 +226,15 @@ Body:
 
 ## Class Lists
 
-### GET
-
-/api/academics/class-lists
+GET /academics/class-lists
 
 Returns all class lists.
 
-### POST
+---
 
-/api/academics/class-lists
+POST /academics/class-lists
+
+Requires ADMIN.
 
 Body:
 
@@ -245,25 +245,23 @@ Body:
   "semester": 1
 }
 
-### GET
+---
 
-/api/academics/class-lists/:id
+GET /academics/class-lists/:id
 
-Returns one class list including eligible students.
+Returns one class list and its eligible students.
 
 ---
 
 ## Eligible Students
 
-### POST
-
-/api/academics/class-lists/:id/eligible-students
+POST /academics/class-lists/:id/eligible-students
 
 Requires:
 
 - Authentication
-- CLASS_REP assigned to that class
-- SUPER_ADMIN can bypass this restriction
+- CLASS_REP assigned to the class
+- SUPER_ADMIN can bypass
 
 Body:
 
@@ -276,27 +274,25 @@ Body:
 
 # Bulk Student Upload
 
-### POST
-
-/api/academics/class-lists/:id/eligible-students/upload
+POST /academics/class-lists/:id/eligible-students/upload
 
 Requires:
 
 - Authentication
-- CLASS_REP assigned to that class
+- CLASS_REP assigned to the class
 
 Content-Type:
 
 multipart/form-data
 
-Form field:
+Field:
 
 file
 
-Accepted files:
+Accepted:
 
-.csv
-.xlsx
+- .csv
+- .xlsx
 
 Maximum size:
 
@@ -307,33 +303,13 @@ Required columns:
 registrationNumber
 name
 
-Example CSV:
-
-registrationNumber,name
-EB24/001/25,John Doe
-EB24/002/25,Jane Doe
-
 ---
-
-
-
-
-
-
-
-
-
-
-
-
 
 # User Roles API
 
 ## Assign Organization Role
 
-### POST
-
-/api/users/:userId/organization-roles
+POST /users/:userId/organization-roles
 
 Requires ADMIN or SUPER_ADMIN.
 
@@ -345,18 +321,16 @@ Body:
 
 Available roles:
 
-STUDENT
-CLASS_REP
-CLUB_LEADER
-TREASURER
+- STUDENT
+- CLASS_REP
+- CLUB_LEADER
+- TREASURER
 
 ---
 
 ## Remove Organization Role
 
-### DELETE
-
-/api/users/:userId/organization-roles/:role
+DELETE /users/:userId/organization-roles/:role
 
 Requires ADMIN or SUPER_ADMIN.
 
@@ -364,9 +338,7 @@ Requires ADMIN or SUPER_ADMIN.
 
 ## Update Platform Role
 
-### PATCH
-
-/api/users/:userId/platform-role
+PATCH /users/:userId/platform-role
 
 Requires SUPER_ADMIN.
 
@@ -378,17 +350,288 @@ Body:
 
 Available roles:
 
-USER
-ADMIN
-SUPER_ADMIN
+- USER
+- ADMIN
+- SUPER_ADMIN
+
+---
+
+# Academic Resources API
+
+Academic resources include:
+
+- Notes
+- Past papers
+- CATs
+- Assignments
+- Other academic materials
+
+There are two types of uploads:
+
+DIGITAL
+- PDF uploaded directly
+- The PDF is the student-facing digital resource
+
+IMAGE
+- Photo/scanned document
+- OCR converts it into digital text
+- Admin reviews the extracted text
+- Students never receive the original image
+
+---
+
+# Resource Types
+
+NOTES
+PAST_PAPER
+CAT
+ASSIGNMENT
+OTHER
+
+---
+
+# Upload Resource
+
+POST /resources
+
+Requires:
+
+- Authentication
+- ADMIN
+
+Content-Type:
+
+multipart/form-data
+
+Field:
+
+file
+
+Other fields:
+
+title
+description
+resourceType
+sourceType
+unitId
+academicYearId
+semester
+
+Example:
+
+title = "Transformer Notes"
+
+description = "Introduction to transformers"
+
+resourceType = "NOTES"
+
+sourceType = "DIGITAL"
+
+unitId = "unit-id"
+
+academicYearId = "academic-year-id"
+
+semester = 1
+
+Accepted files:
+
+PDF
+JPEG
+PNG
+WebP
+
+Maximum size:
+
+10 MB
+
+---
+
+# Admin - Get All Resources
+
+GET /resources
+
+Requires ADMIN.
+
+Returns all resources, including unpublished resources.
+
+Used by the admin dashboard.
+
+---
+
+# Student - Get Published Resources
+
+GET /resources/published
+
+Requires authentication.
+
+Returns only resources that have been published.
+
+For IMAGE resources, the response contains the cleaned digital text.
+
+The original uploaded image is not returned.
+
+---
+
+# Student - Get Published Resource
+
+GET /resources/published/:id
+
+Requires authentication.
+
+Returns one published resource.
+
+The frontend should display the digital version only.
+
+---
+
+# Admin - Get Resource
+
+GET /resources/:id
+
+Requires ADMIN.
+
+Returns the complete resource information for administration and review.
+
+---
+
+# Process Image With OCR
+
+POST /resources/:id/ocr
+
+Requires ADMIN.
+
+Used only for IMAGE resources.
+
+The backend:
+
+1. Reads the uploaded image.
+2. Runs OCR.
+3. Saves the extracted text.
+4. Keeps the resource unpublished.
+
+The admin must review the OCR result before publishing.
+
+---
+
+# Edit OCR Text
+
+PATCH /resources/:id/text
+
+Requires ADMIN.
+
+Body:
+
+{
+  "extractedText": "Corrected digital text..."
+}
+
+This allows the administrator to correct OCR mistakes.
+
+After editing, the resource remains unpublished.
+
+---
+
+# Publish Resource
+
+PATCH /resources/:id/publish
+
+Requires ADMIN.
+
+Publishes the resource so students can see it.
+
+IMAGE resources cannot be published until digital text has been processed.
+
+---
+
+# Unpublish Resource
+
+PATCH /resources/:id/unpublish
+
+Requires ADMIN.
+
+Removes the resource from the student-facing resource list.
+
+The resource itself is not deleted.
+
+---
+
+# Delete Original Source
+
+DELETE /resources/:id/original
+
+Requires ADMIN.
+
+For IMAGE resources:
+
+- Deletes the original uploaded image.
+- Keeps the extracted digital text.
+- The student-facing resource remains available.
+
+For DIGITAL resources:
+
+- This operation is not allowed.
+- The uploaded PDF is itself the digital version.
+
+---
+
+# Delete Resource
+
+DELETE /resources/:id
+
+Requires ADMIN.
+
+Deletes the entire academic resource.
+
+This removes:
+
+- Database record
+- Original uploaded file, if it still exists
+
+---
+
+# Resource Workflow
+
+## Digital PDF
+
+Admin
+  ↓
+Upload PDF
+  ↓
+Resource created
+  ↓
+Admin publishes
+  ↓
+Student sees PDF
+
+---
+
+## Image / Scan
+
+Admin
+  ↓
+Upload image
+  ↓
+Resource created
+  ↓
+Run OCR
+  ↓
+Extracted text created
+  ↓
+Admin reviews/corrects text
+  ↓
+Publish
+  ↓
+Student sees digital text
+
+The original image is never returned by the student API.
 
 ---
 
 # Exam Cards API
 
-Exam cards are uploaded as PDF files.
+Exam cards are PDF files uploaded by students.
 
-Maximum file size:
+Maximum size:
 
 5 MB
 
@@ -396,20 +639,18 @@ Maximum file size:
 
 ## Upload Exam Card
 
-### POST
-
-/api/exam-cards
+POST /exam-cards
 
 Requires:
 
 - Authentication
-- STUDENT role
+- STUDENT
 
 Content-Type:
 
 multipart/form-data
 
-Form field:
+Field:
 
 file
 
@@ -417,35 +658,31 @@ Accepted file:
 
 .pdf
 
-A student can only upload one exam card for their class.
+A student can upload one exam card for their class.
 
 ---
 
 ## Get My Exam Cards
 
-### GET
-
-/api/exam-cards/my
+GET /exam-cards/my
 
 Requires:
 
 - Authentication
-- STUDENT role
+- STUDENT
 
-Returns the exam cards belonging to the logged-in student.
+Returns the logged-in student's exam cards.
 
 ---
 
 ## Get One Exam Card
 
-### GET
-
-/api/exam-cards/:id
+GET /exam-cards/:id
 
 Requires:
 
 - Authentication
-- STUDENT role
+- STUDENT
 
 Returns one exam card belonging to the logged-in student.
 
@@ -453,14 +690,12 @@ Returns one exam card belonging to the logged-in student.
 
 ## Get Class Exam Cards
 
-### GET
-
-/api/exam-cards/class/:classListId
+GET /exam-cards/class/:classListId
 
 Requires:
 
 - Authentication
-- CLASS_REP assigned to that class
+- CLASS_REP assigned to the class
 - SUPER_ADMIN
 
 Returns exam cards submitted by students in that class.
@@ -469,25 +704,21 @@ Returns exam cards submitted by students in that class.
 
 ## Download Exam Card
 
-### GET
-
-/api/exam-cards/:id/download
+GET /exam-cards/:id/download
 
 Requires authentication.
 
 The user must be:
 
 - The student who owns the exam card
-- The representative of that class
+- The CLASS_REP for that class
 - SUPER_ADMIN
 
 Returns a temporary secure download URL.
 
 ---
 
-## Exam Card Status
-
-Exam cards currently have two statuses:
+# Exam Card Status
 
 SUBMITTED
 PROCESSED
@@ -496,9 +727,7 @@ PROCESSED
 
 # Health Check
 
-### GET
-
-/api/health
+GET /health
 
 Response:
 
@@ -526,13 +755,15 @@ Response:
 
 409 - Duplicate/conflict
 
+422 - Processing error
+
 500 - Server error
 
 ---
 
-# Frontend
+# Frontend Configuration
 
-Store the API URL in an environment variable.
+The frontend must store the API URL in an environment variable.
 
 Local:
 
@@ -544,7 +775,7 @@ NEXT_PUBLIC_API_URL=https://evergreen-nimbly-skater.ngrok-free.dev/api
 
 Do not hard-code the API URL in frontend components.
 
-For protected requests, send:
+Protected requests must include:
 
 Authorization: Bearer <token>
 
@@ -552,6 +783,6 @@ Authorization: Bearer <token>
 
 # Important
 
-This document describes the current API.
+This document is the source of truth for the frontend API.
 
-New endpoints and major API changes should be added to this document when they are completed.
+When a completed backend feature introduces a new endpoint or changes an existing endpoint, update this document.

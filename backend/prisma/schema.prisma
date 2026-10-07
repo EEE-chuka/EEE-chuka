@@ -40,10 +40,66 @@ enum ClassListStatus {
   APPROVED
   REJECTED
 }
+
 enum ExamCardStatus {
   SUBMITTED
   PROCESSED
 }
+
+enum ResourceType {
+  NOTES
+  PAST_PAPER
+  CAT
+  ASSIGNMENT
+  OTHER
+}
+
+enum ResourceSourceType {
+  DIGITAL
+  IMAGE
+}
+
+model AcademicResource {
+  id String @id @default(cuid())
+
+  title       String
+  description String?
+
+  resourceType ResourceType
+  sourceType   ResourceSourceType
+
+  unitId String
+  unit   Unit   @relation(fields: [unitId], references: [id])
+
+  academicYearId String
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id])
+
+  semester Int
+
+  // Original uploaded file/image.
+  // For DIGITAL resources, this is the actual resource.
+  // For IMAGE resources, this is the source used for processing.
+  originalFileName String?
+  originalPublicId String?
+  originalUrl      String?
+
+  // Student-facing digital content.
+  // For DIGITAL resources this can remain empty because
+  // the original digital file is already the resource.
+  // For IMAGE resources this will contain the extracted/cleaned content.
+  extractedText String?
+  published     Boolean @default(false)
+  uploadedById  String
+  uploadedBy    User    @relation(fields: [uploadedById], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([unitId])
+  @@index([academicYearId])
+  @@index([resourceType])
+}
+
 model ExamCard {
   id String @id @default(cuid())
 
@@ -61,7 +117,7 @@ model ExamCard {
   status ExamCardStatus @default(SUBMITTED)
 
   uploadedAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  updatedAt  DateTime @updatedAt
 
   @@unique([studentId, classListId])
   @@index([classListId])
@@ -82,15 +138,17 @@ model User {
   representedClasses ClassList[]
 
   organizationRoles UserOrganizationRole[]
+  uploadedResources AcademicResource[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
 model UserOrganizationRole {
   id String @id @default(cuid())
 
   userId String
-  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   role OrganizationRole
 
@@ -147,6 +205,7 @@ model AcademicYear {
   endYear   Int
 
   classLists ClassList[]
+  resources  AcademicResource[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -176,7 +235,7 @@ model ClassList {
   status ClassListStatus @default(PENDING)
 
   eligibleStudents EligibleStudent[]
-  examCards ExamCard[]
+  examCards        ExamCard[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -221,7 +280,7 @@ model StudentProfile {
   status StudentStatus @default(ACTIVE)
 
   enrollments UnitEnrollment[]
-  examCards ExamCard[]
+  examCards   ExamCard[]
 
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
@@ -246,6 +305,7 @@ model Unit {
   semester    Int
 
   enrollments UnitEnrollment[]
+  resources   AcademicResource[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

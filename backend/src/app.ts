@@ -8,8 +8,7 @@ import { notFoundMiddleware } from "./middleware/not-found.middleware";
 import { errorMiddleware } from "./middleware/error.middleware";
 import userRoleRoutes from "./modules/users/user-role.routes";
 import examCardRoutes from "./modules/exam-cards/exam-card.routes";
-
-
+import resourceRoutes from "./modules/resources/resource.routes"
 
 
 
@@ -40,6 +39,7 @@ app.use("/api/academics", academicsRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoleRoutes);
 app.use("/api/exam-cards", examCardRoutes);
+app.use("/api/resources", resourceRoutes);
 // -------------------------
 // 404
 // -------------------------
