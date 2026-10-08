@@ -59,6 +59,81 @@ enum ResourceSourceType {
   IMAGE
 }
 
+enum TimetableEntryStatus {
+  SCHEDULED
+  CANCELLED
+  BOUNCED
+  RESCHEDULED
+}
+
+enum DayOfWeek {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
+model TimetableEntry {
+  id String @id @default(cuid())
+
+  classListId String
+  classList   ClassList @relation(fields: [classListId], references: [id], onDelete: Cascade)
+
+  unitId String
+  unit   Unit   @relation(fields: [unitId], references: [id])
+
+  dayOfWeek DayOfWeek
+
+  startTime String
+  endTime   String
+
+  venue    String?
+  lecturer String?
+
+  status TimetableEntryStatus @default(SCHEDULED)
+
+  // Used when a class is bounced/rescheduled/cancelled.
+  statusNote String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([classListId])
+  @@index([unitId])
+  @@index([dayOfWeek])
+}
+
+model ExamEntry {
+  id String @id @default(cuid())
+
+  classListId String
+  classList   ClassList @relation(fields: [classListId], references: [id], onDelete: Cascade)
+
+  unitId String
+  unit   Unit   @relation(fields: [unitId], references: [id])
+
+  examDate DateTime
+
+  startTime String
+  endTime   String
+
+  venue String
+
+  status TimetableEntryStatus @default(SCHEDULED)
+
+  statusNote String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([classListId])
+  @@index([unitId])
+  @@index([examDate])
+}
+
 model AcademicResource {
   id String @id @default(cuid())
 
@@ -237,6 +312,9 @@ model ClassList {
   eligibleStudents EligibleStudent[]
   examCards        ExamCard[]
 
+  timetableEntries TimetableEntry[]
+  examEntries      ExamEntry[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -306,6 +384,9 @@ model Unit {
 
   enrollments UnitEnrollment[]
   resources   AcademicResource[]
+
+  timetableEntries TimetableEntry[]
+  examEntries      ExamEntry[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

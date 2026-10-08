@@ -786,3 +786,455 @@ Authorization: Bearer <token>
 This document is the source of truth for the frontend API.
 
 When a completed backend feature introduces a new endpoint or changes an existing endpoint, update this document.
+
+
+
+
+
+
+
+
+
+# Timetable API
+
+The timetable system contains two types of schedules:
+
+- Class Timetable
+- Exam Timetable
+
+The student dashboard should show only today's schedule. The full timetable can be accessed separately.
+
+---
+
+## Class Timetable
+
+### Get Today's Timetable
+
+GET /api/timetable/today
+
+Authentication: Required
+
+Returns today's classes for the authenticated student's class.
+
+Example response:
+
+{
+  "success": true,
+  "data": [
+    {
+      "id": "timetable-entry-id",
+      "classListId": "class-list-id",
+      "unitId": "unit-id",
+      "dayOfWeek": "MONDAY",
+      "startTime": "08:00",
+      "endTime": "10:00",
+      "venue": "Engineering Room 2",
+      "lecturer": "Lecturer Name",
+      "status": "SCHEDULED",
+      "statusNote": null,
+      "displayStatus": "UPCOMING",
+      "unit": {
+        "id": "unit-id",
+        "code": "EEE 301",
+        "name": "Power Systems"
+      }
+    }
+  ]
+}
+
+---
+
+## Timetable Display Status
+
+Possible displayStatus values:
+
+UPCOMING
+ONGOING
+COMPLETED
+BOUNCED
+CANCELLED
+RESCHEDULED
+
+UPCOMING:
+The class has not started yet.
+
+ONGOING:
+The current time is between the class start and end time.
+
+COMPLETED:
+The class has already ended.
+
+BOUNCED:
+The class has been manually marked as bounced.
+
+CANCELLED:
+The class has been manually cancelled.
+
+RESCHEDULED:
+The class has been manually rescheduled.
+
+Manual statuses take priority over automatic time-based statuses.
+
+---
+
+## Get Full Class Timetable
+
+GET /api/timetable/class/:classListId
+
+Authentication: Required
+
+Returns the complete timetable for a class.
+
+Students can only access their own class timetable.
+
+A class representative can access the timetable for the class they represent.
+
+Example:
+
+GET /api/timetable/class/class-list-id
+
+---
+
+## Create Timetable Entry
+
+POST /api/timetable
+
+Authentication: Required
+
+Required organization role:
+
+CLASS_REP
+
+Example request:
+
+{
+  "classListId": "class-list-id",
+  "unitId": "unit-id",
+  "dayOfWeek": "MONDAY",
+  "startTime": "08:00",
+  "endTime": "10:00",
+  "venue": "Engineering Room 2",
+  "lecturer": "Lecturer Name"
+}
+
+Allowed dayOfWeek values:
+
+MONDAY
+TUESDAY
+WEDNESDAY
+THURSDAY
+FRIDAY
+SATURDAY
+SUNDAY
+
+Time format:
+
+HH:MM
+
+Examples:
+
+08:00
+10:30
+14:00
+16:45
+
+---
+
+## Get Timetable Entry
+
+GET /api/timetable/:id
+
+Authentication: Required
+
+Returns a single timetable entry together with its unit information and current display status.
+
+---
+
+## Update Timetable Entry
+
+PATCH /api/timetable/:id
+
+Authentication: Required
+
+Required organization role:
+
+CLASS_REP
+
+All fields are optional.
+
+Example:
+
+{
+  "startTime": "10:00",
+  "endTime": "12:00",
+  "venue": "Engineering Lab 1"
+}
+
+A class representative can also change the class status.
+
+Example:
+
+{
+  "status": "BOUNCED",
+  "statusNote": "Lecturer unavailable today."
+}
+
+Possible status values:
+
+SCHEDULED
+CANCELLED
+BOUNCED
+RESCHEDULED
+
+---
+
+## Delete Timetable Entry
+
+DELETE /api/timetable/:id
+
+Authentication: Required
+
+Required organization role:
+
+CLASS_REP
+
+The class representative must represent the class associated with the timetable entry.
+
+---
+
+# Exam Timetable
+
+The exam timetable follows the same general pattern as the class timetable.
+
+The student dashboard can display today's exams, while a separate page can display the complete exam timetable.
+
+---
+
+## Get Today's Exams
+
+GET /api/timetable/exams/today
+
+Authentication: Required
+
+Returns exams scheduled for the authenticated student's class today.
+
+Example response:
+
+{
+  "success": true,
+  "data": [
+    {
+      "id": "exam-entry-id",
+      "classListId": "class-list-id",
+      "unitId": "unit-id",
+      "examDate": "2026-11-12T00:00:00.000Z",
+      "startTime": "09:00",
+      "endTime": "12:00",
+      "venue": "Main Examination Hall",
+      "status": "SCHEDULED",
+      "statusNote": null,
+      "displayStatus": "UPCOMING",
+      "unit": {
+        "id": "unit-id",
+        "code": "EEE 301",
+        "name": "Power Systems"
+      }
+    }
+  ]
+}
+
+---
+
+## Get Full Exam Timetable
+
+GET /api/timetable/exams/class/:classListId
+
+Authentication: Required
+
+Students can only access the exam timetable belonging to their own class.
+
+A class representative can access the exam timetable of the class they represent.
+
+Example:
+
+GET /api/timetable/exams/class/class-list-id
+
+---
+
+## Create Exam Entry
+
+POST /api/timetable/exams
+
+Authentication: Required
+
+Required organization role:
+
+CLASS_REP
+
+Example request:
+
+{
+  "classListId": "class-list-id",
+  "unitId": "unit-id",
+  "examDate": "2026-11-12T00:00:00.000Z",
+  "startTime": "09:00",
+  "endTime": "12:00",
+  "venue": "Main Examination Hall"
+}
+
+---
+
+## Get Exam Entry
+
+GET /api/timetable/exams/:id
+
+Authentication: Required
+
+Returns a single exam timetable entry.
+
+---
+
+## Update Exam Entry
+
+PATCH /api/timetable/exams/:id
+
+Authentication: Required
+
+Required organization role:
+
+CLASS_REP
+
+Example:
+
+{
+  "examDate": "2026-11-14T00:00:00.000Z",
+  "startTime": "10:00",
+  "endTime": "13:00",
+  "venue": "Main Examination Hall"
+}
+
+Exam status can also be changed:
+
+{
+  "status": "CANCELLED",
+  "statusNote": "Exam postponed by the department."
+}
+
+Possible status values:
+
+SCHEDULED
+CANCELLED
+BOUNCED
+RESCHEDULED
+
+---
+
+## Delete Exam Entry
+
+DELETE /api/timetable/exams/:id
+
+Authentication: Required
+
+Required organization role:
+
+CLASS_REP
+
+---
+
+# Frontend Timetable Workflow
+
+## Student Dashboard
+
+The dashboard should load only today's classes and exams.
+
+Student Dashboard
+       |
+       |-- Today's Classes
+       |       |
+       |       |-- GET /timetable/today
+       |
+       |-- Today's Exams
+               |
+               |-- GET /timetable/exams/today
+
+---
+
+## Full Class Timetable
+
+When the student selects:
+
+View Full Timetable
+
+The frontend should request:
+
+GET /api/timetable/class/:classListId
+
+---
+
+## Full Exam Timetable
+
+When the student selects:
+
+View Full Exam Timetable
+
+The frontend should request:
+
+GET /api/timetable/exams/class/:classListId
+
+---
+
+# Class Representative Workflow
+
+Class representatives manage the timetable for their represented class.
+
+## Class Timetable
+
+POST   /timetable
+PATCH  /timetable/:id
+DELETE /timetable/:id
+
+They can:
+
+- Create timetable entries
+- Update timetable entries
+- Delete timetable entries
+- Mark classes as bounced
+- Cancel classes
+- Reschedule classes
+
+## Exam Timetable
+
+POST   /timetable/exams
+PATCH  /timetable/exams/:id
+DELETE /timetable/exams/:id
+
+They can:
+
+- Create exam entries
+- Update exam entries
+- Delete exam entries
+- Cancel exams
+- Mark exams as bounced
+- Reschedule exams
+
+---
+
+# Timetable API Route Summary
+
+## Class Timetable
+
+GET    /timetable/today
+GET    /timetable/class/:classListId
+POST   /timetable
+GET    /timetable/:id
+PATCH  /timetable/:id
+DELETE /timetable/:id
+
+## Exam Timetable
+
+GET    /timetable/exams/today
+GET    /timetable/exams/class/:classListId
+POST   /timetable/exams
+GET    /timetable/exams/:id
+PATCH  /timetable/exams/:id
+DELETE /timetable/exams/:id
