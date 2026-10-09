@@ -1,0 +1,421 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo } from "react";
+
+interface AcademicOverviewProps {
+  studentName?: string;
+  programmeName?: string;
+  programmeCode?: string;
+  academicYear?: string;
+  yearOfStudy?: number;
+  semester?: number;
+}
+
+interface ClassPreview {
+  id: string;
+  unitCode: string;
+  unitName: string;
+  startTime: string;
+  endTime: string;
+  venue?: string | null;
+  lecturer?: string | null;
+}
+
+interface ExamPreview {
+  id: string;
+  unitCode: string;
+  unitName: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  venue: string;
+}
+
+const todayClasses: ClassPreview[] = [];
+const upcomingExams: ExamPreview[] = [];
+
+export default function AcademicOverview({
+  studentName = "Student",
+  programmeName,
+  programmeCode,
+  academicYear,
+  yearOfStudy,
+  semester,
+}: AcademicOverviewProps) {
+  const greeting = useMemo(() => {
+    const hour = new Date().getHours();
+
+    if (hour >= 5 && hour < 12) return "Good morning";
+    if (hour >= 12 && hour < 18) return "Good afternoon";
+
+    return "Good evening";
+  }, []);
+
+  const academicLevel =
+    yearOfStudy && semester
+      ? `Year ${yearOfStudy} • Semester ${semester}`
+      : null;
+
+  const nextClass = todayClasses[0] ?? null;
+  const nextExam = upcomingExams[0] ?? null;
+
+  const hasTodayClasses = todayClasses.length > 0;
+  const hasUpcomingExams = upcomingExams.length > 0;
+
+  return (
+    <main className="min-h-screen bg-[#F5F8FC]">
+      {/* =====================================================
+          PERSONAL HEADER
+      ====================================================== */}
+      <section className="relative overflow-hidden bg-[#29258F] px-6 py-14 text-white md:py-18">
+        <div className="absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[#6C7EEA]/20 blur-3xl" />
+
+        <div className="absolute -bottom-32 left-1/3 h-72 w-72 rounded-full bg-[#38BDF8]/10 blur-3xl" />
+
+        <div className="relative mx-auto max-w-7xl">
+          <p className="text-sm font-semibold uppercase tracking-[0.2em] text-[#38BDF8]">
+            Academic Overview
+          </p>
+
+          <h1 className="mt-4 text-4xl font-bold tracking-tight md:text-5xl">
+            {greeting}, {studentName}
+          </h1>
+
+          <p className="mt-4 max-w-2xl text-base leading-7 text-white/75 md:text-lg">
+            Here&apos;s what&apos;s happening with your academics today.
+          </p>
+
+          {(programmeName ||
+            programmeCode ||
+            academicYear ||
+            academicLevel) && (
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              {programmeCode && (
+                <span className="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold backdrop-blur">
+                  {programmeCode}
+                </span>
+              )}
+
+              {academicYear && (
+                <span className="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold backdrop-blur">
+                  {academicYear}
+                </span>
+              )}
+
+              {academicLevel && (
+                <span className="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold backdrop-blur">
+                  {academicLevel}
+                </span>
+              )}
+            </div>
+          )}
+
+          {programmeName && (
+            <h2 className="mt-6 max-w-4xl text-xl font-semibold leading-relaxed md:text-2xl">
+              {programmeName}
+            </h2>
+          )}
+        </div>
+      </section>
+
+      <section className="px-6 py-10 md:py-14">
+        <div className="mx-auto max-w-7xl space-y-10">
+          {/* =================================================
+              TODAY'S CLASSES
+          ================================================== */}
+          {hasTodayClasses && (
+            <section>
+              <SectionHeading
+                eyebrow="Today"
+                title="Today's classes"
+              />
+
+              <div className="grid gap-4">
+                {todayClasses.map((classItem) => (
+                  <ClassCard
+                    key={classItem.id}
+                    classItem={classItem}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* =================================================
+              NEXT CLASS / NEXT EXAM
+          ================================================== */}
+          {(nextClass || nextExam) && (
+            <section className="grid gap-5 md:grid-cols-2">
+              {nextClass && (
+                <NextClassCard classItem={nextClass} />
+              )}
+
+              {nextExam && (
+                <NextExamCard exam={nextExam} />
+              )}
+            </section>
+          )}
+
+          {/* =================================================
+              QUICK ACCESS
+          ================================================== */}
+          <section>
+            <SectionHeading
+              eyebrow="Explore"
+              title="Your academic tools"
+              description="Everything you need for your current academic journey."
+            />
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+              <QuickAccessCard
+                href="/academics/timetable"
+                title="Timetable"
+                description="View your classes"
+              />
+
+              <QuickAccessCard
+                href="/academics/exam-timetable"
+                title="Exam Timetable"
+                description="View upcoming exams"
+              />
+
+              <QuickAccessCard
+                href="/academics/units"
+                title="Units"
+                description="Explore your units"
+              />
+
+              <QuickAccessCard
+                href="/academics/resources"
+                title="Resources"
+                description="Find study materials"
+              />
+
+              <QuickAccessCard
+                href="/academics/exam-card"
+                title="Exam Card"
+                description="Manage your exam card"
+              />
+            </div>
+          </section>
+
+          {/* =================================================
+              EMPTY DASHBOARD STATE
+          ================================================== */}
+          {!hasTodayClasses &&
+            !nextClass &&
+            !nextExam &&
+            !hasUpcomingExams && (
+              <section>
+                <div className="rounded-3xl border border-[#E3E8F2] bg-white p-8 shadow-sm md:p-10">
+                  <div className="max-w-2xl">
+                    <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EEF0FF] text-xl text-[#29258F]">
+                      ✦
+                    </span>
+
+                    <h2 className="mt-5 text-2xl font-bold text-[#172033]">
+                      Your academic space is ready
+                    </h2>
+
+                    <p className="mt-3 leading-7 text-[#172033]/60">
+                      Your timetable, exams and other academic information
+                      will appear here as they become available.
+                    </p>
+                  </div>
+                </div>
+              </section>
+            )}
+        </div>
+      </section>
+    </main>
+  );
+}
+
+/* ============================================================
+   SECTION HEADING
+============================================================ */
+
+function SectionHeading({
+  eyebrow,
+  title,
+  description,
+}: {
+  eyebrow: string;
+  title: string;
+  description?: string;
+}) {
+  return (
+    <div className="mb-5">
+      <p className="text-sm font-semibold uppercase tracking-[0.16em] text-[#6C7EEA]">
+        {eyebrow}
+      </p>
+
+      <h2 className="mt-1 text-2xl font-bold text-[#172033] md:text-3xl">
+        {title}
+      </h2>
+
+      {description && (
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-[#172033]/60">
+          {description}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/* ============================================================
+   CLASS CARD
+============================================================ */
+
+function ClassCard({
+  classItem,
+}: {
+  classItem: ClassPreview;
+}) {
+  return (
+    <article className="group rounded-2xl border border-[#E3E8F2] bg-white p-5 shadow-sm transition hover:border-[#6C7EEA] hover:shadow-md md:p-6">
+      <div className="flex flex-col gap-5 md:flex-row md:items-center">
+        <div className="min-w-32">
+          <p className="text-sm font-semibold text-[#6C7EEA]">
+            {classItem.startTime}
+          </p>
+
+          <p className="mt-1 text-sm text-[#172033]/45">
+            {classItem.endTime}
+          </p>
+        </div>
+
+        <div className="hidden h-12 w-px bg-[#E3E8F2] md:block" />
+
+        <div className="flex-1">
+          <p className="text-sm font-bold text-[#29258F]">
+            {classItem.unitCode}
+          </p>
+
+          <h3 className="mt-1 text-lg font-bold text-[#172033]">
+            {classItem.unitName}
+          </h3>
+
+          {(classItem.venue || classItem.lecturer) && (
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-[#172033]/55">
+              {classItem.venue && <span>{classItem.venue}</span>}
+              {classItem.lecturer && (
+                <span>{classItem.lecturer}</span>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+/* ============================================================
+   NEXT CLASS
+============================================================ */
+
+function NextClassCard({
+  classItem,
+}: {
+  classItem: ClassPreview;
+}) {
+  return (
+    <div className="rounded-2xl bg-[#29258F] p-6 text-white shadow-sm md:p-7">
+      <p className="text-sm font-semibold uppercase tracking-[0.14em] text-[#38BDF8]">
+        Next class
+      </p>
+
+      <div className="mt-5">
+        <p className="text-3xl font-bold">
+          {classItem.startTime}
+        </p>
+
+        <p className="mt-2 text-lg font-semibold">
+          {classItem.unitName}
+        </p>
+
+        <p className="mt-1 text-sm text-white/65">
+          {classItem.unitCode}
+        </p>
+
+        {classItem.venue && (
+          <p className="mt-4 text-sm text-white/75">
+            {classItem.venue}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================
+   NEXT EXAM
+============================================================ */
+
+function NextExamCard({
+  exam,
+}: {
+  exam: ExamPreview;
+}) {
+  return (
+    <div className="rounded-2xl border border-[#E3E8F2] bg-white p-6 shadow-sm md:p-7">
+      <p className="text-sm font-semibold uppercase tracking-[0.14em] text-[#6C7EEA]">
+        Next exam
+      </p>
+
+      <div className="mt-5">
+        <p className="text-3xl font-bold text-[#172033]">
+          {exam.date}
+        </p>
+
+        <p className="mt-2 text-lg font-semibold text-[#172033]">
+          {exam.unitName}
+        </p>
+
+        <p className="mt-1 text-sm text-[#172033]/55">
+          {exam.unitCode} • {exam.startTime} – {exam.endTime}
+        </p>
+
+        <p className="mt-4 text-sm text-[#172033]/65">
+          {exam.venue}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================
+   QUICK ACCESS
+============================================================ */
+
+function QuickAccessCard({
+  href,
+  title,
+  description,
+}: {
+  href: string;
+  title: string;
+  description: string;
+}) {
+  return (
+    <Link
+      href={href}
+      className="group rounded-2xl border border-[#E3E8F2] bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-[#6C7EEA] hover:shadow-md"
+    >
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="font-bold text-[#172033] transition group-hover:text-[#29258F]">
+          {title}
+        </h3>
+
+        <span className="text-[#6C7EEA] transition group-hover:translate-x-1">
+          →
+        </span>
+      </div>
+
+      <p className="mt-2 text-sm leading-5 text-[#172033]/55">
+        {description}
+      </p>
+    </Link>
+  );
+}

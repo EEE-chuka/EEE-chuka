@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useState } from "react";
+import { useAuth } from "@/features/auth/auth-context";
 
 const navigation = [
   { name: "Home", href: "/" },
@@ -15,6 +16,7 @@ const navigation = [
 
 export function Header() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { user, isAuthenticated, loading, logout } = useAuth();
 
   return (
     <header className="sticky top-0 z-50 border-b border-slate-200 bg-white/95 backdrop-blur">
@@ -64,12 +66,28 @@ export function Header() {
             </svg>
           </button>
 
-          <Link
-            href="/auth/login"
-            className="rounded-lg bg-[#29258F] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#201d72]"
-          >
-            Login
-          </Link>
+          {!loading && isAuthenticated ? (
+            <>
+              <span className="max-w-32 truncate text-sm font-medium text-slate-600">
+                {user?.name}
+              </span>
+
+              <button
+                type="button"
+                onClick={logout}
+                className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:border-[#29258F]/30 hover:text-[#29258F]"
+              >
+                Logout
+              </button>
+            </>
+          ) : (
+            <Link
+              href="/auth/login"
+              className="rounded-lg bg-[#29258F] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#201d72]"
+            >
+              Login
+            </Link>
+          )}
         </div>
 
         {/* Mobile menu button */}
@@ -124,13 +142,26 @@ export function Header() {
               </Link>
             ))}
 
-            <Link
-              href="/auth/login"
-              onClick={() => setMobileOpen(false)}
-              className="mt-4 rounded-lg bg-[#29258F] px-5 py-3 text-center text-sm font-semibold text-white"
-            >
-              Login
-            </Link>
+            {!loading && isAuthenticated ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    logout();
+                    setMobileOpen(false);
+                  }}
+                  className="mt-4 rounded-lg border border-slate-200 px-5 py-3 text-center text-sm font-semibold text-slate-700"
+                >
+                  Logout
+                </button>
+              ) : (
+                <Link
+                  href="/auth/login"
+                  onClick={() => setMobileOpen(false)}
+                  className="mt-4 rounded-lg bg-[#29258F] px-5 py-3 text-center text-sm font-semibold text-white"
+                >
+                  Login
+                </Link>
+              )}
           </nav>
         </div>
       )}

@@ -11,6 +11,7 @@ export interface Programme {
   name: string;
   code: string;
   departmentId: string;
+  department?: Department;
 }
 
 export interface AcademicYear {
@@ -37,6 +38,7 @@ export interface EligibleStudent {
 export interface ApiResponse<T> {
   success: boolean;
   data: T;
+  message?: string;
 }
 
 export interface ApiErrorResponse {
