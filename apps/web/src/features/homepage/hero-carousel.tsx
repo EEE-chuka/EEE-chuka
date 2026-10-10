@@ -1,3 +1,4 @@
+
 "use client";
 
 import Link from "next/link";
@@ -13,8 +14,7 @@ const slides = [
     primaryHref: "/academics",
     secondaryAction: "Join the Community",
     secondaryHref: "/auth/register",
-    image:
-      "https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=2200&q=85",
+    image: "/images/homepage/engineering-day.jpg",
   },
   {
     eyebrow: "ENGINEERING COMMUNITY",
@@ -25,8 +25,7 @@ const slides = [
     primaryHref: "/clubs",
     secondaryAction: "View Events",
     secondaryHref: "/events",
-    image:
-      "https://images.unsplash.com/photo-1531482615713-2afd69097998?auto=format&fit=crop&w=2200&q=85",
+    image: "/images/homepage/engineering-discussion.jpg",
   },
   {
     eyebrow: "ENGINEERING EVENTS",
@@ -37,8 +36,7 @@ const slides = [
     primaryHref: "/events",
     secondaryAction: "Explore Clubs",
     secondaryHref: "/clubs",
-    image:
-      "https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=2200&q=85",
+    image: "/images/homepage/robotics-project.jpg",
   },
   {
     eyebrow: "ENGINEERING MARKETPLACE",
@@ -49,8 +47,7 @@ const slides = [
     primaryHref: "/marketplace",
     secondaryAction: "Start Selling",
     secondaryHref: "/marketplace/sell",
-    image:
-      "https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?auto=format&fit=crop&w=2200&q=85",
+    image: "/images/homepage/engineering-session.jpg",
   },
 ];
 
