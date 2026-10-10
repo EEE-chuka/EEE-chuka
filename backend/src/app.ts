@@ -8,15 +8,49 @@ import { notFoundMiddleware } from "./middleware/not-found.middleware";
 import { errorMiddleware } from "./middleware/error.middleware";
 import userRoleRoutes from "./modules/users/user-role.routes";
 import examCardRoutes from "./modules/exam-cards/exam-card.routes";
-import resourceRoutes from "./modules/resources/resource.routes"
+import resourceRoutes from "./modules/resources/resource.routes";
 import timetableRoutes from "./modules/timetable/timetable.routes";
-
-
-
-
+import marketplaceRoutes from "./modules/marketplace/marketplace.routes";
 const app = express();
 
-app.use(cors());
+// -------------------------
+// CORS Configuration
+// -------------------------
+
+const allowedOrigins = [
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+  ...(process.env.FRONTEND_URL
+    ? process.env.FRONTEND_URL.split(",").map((url) => url.trim())
+    : []),
+];
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow requests without an Origin header, such as server-to-server calls.
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+
+      return callback(
+        new Error(`CORS blocked this origin: ${origin}`),
+      );
+    },
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: [
+      "Content-Type",
+      "Authorization",
+      "ngrok-skip-browser-warning",
+    ],
+    optionsSuccessStatus: 204,
+  }),
+);
+
+// -------------------------
+// Body Parsing
+// -------------------------
+
 app.use(express.json());
 
 // -------------------------
@@ -41,6 +75,7 @@ app.use("/api/users", userRoleRoutes);
 app.use("/api/exam-cards", examCardRoutes);
 app.use("/api/resources", resourceRoutes);
 app.use("/api/timetable", timetableRoutes);
+app.use("/api/marketplace", marketplaceRoutes);
 // -------------------------
 // 404
 // -------------------------
@@ -48,7 +83,7 @@ app.use("/api/timetable", timetableRoutes);
 app.use(notFoundMiddleware);
 
 // -------------------------
-// Global error handler
+// Global Error Handler
 // -------------------------
 
 app.use(errorMiddleware);
