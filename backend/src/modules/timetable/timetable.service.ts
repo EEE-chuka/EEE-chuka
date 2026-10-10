@@ -1,5 +1,6 @@
 import {
   DayOfWeek,
+  PlatformRole,
   TimetableEntryStatus,
 } from "../../generated/prisma/client";
 import { prisma } from "../../lib/prisma";
@@ -11,6 +12,10 @@ import {
   UpdateExamEntryInput,
   UpdateTimetableEntryInput,
 } from "./timetable.types";
+
+// ============================================================
+// DAY AND TIME HELPERS
+// ============================================================
 
 const DAY_INDEX: Record<DayOfWeek, number> = {
   MONDAY: 1,
@@ -24,11 +29,13 @@ const DAY_INDEX: Record<DayOfWeek, number> = {
 
 function timeToMinutes(time: string): number {
   const [hours, minutes] = time.split(":").map(Number);
-
   return hours * 60 + minutes;
 }
 
-function validateTimeRange(startTime: string, endTime: string): void {
+function validateTimeRange(
+  startTime: string,
+  endTime: string,
+): void {
   if (timeToMinutes(startTime) >= timeToMinutes(endTime)) {
     throw new AppError(
       "Start time must be earlier than end time.",
@@ -62,7 +69,6 @@ function getDisplayStatus(
   },
   currentMinutes?: number,
 ): TimetableDisplayStatus {
-  // Manual status takes priority over the clock.
   if (entry.status === TimetableEntryStatus.BOUNCED) {
     return "BOUNCED";
   }
@@ -77,8 +83,7 @@ function getDisplayStatus(
 
   const now =
     currentMinutes ??
-    new Date().getHours() * 60 +
-      new Date().getMinutes();
+    new Date().getHours() * 60 + new Date().getMinutes();
 
   const start = timeToMinutes(entry.startTime);
   const end = timeToMinutes(entry.endTime);
@@ -95,17 +100,24 @@ function getDisplayStatus(
 }
 
 // ============================================================
-// CLASS REP AUTHORIZATION
+// AUTHORIZATION
 // ============================================================
+
+async function isSuperAdmin(userId: string): Promise<boolean> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { platformRole: true },
+  });
+
+  return user?.platformRole === PlatformRole.SUPER_ADMIN;
+}
 
 async function verifyClassRepresentative(
   userId: string,
   classListId: string,
 ) {
   const classList = await prisma.classList.findUnique({
-    where: {
-      id: classListId,
-    },
+    where: { id: classListId },
     select: {
       id: true,
       representativeId: true,
@@ -120,9 +132,13 @@ async function verifyClassRepresentative(
     );
   }
 
+  if (await isSuperAdmin(userId)) {
+    return classList;
+  }
+
   if (classList.representativeId !== userId) {
     throw new AppError(
-      "You are not the representative of this class.",
+      "You are not authorized to manage this class timetable.",
       403,
       "CLASS_REPRESENTATIVE_ACCESS_DENIED",
     );
@@ -141,14 +157,10 @@ export async function createTimetableEntry(
 ) {
   validateTimeRange(input.startTime, input.endTime);
 
-  // Make sure this user represents this class.
   await verifyClassRepresentative(userId, input.classListId);
 
-  // Make sure the unit exists.
   const unit = await prisma.unit.findUnique({
-    where: {
-      id: input.unitId,
-    },
+    where: { id: input.unitId },
     select: {
       id: true,
       code: true,
@@ -167,11 +179,8 @@ export async function createTimetableEntry(
     );
   }
 
-  // Make sure the unit belongs to the same class context.
   const classList = await prisma.classList.findUnique({
-    where: {
-      id: input.classListId,
-    },
+    where: { id: input.classListId },
     select: {
       programmeId: true,
       yearOfStudy: true,
@@ -227,18 +236,15 @@ export async function createTimetableEntry(
 }
 
 // ============================================================
-// GET FULL TIMETABLE
+// GET FULL CLASS TIMETABLE
 // ============================================================
 
 export async function getClassTimetable(
   userId: string,
   classListId: string,
 ) {
-  // Student OR class rep can view the timetable.
   const student = await prisma.studentProfile.findUnique({
-    where: {
-      userId,
-    },
+    where: { userId },
     select: {
       eligibleStudent: {
         select: {
@@ -249,9 +255,7 @@ export async function getClassTimetable(
   });
 
   const classList = await prisma.classList.findUnique({
-    where: {
-      id: classListId,
-    },
+    where: { id: classListId },
     select: {
       id: true,
       representativeId: true,
@@ -267,11 +271,11 @@ export async function getClassTimetable(
   }
 
   const isClassRep = classList.representativeId === userId;
-
   const isStudent =
     student?.eligibleStudent.classListId === classListId;
+  const isAdmin = await isSuperAdmin(userId);
 
-  if (!isClassRep && !isStudent) {
+  if (!isAdmin && !isClassRep && !isStudent) {
     throw new AppError(
       "You do not have access to this class timetable.",
       403,
@@ -280,9 +284,7 @@ export async function getClassTimetable(
   }
 
   const entries = await prisma.timetableEntry.findMany({
-    where: {
-      classListId,
-    },
+    where: { classListId },
     include: {
       unit: {
         select: {
@@ -293,12 +295,8 @@ export async function getClassTimetable(
       },
     },
     orderBy: [
-      {
-        dayOfWeek: "asc",
-      },
-      {
-        startTime: "asc",
-      },
+      { dayOfWeek: "asc" },
+      { startTime: "asc" },
     ],
   });
 
@@ -309,14 +307,12 @@ export async function getClassTimetable(
 }
 
 // ============================================================
-// GET TODAY'S TIMETABLE
+// GET TODAY'S PERSONAL TIMETABLE
 // ============================================================
 
 export async function getTodayTimetable(userId: string) {
   const student = await prisma.studentProfile.findUnique({
-    where: {
-      userId,
-    },
+    where: { userId },
     select: {
       eligibleStudent: {
         select: {
@@ -328,14 +324,13 @@ export async function getTodayTimetable(userId: string) {
 
   if (!student) {
     throw new AppError(
-      "Student profile not found.",
-      404,
-      "STUDENT_PROFILE_NOT_FOUND",
+      "This endpoint returns a student's personal timetable. To view a selected class, use GET /api/timetable/class/:classListId.",
+      403,
+      "STUDENT_TIMETABLE_ACCESS_REQUIRED",
     );
   }
 
   const classListId = student.eligibleStudent.classListId;
-
   const today = getCurrentDay();
 
   const entries = await prisma.timetableEntry.findMany({
@@ -352,9 +347,7 @@ export async function getTodayTimetable(userId: string) {
         },
       },
     },
-    orderBy: {
-      startTime: "asc",
-    },
+    orderBy: { startTime: "asc" },
   });
 
   return entries.map((entry) => ({
@@ -364,7 +357,7 @@ export async function getTodayTimetable(userId: string) {
 }
 
 // ============================================================
-// GET SINGLE ENTRY
+// GET SINGLE TIMETABLE ENTRY
 // ============================================================
 
 export async function getTimetableEntry(
@@ -372,9 +365,7 @@ export async function getTimetableEntry(
   entryId: string,
 ) {
   const entry = await prisma.timetableEntry.findUnique({
-    where: {
-      id: entryId,
-    },
+    where: { id: entryId },
     include: {
       unit: {
         select: {
@@ -401,9 +392,7 @@ export async function getTimetableEntry(
   }
 
   const student = await prisma.studentProfile.findUnique({
-    where: {
-      userId,
-    },
+    where: { userId },
     select: {
       eligibleStudent: {
         select: {
@@ -417,10 +406,11 @@ export async function getTimetableEntry(
     entry.classList.representativeId === userId;
 
   const isStudent =
-    student?.eligibleStudent.classListId ===
-    entry.classList.id;
+    student?.eligibleStudent.classListId === entry.classList.id;
 
-  if (!isClassRep && !isStudent) {
+  const isAdmin = await isSuperAdmin(userId);
+
+  if (!isAdmin && !isClassRep && !isStudent) {
     throw new AppError(
       "You do not have access to this timetable entry.",
       403,
@@ -444,9 +434,7 @@ export async function updateTimetableEntry(
   input: UpdateTimetableEntryInput,
 ) {
   const existing = await prisma.timetableEntry.findUnique({
-    where: {
-      id: entryId,
-    },
+    where: { id: entryId },
   });
 
   if (!existing) {
@@ -462,19 +450,14 @@ export async function updateTimetableEntry(
     existing.classListId,
   );
 
-  const startTime =
-    input.startTime ?? existing.startTime;
-
-  const endTime =
-    input.endTime ?? existing.endTime;
+  const startTime = input.startTime ?? existing.startTime;
+  const endTime = input.endTime ?? existing.endTime;
 
   validateTimeRange(startTime, endTime);
 
   if (input.unitId) {
     const unit = await prisma.unit.findUnique({
-      where: {
-        id: input.unitId,
-      },
+      where: { id: input.unitId },
       select: {
         programmeId: true,
         yearOfStudy: true,
@@ -491,9 +474,7 @@ export async function updateTimetableEntry(
     }
 
     const classList = await prisma.classList.findUnique({
-      where: {
-        id: existing.classListId,
-      },
+      where: { id: existing.classListId },
       select: {
         programmeId: true,
         yearOfStudy: true,
@@ -516,9 +497,7 @@ export async function updateTimetableEntry(
   }
 
   const entry = await prisma.timetableEntry.update({
-    where: {
-      id: entryId,
-    },
+    where: { id: entryId },
     data: {
       ...(input.unitId !== undefined && {
         unitId: input.unitId,
@@ -571,9 +550,7 @@ export async function deleteTimetableEntry(
   entryId: string,
 ) {
   const entry = await prisma.timetableEntry.findUnique({
-    where: {
-      id: entryId,
-    },
+    where: { id: entryId },
   });
 
   if (!entry) {
@@ -590,11 +567,10 @@ export async function deleteTimetableEntry(
   );
 
   await prisma.timetableEntry.delete({
-    where: {
-      id: entryId,
-    },
+    where: { id: entryId },
   });
 }
+
 // ============================================================
 // CREATE EXAM ENTRY
 // ============================================================
@@ -611,9 +587,7 @@ export async function createExamEntry(
   );
 
   const unit = await prisma.unit.findUnique({
-    where: {
-      id: input.unitId,
-    },
+    where: { id: input.unitId },
     select: {
       id: true,
       code: true,
@@ -633,9 +607,7 @@ export async function createExamEntry(
   }
 
   const classList = await prisma.classList.findUnique({
-    where: {
-      id: input.classListId,
-    },
+    where: { id: input.classListId },
     select: {
       programmeId: true,
       yearOfStudy: true,
@@ -703,14 +675,12 @@ export async function createExamEntry(
 // EXAM DISPLAY STATUS
 // ============================================================
 
-function getExamDisplayStatus(
-  entry: {
-    status: TimetableEntryStatus;
-    examDate: Date;
-    startTime: string;
-    endTime: string;
-  },
-): TimetableDisplayStatus {
+function getExamDisplayStatus(entry: {
+  status: TimetableEntryStatus;
+  examDate: Date;
+  startTime: string;
+  endTime: string;
+}): TimetableDisplayStatus {
   if (entry.status === TimetableEntryStatus.BOUNCED) {
     return "BOUNCED";
   }
@@ -724,7 +694,6 @@ function getExamDisplayStatus(
   }
 
   const now = new Date();
-
   const examDate = new Date(entry.examDate);
 
   const sameDay =
@@ -741,8 +710,7 @@ function getExamDisplayStatus(
   }
 
   const currentMinutes =
-    now.getHours() * 60 +
-    now.getMinutes();
+    now.getHours() * 60 + now.getMinutes();
 
   const start = timeToMinutes(entry.startTime);
   const end = timeToMinutes(entry.endTime);
@@ -751,10 +719,7 @@ function getExamDisplayStatus(
     return "UPCOMING";
   }
 
-  if (
-    currentMinutes >= start &&
-    currentMinutes < end
-  ) {
+  if (currentMinutes >= start && currentMinutes < end) {
     return "ONGOING";
   }
 
@@ -762,7 +727,7 @@ function getExamDisplayStatus(
 }
 
 // ============================================================
-// GET FULL EXAM TIMETABLE
+// GET FULL CLASS EXAM TIMETABLE
 // ============================================================
 
 export async function getClassExamTimetable(
@@ -770,9 +735,7 @@ export async function getClassExamTimetable(
   classListId: string,
 ) {
   const student = await prisma.studentProfile.findUnique({
-    where: {
-      userId,
-    },
+    where: { userId },
     select: {
       eligibleStudent: {
         select: {
@@ -783,9 +746,7 @@ export async function getClassExamTimetable(
   });
 
   const classList = await prisma.classList.findUnique({
-    where: {
-      id: classListId,
-    },
+    where: { id: classListId },
     select: {
       id: true,
       representativeId: true,
@@ -806,7 +767,9 @@ export async function getClassExamTimetable(
   const isStudent =
     student?.eligibleStudent.classListId === classListId;
 
-  if (!isClassRep && !isStudent) {
+  const isAdmin = await isSuperAdmin(userId);
+
+  if (!isAdmin && !isClassRep && !isStudent) {
     throw new AppError(
       "You do not have access to this exam timetable.",
       403,
@@ -815,9 +778,7 @@ export async function getClassExamTimetable(
   }
 
   const entries = await prisma.examEntry.findMany({
-    where: {
-      classListId,
-    },
+    where: { classListId },
     include: {
       unit: {
         select: {
@@ -828,12 +789,8 @@ export async function getClassExamTimetable(
       },
     },
     orderBy: [
-      {
-        examDate: "asc",
-      },
-      {
-        startTime: "asc",
-      },
+      { examDate: "asc" },
+      { startTime: "asc" },
     ],
   });
 
@@ -844,14 +801,12 @@ export async function getClassExamTimetable(
 }
 
 // ============================================================
-// GET TODAY'S EXAMS
+// GET TODAY'S PERSONAL EXAMS
 // ============================================================
 
 export async function getTodayExams(userId: string) {
   const student = await prisma.studentProfile.findUnique({
-    where: {
-      userId,
-    },
+    where: { userId },
     select: {
       eligibleStudent: {
         select: {
@@ -863,14 +818,13 @@ export async function getTodayExams(userId: string) {
 
   if (!student) {
     throw new AppError(
-      "Student profile not found.",
-      404,
-      "STUDENT_PROFILE_NOT_FOUND",
+      "This endpoint returns a student's personal exams. To view a selected class, use GET /api/timetable/exams/class/:classListId.",
+      403,
+      "STUDENT_EXAM_TIMETABLE_ACCESS_REQUIRED",
     );
   }
 
-  const classListId =
-    student.eligibleStudent.classListId;
+  const classListId = student.eligibleStudent.classListId;
 
   const now = new Date();
 
@@ -897,9 +851,7 @@ export async function getTodayExams(userId: string) {
         },
       },
     },
-    orderBy: {
-      startTime: "asc",
-    },
+    orderBy: { startTime: "asc" },
   });
 
   return entries.map((entry) => ({
@@ -909,7 +861,7 @@ export async function getTodayExams(userId: string) {
 }
 
 // ============================================================
-// GET SINGLE EXAM
+// GET SINGLE EXAM ENTRY
 // ============================================================
 
 export async function getExamEntry(
@@ -917,9 +869,7 @@ export async function getExamEntry(
   entryId: string,
 ) {
   const entry = await prisma.examEntry.findUnique({
-    where: {
-      id: entryId,
-    },
+    where: { id: entryId },
     include: {
       unit: {
         select: {
@@ -946,9 +896,7 @@ export async function getExamEntry(
   }
 
   const student = await prisma.studentProfile.findUnique({
-    where: {
-      userId,
-    },
+    where: { userId },
     select: {
       eligibleStudent: {
         select: {
@@ -965,7 +913,9 @@ export async function getExamEntry(
     student?.eligibleStudent.classListId ===
     entry.classList.id;
 
-  if (!isClassRep && !isStudent) {
+  const isAdmin = await isSuperAdmin(userId);
+
+  if (!isAdmin && !isClassRep && !isStudent) {
     throw new AppError(
       "You do not have access to this exam entry.",
       403,
@@ -980,7 +930,7 @@ export async function getExamEntry(
 }
 
 // ============================================================
-// UPDATE EXAM
+// UPDATE EXAM ENTRY
 // ============================================================
 
 export async function updateExamEntry(
@@ -989,9 +939,7 @@ export async function updateExamEntry(
   input: UpdateExamEntryInput,
 ) {
   const existing = await prisma.examEntry.findUnique({
-    where: {
-      id: entryId,
-    },
+    where: { id: entryId },
   });
 
   if (!existing) {
@@ -1007,19 +955,14 @@ export async function updateExamEntry(
     existing.classListId,
   );
 
-  const startTime =
-    input.startTime ?? existing.startTime;
-
-  const endTime =
-    input.endTime ?? existing.endTime;
+  const startTime = input.startTime ?? existing.startTime;
+  const endTime = input.endTime ?? existing.endTime;
 
   validateTimeRange(startTime, endTime);
 
   if (input.unitId) {
     const unit = await prisma.unit.findUnique({
-      where: {
-        id: input.unitId,
-      },
+      where: { id: input.unitId },
       select: {
         programmeId: true,
         yearOfStudy: true,
@@ -1036,9 +979,7 @@ export async function updateExamEntry(
     }
 
     const classList = await prisma.classList.findUnique({
-      where: {
-        id: existing.classListId,
-      },
+      where: { id: existing.classListId },
       select: {
         programmeId: true,
         yearOfStudy: true,
@@ -1073,9 +1014,7 @@ export async function updateExamEntry(
   }
 
   const entry = await prisma.examEntry.update({
-    where: {
-      id: entryId,
-    },
+    where: { id: entryId },
     data: {
       ...(input.unitId !== undefined && {
         unitId: input.unitId,
@@ -1117,7 +1056,7 @@ export async function updateExamEntry(
 }
 
 // ============================================================
-// DELETE EXAM
+// DELETE EXAM ENTRY
 // ============================================================
 
 export async function deleteExamEntry(
@@ -1125,9 +1064,7 @@ export async function deleteExamEntry(
   entryId: string,
 ) {
   const entry = await prisma.examEntry.findUnique({
-    where: {
-      id: entryId,
-    },
+    where: { id: entryId },
   });
 
   if (!entry) {
@@ -1144,8 +1081,6 @@ export async function deleteExamEntry(
   );
 
   await prisma.examEntry.delete({
-    where: {
-      id: entryId,
-    },
+    where: { id: entryId },
   });
 }

@@ -1,16 +1,22 @@
+
 import express from "express";
 import cors from "cors";
 
 import healthRoutes from "./modules/health/health.routes";
 import academicsRoutes from "./modules/academics/academics.routes";
 import authRoutes from "./modules/auth/auth.routes";
-import { notFoundMiddleware } from "./middleware/not-found.middleware";
-import { errorMiddleware } from "./middleware/error.middleware";
 import userRoleRoutes from "./modules/users/user-role.routes";
 import examCardRoutes from "./modules/exam-cards/exam-card.routes";
 import resourceRoutes from "./modules/resources/resource.routes";
 import timetableRoutes from "./modules/timetable/timetable.routes";
 import marketplaceRoutes from "./modules/marketplace/marketplace.routes";
+
+// NEW: Unit module
+import unitsRoutes from "./modules/units/units.routes";
+
+import { notFoundMiddleware } from "./middleware/not-found.middleware";
+import { errorMiddleware } from "./middleware/error.middleware";
+
 const app = express();
 
 // -------------------------
@@ -76,6 +82,10 @@ app.use("/api/exam-cards", examCardRoutes);
 app.use("/api/resources", resourceRoutes);
 app.use("/api/timetable", timetableRoutes);
 app.use("/api/marketplace", marketplaceRoutes);
+
+// NEW: Unit routes
+app.use("/api/units", unitsRoutes);
+
 // -------------------------
 // 404
 // -------------------------
