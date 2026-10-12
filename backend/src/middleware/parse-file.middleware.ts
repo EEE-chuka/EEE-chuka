@@ -1,27 +1,28 @@
+
 import { NextFunction, Request, Response } from "express";
+import { parseEligibleStudentsFile } from "../modules/academics/academics.upload";
+import { AppError } from "../utils/AppError";
 
-import { parseEligibleStudentsFile } from "../modules/academics/academics.parser";
-
-export function parseEligibleStudentsFileMiddleware(
+export async function parseEligibleStudentsFileMiddleware(
   req: Request,
   res: Response,
   next: NextFunction
 ) {
-  if (!req.file) {
-    next(
-      new Error("A CSV or XLSX file is required.")
-    );
-
-    return;
-  }
-
   try {
-    const parsedData = parseEligibleStudentsFile(
-      req.file.buffer
+    if (!req.file) {
+      throw new AppError(
+        "A CSV, XLSX, or PDF file is required.",
+        400,
+        "FILE_REQUIRED"
+      );
+    }
+
+    const parsedData = await parseEligibleStudentsFile(
+      req.file.buffer,
+      req.file.originalname
     );
 
     res.locals.fileData = parsedData;
-
     next();
   } catch (error) {
     next(error);

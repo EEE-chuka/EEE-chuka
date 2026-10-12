@@ -1,24 +1,26 @@
+
 import { Router } from "express";
 
 import {
   createAcademicYearController,
-  createClassListController,
-  createDepartmentController,
+  createFacultyController,
   createProgrammeController,
   getAcademicYearsController,
   getClassListByIdController,
   getClassListsController,
-  getDepartmentsController,
+  getFacultiesController,
   getProgrammesController,
+  registerClassController,
+  getMyClassController,
   createEligibleStudentController,
   uploadEligibleStudentsController,
 } from "./academics.controller";
 
 import {
   createAcademicYearSchema,
-  createClassListSchema,
-  createDepartmentSchema,
+  createFacultySchema,
   createProgrammeSchema,
+  registerClassSchema,
   classListIdParamsSchema,
   createEligibleStudentSchema,
   eligibleStudentsUploadSchema,
@@ -35,26 +37,32 @@ import { asyncHandler } from "../../utils/asyncHandler";
 const router = Router();
 
 // =====================================================
-// DEPARTMENTS
+// FACULTIES
 // =====================================================
 
+// Faculty creation is intended for authorized administrators.
+// Add your existing admin authorization middleware here if available.
 router.post(
-  "/departments",
-  validate(createDepartmentSchema),
-  asyncHandler(createDepartmentController)
+  "/faculties",
+  authMiddleware,
+  validate(createFacultySchema),
+  asyncHandler(createFacultyController)
 );
 
 router.get(
-  "/departments",
-  asyncHandler(getDepartmentsController)
+  "/faculties",
+  asyncHandler(getFacultiesController)
 );
 
 // =====================================================
 // PROGRAMMES
 // =====================================================
 
+// Programme creation is intended for authorized administrators.
+// Add your existing admin authorization middleware here if available.
 router.post(
   "/programmes",
+  authMiddleware,
   validate(createProgrammeSchema),
   asyncHandler(createProgrammeController)
 );
@@ -68,8 +76,11 @@ router.get(
 // ACADEMIC YEARS
 // =====================================================
 
+// Administrative endpoint; class registration creates its
+// academic year automatically.
 router.post(
   "/academic-years",
+  authMiddleware,
   validate(createAcademicYearSchema),
   asyncHandler(createAcademicYearController)
 );
@@ -80,15 +91,35 @@ router.get(
 );
 
 // =====================================================
+// CLASS REGISTRATION
+// =====================================================
+
+// A representative can register only once.
+// The academic year and representative ID come from the backend.
+router.post(
+  "/class-lists/register",
+  authMiddleware,
+  requireClassRepresentative,
+  validate(registerClassSchema),
+  asyncHandler(registerClassController)
+);
+
+// =====================================================
+// REPRESENTATIVE DASHBOARD
+// =====================================================
+
+router.get(
+  "/my-class",
+  authMiddleware,
+  requireClassRepresentative,
+  asyncHandler(getMyClassController)
+);
+
+// =====================================================
 // CLASS LISTS
 // =====================================================
 
-router.post(
-  "/class-lists",
-  validate(createClassListSchema),
-  asyncHandler(createClassListController)
-);
-
+// Public read endpoints.
 router.get(
   "/class-lists",
   asyncHandler(getClassListsController)

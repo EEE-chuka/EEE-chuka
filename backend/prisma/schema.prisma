@@ -1,6 +1,4 @@
-// ============================================================
-// PRISMA CONFIGURATION
-// ============================================================
+
 
 generator client {
   provider = "prisma-client"
@@ -66,6 +64,10 @@ enum TimetableEntryStatus {
   RESCHEDULED
 }
 
+// ============================================================
+// DAYS OF THE WEEK
+// ============================================================
+
 enum DayOfWeek {
   MONDAY
   TUESDAY
@@ -109,6 +111,377 @@ enum AdvertisementPaymentStatus {
 enum AdvertisementPaymentMethod {
   MPESA_STK
   MPESA_MANUAL
+}
+
+// ============================================================
+// USER / IDENTITY
+// ============================================================
+
+model User {
+  id           String       @id @default(cuid())
+  name         String
+  email        String?      @unique
+  passwordHash String?
+  platformRole PlatformRole @default(USER)
+
+  studentProfile StudentProfile?
+
+  // Each representative may be assigned to at most one class.
+  representedClass ClassList?
+
+  organizationRoles UserOrganizationRole[]
+  uploadedResources AcademicResource[]
+  products          Product[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ============================================================
+// USER ORGANIZATION ROLE
+// ============================================================
+
+model UserOrganizationRole {
+  id String @id @default(cuid())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  role OrganizationRole
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, role])
+  @@index([userId])
+}
+
+// ============================================================
+// FACULTY
+// Replaces Department
+// ============================================================
+
+model Faculty {
+  id   String @id @default(cuid())
+  name String
+  code String @unique
+
+  programmes Programme[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ============================================================
+// PROGRAMME
+// ============================================================
+
+model Programme {
+  id   String @id @default(cuid())
+  name String
+  code String @unique
+
+  facultyId String
+  faculty   Faculty @relation(fields: [facultyId], references: [id], onDelete: Restrict)
+
+  classLists ClassList[]
+  students   StudentProfile[]
+  units      Unit[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([facultyId])
+}
+
+// ============================================================
+// ACADEMIC YEAR
+// ============================================================
+
+model AcademicYear {
+  id String @id @default(cuid())
+
+  name      String
+  startYear Int
+  endYear   Int
+
+  classLists ClassList[]
+  resources  AcademicResource[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([startYear, endYear])
+}
+
+// ============================================================
+// CLASS LIST
+// A representative registers and manages their class.
+// New classes are available immediately.
+// ============================================================
+
+model ClassList {
+  id String @id @default(cuid())
+
+  programmeId String
+  programme   Programme @relation(fields: [programmeId], references: [id], onDelete: Restrict)
+
+  academicYearId String
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+
+  yearOfStudy Int
+  semester    Int
+
+  // Unique means one representative can own at most one class.
+  // Optional values allow unassigned legacy or administrative records.
+  representativeId String? @unique
+  representative   User?   @relation(fields: [representativeId], references: [id], onDelete: SetNull)
+
+  status ClassListStatus @default(APPROVED)
+
+  eligibleStudents EligibleStudent[]
+  examCards        ExamCard[]
+
+  timetableEntries TimetableEntry[]
+  examEntries      ExamEntry[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([programmeId, academicYearId, yearOfStudy, semester])
+  @@index([programmeId])
+  @@index([academicYearId])
+  @@index([status])
+}
+
+// ============================================================
+// ELIGIBLE STUDENT
+// ============================================================
+
+model EligibleStudent {
+  id String @id @default(cuid())
+
+  registrationNumber String @unique
+  name               String
+
+  classListId String
+  classList   ClassList @relation(fields: [classListId], references: [id], onDelete: Cascade)
+
+  studentProfile StudentProfile?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([classListId])
+}
+
+// ============================================================
+// STUDENT PROFILE
+// ============================================================
+
+model StudentProfile {
+  id String @id @default(cuid())
+
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  eligibleStudentId String          @unique
+  eligibleStudent   EligibleStudent @relation(fields: [eligibleStudentId], references: [id], onDelete: Restrict)
+
+  status StudentStatus @default(ACTIVE)
+
+  enrollments UnitEnrollment[]
+  examCards   ExamCard[]
+
+  programmeId String?
+  programme   Programme? @relation(fields: [programmeId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([programmeId])
+}
+
+// ============================================================
+// UNIT
+// ============================================================
+
+model Unit {
+  id String @id @default(cuid())
+
+  code String
+  name String
+
+  programmeId String
+  programme   Programme @relation(fields: [programmeId], references: [id], onDelete: Restrict)
+
+  yearOfStudy Int
+  semester    Int
+
+  enrollments UnitEnrollment[]
+  resources   AcademicResource[]
+
+  timetableEntries TimetableEntry[]
+  examEntries      ExamEntry[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([code, programmeId])
+  @@index([programmeId])
+}
+
+// ============================================================
+// STUDENT ↔ UNIT
+// ============================================================
+
+model UnitEnrollment {
+  id String @id @default(cuid())
+
+  studentId String
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  unitId String
+  unit   Unit   @relation(fields: [unitId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([studentId, unitId])
+  @@index([unitId])
+}
+
+// ============================================================
+// TIMETABLE ENTRY
+// ============================================================
+
+model TimetableEntry {
+  id String @id @default(cuid())
+
+  classListId String
+  classList   ClassList @relation(fields: [classListId], references: [id], onDelete: Cascade)
+
+  unitId String
+  unit   Unit   @relation(fields: [unitId], references: [id], onDelete: Restrict)
+
+  dayOfWeek DayOfWeek
+
+  startTime String
+  endTime   String
+
+  venue    String?
+  lecturer String?
+
+  status TimetableEntryStatus @default(SCHEDULED)
+
+  // Used when an entry is cancelled, bounced, or rescheduled.
+  statusNote String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([classListId])
+  @@index([unitId])
+  @@index([dayOfWeek])
+}
+
+// ============================================================
+// EXAM ENTRY
+// ============================================================
+
+model ExamEntry {
+  id String @id @default(cuid())
+
+  classListId String
+  classList   ClassList @relation(fields: [classListId], references: [id], onDelete: Cascade)
+
+  unitId String
+  unit   Unit   @relation(fields: [unitId], references: [id], onDelete: Restrict)
+
+  examDate DateTime
+
+  startTime String
+  endTime   String
+
+  venue String
+
+  status TimetableEntryStatus @default(SCHEDULED)
+
+  statusNote String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([classListId])
+  @@index([unitId])
+  @@index([examDate])
+}
+
+// ============================================================
+// ACADEMIC RESOURCE
+// ============================================================
+
+model AcademicResource {
+  id String @id @default(cuid())
+
+  title       String
+  description String?
+
+  resourceType ResourceType
+  sourceType   ResourceSourceType
+
+  unitId String
+  unit   Unit   @relation(fields: [unitId], references: [id], onDelete: Restrict)
+
+  academicYearId String
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+
+  semester Int
+
+  // Original uploaded file/image metadata.
+  // Files may be stored externally, such as in Cloudinary.
+  originalFileName String?
+  originalPublicId String?
+  originalUrl      String?
+
+  // Extracted content for image-based resources.
+  extractedText String?
+
+  published    Boolean @default(false)
+  uploadedById String
+  uploadedBy   User    @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([unitId])
+  @@index([academicYearId])
+  @@index([resourceType])
+}
+
+// ============================================================
+// EXAM CARD
+// ============================================================
+
+model ExamCard {
+  id String @id @default(cuid())
+
+  studentId String
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  classListId String
+  classList   ClassList @relation(fields: [classListId], references: [id], onDelete: Cascade)
+
+  fileName String
+
+  cloudinaryPublicId String
+  cloudinaryUrl      String
+
+  status ExamCardStatus @default(SUBMITTED)
+
+  uploadedAt DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([studentId, classListId])
+  @@index([classListId])
 }
 
 // ============================================================
@@ -212,358 +585,4 @@ model AdvertisementPayment {
 
   @@index([productId, status])
   @@index([status, createdAt])
-}
-
-// ============================================================
-// TIMETABLE ENTRY
-// ============================================================
-
-model TimetableEntry {
-  id String @id @default(cuid())
-
-  classListId String
-  classList   ClassList @relation(fields: [classListId], references: [id], onDelete: Cascade)
-
-  unitId String
-  unit   Unit   @relation(fields: [unitId], references: [id])
-
-  dayOfWeek DayOfWeek
-
-  startTime String
-  endTime   String
-
-  venue    String?
-  lecturer String?
-
-  status TimetableEntryStatus @default(SCHEDULED)
-
-  // Used when a class is bounced, rescheduled, or cancelled.
-  statusNote String?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([classListId])
-  @@index([unitId])
-  @@index([dayOfWeek])
-}
-
-// ============================================================
-// EXAM ENTRY
-// ============================================================
-
-model ExamEntry {
-  id String @id @default(cuid())
-
-  classListId String
-  classList   ClassList @relation(fields: [classListId], references: [id], onDelete: Cascade)
-
-  unitId String
-  unit   Unit   @relation(fields: [unitId], references: [id])
-
-  examDate DateTime
-
-  startTime String
-  endTime   String
-
-  venue String
-
-  status TimetableEntryStatus @default(SCHEDULED)
-
-  statusNote String?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([classListId])
-  @@index([unitId])
-  @@index([examDate])
-}
-
-// ============================================================
-// ACADEMIC RESOURCE
-// ============================================================
-
-model AcademicResource {
-  id String @id @default(cuid())
-
-  title       String
-  description String?
-
-  resourceType ResourceType
-  sourceType   ResourceSourceType
-
-  unitId String
-  unit   Unit   @relation(fields: [unitId], references: [id])
-
-  academicYearId String
-  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id])
-
-  semester Int
-
-  // Original uploaded file/image metadata.
-  // Files are stored externally, such as in Cloudinary.
-  originalFileName String?
-  originalPublicId String?
-  originalUrl      String?
-
-  // Extracted content for image-based resources.
-  extractedText String?
-
-  published    Boolean @default(false)
-  uploadedById String
-  uploadedBy   User    @relation(fields: [uploadedById], references: [id])
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([unitId])
-  @@index([academicYearId])
-  @@index([resourceType])
-}
-
-// ============================================================
-// EXAM CARD
-// ============================================================
-
-model ExamCard {
-  id String @id @default(cuid())
-
-  studentId String
-  student   StudentProfile @relation(fields: [studentId], references: [id])
-
-  classListId String
-  classList   ClassList @relation(fields: [classListId], references: [id])
-
-  fileName String
-
-  cloudinaryPublicId String
-  cloudinaryUrl      String
-
-  status ExamCardStatus @default(SUBMITTED)
-
-  uploadedAt DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-
-  @@unique([studentId, classListId])
-  @@index([classListId])
-}
-
-// ============================================================
-// USER / IDENTITY
-// ============================================================
-
-model User {
-  id           String       @id @default(cuid())
-  name         String
-  email        String?      @unique
-  passwordHash String?
-  platformRole PlatformRole @default(USER)
-
-  studentProfile     StudentProfile?
-  representedClasses ClassList[]
-
-  organizationRoles UserOrganizationRole[]
-  uploadedResources AcademicResource[]
-  products          Product[]
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-}
-
-// ============================================================
-// USER ORGANIZATION ROLE
-// ============================================================
-
-model UserOrganizationRole {
-  id String @id @default(cuid())
-
-  userId String
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  role OrganizationRole
-
-  createdAt DateTime @default(now())
-
-  @@unique([userId, role])
-  @@index([userId])
-}
-
-// ============================================================
-// DEPARTMENT
-// ============================================================
-
-model Department {
-  id   String @id @default(cuid())
-  name String
-  code String @unique
-
-  programmes Programme[]
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-}
-
-// ============================================================
-// PROGRAMME
-// ============================================================
-
-model Programme {
-  id   String @id @default(cuid())
-  name String
-  code String @unique
-
-  departmentId String
-  department   Department @relation(fields: [departmentId], references: [id])
-
-  classLists ClassList[]
-  students   StudentProfile[]
-  units      Unit[]
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-}
-
-// ============================================================
-// ACADEMIC YEAR
-// ============================================================
-
-model AcademicYear {
-  id String @id @default(cuid())
-
-  name      String
-  startYear Int
-  endYear   Int
-
-  classLists ClassList[]
-  resources  AcademicResource[]
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@unique([startYear, endYear])
-}
-
-// ============================================================
-// CLASS LIST
-// ============================================================
-
-model ClassList {
-  id String @id @default(cuid())
-
-  programmeId String
-  programme   Programme @relation(fields: [programmeId], references: [id])
-
-  academicYearId String
-  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id])
-
-  yearOfStudy Int
-  semester    Int
-
-  representativeId String?
-  representative   User?   @relation(fields: [representativeId], references: [id])
-
-  status ClassListStatus @default(PENDING)
-
-  eligibleStudents EligibleStudent[]
-  examCards        ExamCard[]
-
-  timetableEntries TimetableEntry[]
-  examEntries      ExamEntry[]
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@unique([programmeId, academicYearId, yearOfStudy, semester])
-}
-
-// ============================================================
-// ELIGIBLE STUDENT
-// ============================================================
-
-model EligibleStudent {
-  id String @id @default(cuid())
-
-  registrationNumber String @unique
-  name               String
-
-  classListId String
-  classList   ClassList @relation(fields: [classListId], references: [id])
-
-  studentProfile StudentProfile?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([classListId])
-}
-
-// ============================================================
-// STUDENT PROFILE
-// ============================================================
-
-model StudentProfile {
-  id String @id @default(cuid())
-
-  userId String @unique
-  user   User   @relation(fields: [userId], references: [id])
-
-  eligibleStudentId String          @unique
-  eligibleStudent   EligibleStudent @relation(fields: [eligibleStudentId], references: [id])
-
-  status StudentStatus @default(ACTIVE)
-
-  enrollments UnitEnrollment[]
-  examCards   ExamCard[]
-
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
-  programme   Programme? @relation(fields: [programmeId], references: [id])
-  programmeId String?
-}
-
-// ============================================================
-// UNIT
-// ============================================================
-
-model Unit {
-  id String @id @default(cuid())
-
-  code String
-  name String
-
-  programmeId String
-  programme   Programme @relation(fields: [programmeId], references: [id])
-
-  yearOfStudy Int
-  semester    Int
-
-  enrollments UnitEnrollment[]
-  resources   AcademicResource[]
-
-  timetableEntries TimetableEntry[]
-  examEntries      ExamEntry[]
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@unique([code, programmeId])
-}
-
-// ============================================================
-// STUDENT ↔ UNIT
-// ============================================================
-
-model UnitEnrollment {
-  id String @id @default(cuid())
-
-  studentId String
-  student   StudentProfile @relation(fields: [studentId], references: [id])
-
-  unitId String
-  unit   Unit   @relation(fields: [unitId], references: [id])
-
-  createdAt DateTime @default(now())
-
-  @@unique([studentId, unitId])
 }

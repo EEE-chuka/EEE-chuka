@@ -1,35 +1,130 @@
+
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
 
 import type {
   CreateAcademicYearInput,
-  CreateClassListInput,
-  CreateDepartmentInput,
+  CreateFacultyInput,
   CreateProgrammeInput,
-  CreateEligibleStudentInput,
+  RegisterClassInput,
+  EligibleStudentRow,
   EligibleStudentsUpload,
 } from "./academics.validator";
 
 // =====================================================
-// DEPARTMENTS
+// CONSTANTS
 // =====================================================
 
-export async function createDepartment(
-  data: CreateDepartmentInput
+const CLASS_REP_ROLE = "CLASS_REP";
+
+// =====================================================
+// ACADEMIC YEAR HELPERS
+// Academic year: September to August.
+// Example: October 2026 -> 2026/2027.
+// =====================================================
+
+function getAcademicYearForDate(date = new Date()) {
+  const year = date.getFullYear();
+  const month = date.getMonth();
+
+  const startYear = month >= 8 ? year : year - 1;
+  const endYear = startYear + 1;
+
+  return {
+    name: `${startYear}/${endYear}`,
+    startYear,
+    endYear,
+  };
+}
+
+async function getOrCreateCurrentAcademicYear() {
+  const academicYear = getAcademicYearForDate();
+
+  return prisma.academicYear.upsert({
+    where: {
+      startYear_endYear: {
+        startYear: academicYear.startYear,
+        endYear: academicYear.endYear,
+      },
+    },
+    update: {},
+    create: academicYear,
+  });
+}
+
+// =====================================================
+// REPRESENTATIVE VALIDATION
+// =====================================================
+
+async function requireClassRepresentative(userId: string) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    include: { organizationRoles: true },
+  });
+
+  if (!user) {
+    throw new AppError("User not found.", 404, "USER_NOT_FOUND");
+  }
+
+  const isRepresentative = user.organizationRoles.some(
+    (item) => item.role === CLASS_REP_ROLE
+  );
+
+  if (!isRepresentative) {
+    throw new AppError(
+      "You must be a class representative to perform this action.",
+      403,
+      "CLASS_REP_REQUIRED"
+    );
+  }
+
+  return user;
+}
+
+async function requireOwnedClassList(
+  classListId: string,
+  representativeId: string
 ) {
-  return prisma.department.create({
+  const classList = await prisma.classList.findUnique({
+    where: { id: classListId },
+  });
+
+  if (!classList) {
+    throw new AppError(
+      "Class list not found.",
+      404,
+      "CLASS_LIST_NOT_FOUND"
+    );
+  }
+
+  if (classList.representativeId !== representativeId) {
+    throw new AppError(
+      "You can only manage your own class.",
+      403,
+      "CLASS_OWNERSHIP_REQUIRED"
+    );
+  }
+
+  return classList;
+}
+
+// =====================================================
+// FACULTIES
+// =====================================================
+
+export async function createFaculty(data: CreateFacultyInput) {
+  return prisma.faculty.create({
     data: {
-      name: data.name,
-      code: data.code.toUpperCase(),
+      name: data.name.trim(),
+      code: data.code.trim().toUpperCase(),
     },
   });
 }
 
-export async function getDepartments() {
-  return prisma.department.findMany({
-    orderBy: {
-      name: "asc",
-    },
+export async function getFaculties() {
+  return prisma.faculty.findMany({
+    include: { programmes: true },
+    orderBy: { name: "asc" },
   });
 }
 
@@ -37,40 +132,33 @@ export async function getDepartments() {
 // PROGRAMMES
 // =====================================================
 
-export async function createProgramme(
-  data: CreateProgrammeInput
-) {
-  const department = await prisma.department.findUnique({
-    where: {
-      id: data.departmentId,
-    },
+export async function createProgramme(data: CreateProgrammeInput) {
+  const faculty = await prisma.faculty.findUnique({
+    where: { id: data.facultyId },
   });
 
-  if (!department) {
+  if (!faculty) {
     throw new AppError(
-      "The specified department does not exist.",
+      "The specified faculty does not exist.",
       404,
-      "DEPARTMENT_NOT_FOUND"
+      "FACULTY_NOT_FOUND"
     );
   }
 
   return prisma.programme.create({
     data: {
-      name: data.name,
-      code: data.code.toUpperCase(),
-      departmentId: data.departmentId,
+      name: data.name.trim(),
+      code: data.code.trim().toUpperCase(),
+      facultyId: data.facultyId,
     },
+    include: { faculty: true },
   });
 }
 
 export async function getProgrammes() {
   return prisma.programme.findMany({
-    include: {
-      department: true,
-    },
-    orderBy: {
-      name: "asc",
-    },
+    include: { faculty: true },
+    orderBy: { name: "asc" },
   });
 }
 
@@ -81,17 +169,26 @@ export async function getProgrammes() {
 export async function createAcademicYear(
   data: CreateAcademicYearInput
 ) {
-  if (data.endYear <= data.startYear) {
+  if (data.endYear !== data.startYear + 1) {
     throw new AppError(
-      "End year must be greater than start year.",
+      "End year must be exactly one year after start year.",
       400,
       "INVALID_ACADEMIC_YEAR"
     );
   }
 
-  return prisma.academicYear.create({
-    data: {
-      name: data.name,
+  return prisma.academicYear.upsert({
+    where: {
+      startYear_endYear: {
+        startYear: data.startYear,
+        endYear: data.endYear,
+      },
+    },
+    update: {
+      name: data.name.trim(),
+    },
+    create: {
+      name: data.name.trim(),
       startYear: data.startYear,
       endYear: data.endYear,
     },
@@ -100,23 +197,42 @@ export async function createAcademicYear(
 
 export async function getAcademicYears() {
   return prisma.academicYear.findMany({
-    orderBy: {
-      startYear: "desc",
-    },
+    orderBy: { startYear: "desc" },
   });
 }
 
 // =====================================================
-// CLASS LISTS
+// CLASS REGISTRATION
 // =====================================================
 
-export async function createClassList(
-  data: CreateClassListInput
+/**
+ * The representative selects a programme, year of study,
+ * and semester. The backend determines the academic year
+ * and assigns the authenticated representative.
+ */
+export async function registerClass(
+  representativeId: string,
+  data: RegisterClassInput
 ) {
+  await requireClassRepresentative(representativeId);
+
+  // A representative can register only one class.
+  const existingRepresentativeClass =
+    await prisma.classList.findUnique({
+      where: { representativeId },
+    });
+
+  if (existingRepresentativeClass) {
+    throw new AppError(
+      "You have already registered a class.",
+      409,
+      "REPRESENTATIVE_ALREADY_REGISTERED"
+    );
+  }
+
   const programme = await prisma.programme.findUnique({
-    where: {
-      id: data.programmeId,
-    },
+    where: { id: data.programmeId },
+    include: { faculty: true },
   });
 
   if (!programme) {
@@ -127,55 +243,98 @@ export async function createClassList(
     );
   }
 
-  const academicYear = await prisma.academicYear.findUnique({
+  const academicYear = await getOrCreateCurrentAcademicYear();
+
+  const existingClass = await prisma.classList.findUnique({
     where: {
-      id: data.academicYearId,
+      programmeId_academicYearId_yearOfStudy_semester: {
+        programmeId: data.programmeId,
+        academicYearId: academicYear.id,
+        yearOfStudy: data.yearOfStudy,
+        semester: data.semester,
+      },
     },
   });
 
-  if (!academicYear) {
+  if (existingClass) {
     throw new AppError(
-      "The specified academic year does not exist.",
-      404,
-      "ACADEMIC_YEAR_NOT_FOUND"
+      "A class already exists for this programme, academic year, year of study, and semester.",
+      409,
+      "CLASS_ALREADY_EXISTS"
     );
   }
 
-  return prisma.classList.create({
-    data: {
-      programmeId: data.programmeId,
-      academicYearId: data.academicYearId,
-      yearOfStudy: data.yearOfStudy,
-      semester: data.semester,
-    },
-    include: {
-      programme: true,
-      academicYear: true,
-    },
-  });
+  try {
+    return await prisma.classList.create({
+      data: {
+        programmeId: data.programmeId,
+        academicYearId: academicYear.id,
+        yearOfStudy: data.yearOfStudy,
+        semester: data.semester,
+        representativeId,
+        status: "APPROVED",
+      },
+      include: {
+        programme: {
+          include: { faculty: true },
+        },
+        academicYear: true,
+        representative: {
+          select: { id: true, name: true },
+        },
+      },
+    });
+  } catch (error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "P2002"
+    ) {
+      throw new AppError(
+        "This representative or class has already been registered.",
+        409,
+        "CLASS_REGISTRATION_CONFLICT"
+      );
+    }
+
+    throw error;
+  }
 }
+
+// =====================================================
+// CLASS LISTS
+// =====================================================
 
 export async function getClassLists() {
   return prisma.classList.findMany({
     include: {
-      programme: true,
+      programme: {
+        include: { faculty: true },
+      },
       academicYear: true,
+      representative: {
+        select: { id: true, name: true },
+      },
     },
-    orderBy: {
-      createdAt: "desc",
-    },
+    orderBy: { createdAt: "desc" },
   });
 }
 
 export async function getClassListById(id: string) {
   const classList = await prisma.classList.findUnique({
-    where: {
-      id,
-    },
+    where: { id },
     include: {
-      programme: true,
+      programme: {
+        include: { faculty: true },
+      },
       academicYear: true,
-      eligibleStudents: true,
+      representative: {
+        select: { id: true, name: true },
+      },
+      eligibleStudents: {
+        orderBy: { name: "asc" },
+      },
     },
   });
 
@@ -190,32 +349,56 @@ export async function getClassListById(id: string) {
   return classList;
 }
 
+export async function getMyClass(representativeId: string) {
+  await requireClassRepresentative(representativeId);
+
+  return prisma.classList.findUnique({
+    where: { representativeId },
+    include: {
+      programme: {
+        include: { faculty: true },
+      },
+      academicYear: true,
+      eligibleStudents: {
+        orderBy: { name: "asc" },
+      },
+      timetableEntries: true,
+      examEntries: true,
+    },
+  });
+}
+
 // =====================================================
 // ELIGIBLE STUDENTS
 // =====================================================
 
 export async function createEligibleStudent(
   classListId: string,
-  data: CreateEligibleStudentInput
+  representativeId: string,
+  data: EligibleStudentRow
 ) {
-  const classList = await prisma.classList.findUnique({
-    where: {
-      id: classListId,
-    },
+  await requireClassRepresentative(representativeId);
+  await requireOwnedClassList(classListId, representativeId);
+
+  const registrationNumber =
+    data.registrationNumber.trim().toUpperCase();
+
+  const existingStudent = await prisma.eligibleStudent.findUnique({
+    where: { registrationNumber },
   });
 
-  if (!classList) {
+  if (existingStudent) {
     throw new AppError(
-      "Class list not found.",
-      404,
-      "CLASS_LIST_NOT_FOUND"
+      "This registration number already exists.",
+      409,
+      "REGISTRATION_NUMBER_EXISTS"
     );
   }
 
   return prisma.eligibleStudent.create({
     data: {
-      registrationNumber: data.registrationNumber,
-      name: data.name,
+      registrationNumber,
+      name: data.name.trim(),
       classListId,
     },
   });
@@ -227,46 +410,26 @@ export async function createEligibleStudent(
 
 export async function uploadEligibleStudents(
   classListId: string,
+  representativeId: string,
   students: EligibleStudentsUpload
 ) {
-  // ---------------------------------------------
-  // 1. Verify that the ClassList exists
-  // ---------------------------------------------
+  await requireClassRepresentative(representativeId);
+  await requireOwnedClassList(classListId, representativeId);
 
-  const classList = await prisma.classList.findUnique({
-    where: {
-      id: classListId,
-    },
-  });
+  const normalizedStudents = students.map((student) => ({
+    registrationNumber:
+      student.registrationNumber.trim().toUpperCase(),
+    name: student.name.trim(),
+  }));
 
-  if (!classList) {
-    throw new AppError(
-      "Class list not found.",
-      404,
-      "CLASS_LIST_NOT_FOUND"
-    );
-  }
-
-  // ---------------------------------------------
-  // 2. Extract registration numbers
-  // ---------------------------------------------
-
-  const registrationNumbers = students.map(
+  const registrationNumbers = normalizedStudents.map(
     (student) => student.registrationNumber
   );
 
-  // ---------------------------------------------
-  // 3. Check duplicates inside the uploaded file
-  // ---------------------------------------------
+  // Detect duplicates inside the uploaded file.
+  const uniqueRegistrationNumbers = new Set(registrationNumbers);
 
-  const uniqueRegistrationNumbers = new Set(
-    registrationNumbers
-  );
-
-  if (
-    uniqueRegistrationNumbers.size !==
-    registrationNumbers.length
-  ) {
+  if (uniqueRegistrationNumbers.size !== registrationNumbers.length) {
     throw new AppError(
       "The uploaded file contains duplicate registration numbers.",
       400,
@@ -274,55 +437,32 @@ export async function uploadEligibleStudents(
     );
   }
 
-  // ---------------------------------------------
-  // 4. Check if any students already exist
-  // ---------------------------------------------
-
-  const existingStudents =
-    await prisma.eligibleStudent.findMany({
-      where: {
-        registrationNumber: {
-          in: registrationNumbers,
-        },
-      },
-      select: {
-        registrationNumber: true,
-      },
-    });
+  // Detect registration numbers already in the database.
+  const existingStudents = await prisma.eligibleStudent.findMany({
+    where: {
+      registrationNumber: { in: registrationNumbers },
+    },
+    select: { registrationNumber: true },
+  });
 
   if (existingStudents.length > 0) {
-    const existingRegistrationNumbers =
-      existingStudents.map(
-        (student) => student.registrationNumber
-      );
+    const duplicates = existingStudents
+      .map((student) => student.registrationNumber)
+      .join(", ");
 
     throw new AppError(
-      `The following registration numbers already exist: ${existingRegistrationNumbers.join(
-        ", "
-      )}`,
+      `The following registration numbers already exist: ${duplicates}`,
       409,
       "STUDENTS_ALREADY_EXIST"
     );
   }
 
-  // ---------------------------------------------
-  // 5. Create all eligible students
-  // ---------------------------------------------
+  const result = await prisma.eligibleStudent.createMany({
+    data: normalizedStudents.map((student) => ({
+      ...student,
+      classListId,
+    })),
+  });
 
-  const createdStudents =
-    await prisma.eligibleStudent.createMany({
-      data: students.map((student) => ({
-        registrationNumber: student.registrationNumber,
-        name: student.name,
-        classListId,
-      })),
-    });
-
-  // ---------------------------------------------
-  // 6. Return operation result
-  // ---------------------------------------------
-
-  return {
-    count: createdStudents.count,
-  };
+  return { count: result.count };
 }

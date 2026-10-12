@@ -1,23 +1,28 @@
+
 import multer from "multer";
+import path from "node:path";
+import { AppError } from "../utils/AppError";
 
 const storage = multer.memoryStorage();
 
+const allowedExtensions = [".csv", ".xlsx", ".pdf"];
+
 export const upload = multer({
   storage,
-
   limits: {
     fileSize: 5 * 1024 * 1024,
   },
-
   fileFilter: (_req, file, callback) => {
-    const allowedExtensions = [".csv", ".xlsx"];
-
-    const extension = file.originalname
-      .toLowerCase()
-      .slice(file.originalname.lastIndexOf("."));
+    const extension = path.extname(file.originalname).toLowerCase();
 
     if (!allowedExtensions.includes(extension)) {
-      callback(new Error("Only CSV and XLSX files are allowed."));
+      callback(
+        new AppError(
+          "Only CSV, XLSX, and PDF files are allowed.",
+          400,
+          "UNSUPPORTED_FILE_TYPE"
+        )
+      );
       return;
     }
 

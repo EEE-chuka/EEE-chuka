@@ -1,49 +1,74 @@
+
+
 import { Request, Response } from "express";
 
 import {
   createAcademicYear,
-  createClassList,
-  createDepartment,
+  createFaculty,
   createProgramme,
   getAcademicYears,
   getClassListById,
   getClassLists,
-  getDepartments,
+  getFaculties,
   getProgrammes,
+  getMyClass,
+  registerClass,
   createEligibleStudent,
   uploadEligibleStudents,
 } from "./academics.service";
+
 import type {
   ClassListIdParams,
-   CreateEligibleStudentInput,
+  CreateEligibleStudentInput,
 } from "./academics.validator";
 
-import { parseEligibleStudentsFile } from "./academics.upload";
+import type { AuthenticatedRequest } from "../auth/auth.types";
+import { AppError } from "../../utils/AppError";
+
 // =====================================================
-// DEPARTMENTS
+// AUTHENTICATED USER
 // =====================================================
 
-export async function createDepartmentController(
+function getAuthenticatedUserId(req: Request): string {
+  const authenticatedRequest = req as AuthenticatedRequest;
+  const userId = authenticatedRequest.user?.id;
+
+  if (!userId) {
+    throw new AppError(
+      "Authenticated user ID is missing.",
+      401,
+      "AUTHENTICATION_REQUIRED"
+    );
+  }
+
+  return userId;
+}
+
+// =====================================================
+// FACULTIES
+// =====================================================
+
+export async function createFacultyController(
   req: Request,
   res: Response
 ) {
-  const department = await createDepartment(req.body);
+  const faculty = await createFaculty(req.body);
 
   res.status(201).json({
     success: true,
-    data: department,
+    data: faculty,
   });
 }
 
-export async function getDepartmentsController(
+export async function getFacultiesController(
   _req: Request,
   res: Response
 ) {
-  const departments = await getDepartments();
+  const faculties = await getFaculties();
 
   res.status(200).json({
     success: true,
-    data: departments,
+    data: faculties,
   });
 }
 
@@ -104,20 +129,29 @@ export async function getAcademicYearsController(
 }
 
 // =====================================================
-// CLASS LISTS
+// CLASS REGISTRATION
 // =====================================================
 
-export async function createClassListController(
+export async function registerClassController(
   req: Request,
   res: Response
 ) {
-  const classList = await createClassList(req.body);
+  const representativeId = getAuthenticatedUserId(req);
+
+  const classList = await registerClass(
+    representativeId,
+    req.body
+  );
 
   res.status(201).json({
     success: true,
     data: classList,
   });
 }
+
+// =====================================================
+// CLASS LISTS
+// =====================================================
 
 export async function getClassListsController(
   _req: Request,
@@ -142,12 +176,42 @@ export async function getClassListByIdController(
     data: classList,
   });
 }
-export async function createEligibleStudentController(
-  req: Request<ClassListIdParams, any, CreateEligibleStudentInput>,
+
+// =====================================================
+// REPRESENTATIVE DASHBOARD
+// =====================================================
+
+export async function getMyClassController(
+  req: Request,
   res: Response
 ) {
+  const representativeId = getAuthenticatedUserId(req);
+
+  const classList = await getMyClass(representativeId);
+
+  res.status(200).json({
+    success: true,
+    data: classList,
+  });
+}
+
+// =====================================================
+// ELIGIBLE STUDENTS
+// =====================================================
+
+export async function createEligibleStudentController(
+  req: Request<
+    ClassListIdParams,
+    any,
+    CreateEligibleStudentInput
+  >,
+  res: Response
+) {
+  const representativeId = getAuthenticatedUserId(req);
+
   const eligibleStudent = await createEligibleStudent(
     req.params.id,
+    representativeId,
     req.body
   );
 
@@ -156,12 +220,20 @@ export async function createEligibleStudentController(
     data: eligibleStudent,
   });
 }
+
+// =====================================================
+// BULK ELIGIBLE STUDENT UPLOAD
+// =====================================================
+
 export async function uploadEligibleStudentsController(
   req: Request<ClassListIdParams>,
   res: Response
 ) {
+  const representativeId = getAuthenticatedUserId(req);
+
   const result = await uploadEligibleStudents(
     req.params.id,
+    representativeId,
     res.locals.fileData
   );
 

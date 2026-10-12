@@ -1,24 +1,18 @@
+
+
 import { z } from "zod";
 
 // =====================================================
-// DEPARTMENTS
+// FACULTIES
 // =====================================================
 
-export const createDepartmentSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(2, "Department name must be at least 2 characters"),
-
-  code: z
-    .string()
-    .trim()
-    .min(2, "Department code must be at least 2 characters")
-    .max(20, "Department code must not exceed 20 characters"),
+export const createFacultySchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  code: z.string().trim().min(2).max(20),
 });
 
-export type CreateDepartmentInput = z.infer<
-  typeof createDepartmentSchema
+export type CreateFacultyInput = z.infer<
+  typeof createFacultySchema
 >;
 
 // =====================================================
@@ -26,21 +20,9 @@ export type CreateDepartmentInput = z.infer<
 // =====================================================
 
 export const createProgrammeSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(2, "Programme name must be at least 2 characters"),
-
-  code: z
-    .string()
-    .trim()
-    .min(2, "Programme code must be at least 2 characters")
-    .max(20, "Programme code must not exceed 20 characters"),
-
-  departmentId: z
-    .string()
-    .trim()
-    .min(1, "Department ID is required"),
+  name: z.string().trim().min(2).max(150),
+  code: z.string().trim().min(2).max(30),
+  facultyId: z.string().trim().min(1, "Faculty is required."),
 });
 
 export type CreateProgrammeInput = z.infer<
@@ -51,66 +33,42 @@ export type CreateProgrammeInput = z.infer<
 // ACADEMIC YEARS
 // =====================================================
 
-export const createAcademicYearSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(4, "Academic year name is required"),
-
-  startYear: z
-    .number()
-    .int("Start year must be an integer"),
-
-  endYear: z
-    .number()
-    .int("End year must be an integer"),
-});
+export const createAcademicYearSchema = z
+  .object({
+    name: z.string().trim().min(4).max(30),
+    startYear: z.number().int().min(2000).max(2200),
+    endYear: z.number().int().min(2001).max(2201),
+  })
+  .refine((data) => data.endYear === data.startYear + 1, {
+    message: "End year must be exactly one year after start year.",
+    path: ["endYear"],
+  });
 
 export type CreateAcademicYearInput = z.infer<
   typeof createAcademicYearSchema
 >;
 
 // =====================================================
-// CLASS LISTS
+// CLASS REGISTRATION
 // =====================================================
 
-export const createClassListSchema = z.object({
-  programmeId: z
-    .string()
-    .trim()
-    .min(1, "Programme ID is required"),
-
-  academicYearId: z
-    .string()
-    .trim()
-    .min(1, "Academic year ID is required"),
-
-  yearOfStudy: z
-    .number()
-    .int("Year of study must be an integer")
-    .min(1, "Year of study must be at least 1")
-    .max(6, "Year of study cannot exceed 6"),
-
-  semester: z
-    .number()
-    .int("Semester must be an integer")
-    .min(1, "Semester must be at least 1")
-    .max(2, "Semester cannot exceed 2"),
+export const registerClassSchema = z.object({
+  programmeId: z.string().trim().min(1, "Programme is required."),
+  yearOfStudy: z.number().int().min(1).max(6),
+  semester: z.number().int().min(1).max(2),
 });
 
-export type CreateClassListInput = z.infer<
-  typeof createClassListSchema
+export type RegisterClassInput = z.infer<
+  typeof registerClassSchema
 >;
 
-// =====================================================
-// CLASS LIST PARAMETERS
-// =====================================================
+// Compatibility aliases for existing route imports.
+export const createClassListSchema = registerClassSchema;
+export type CreateClassListInput = RegisterClassInput;
 
+// Class ID route parameter validation.
 export const classListIdParamsSchema = z.object({
-  id: z
-    .string()
-    .trim()
-    .min(1, "Class list ID is required"),
+  id: z.string().trim().min(1, "Class ID is required."),
 });
 
 export type ClassListIdParams = z.infer<
@@ -118,160 +76,112 @@ export type ClassListIdParams = z.infer<
 >;
 
 // =====================================================
-// ELIGIBLE STUDENT
+// ELIGIBLE STUDENTS
 // =====================================================
 
+const studentRecordSchema = z.object({
+  registrationNumber: z
+    .string()
+    .trim()
+    .min(1, "Registration number is required.")
+    .max(100),
+  name: z
+    .string()
+    .trim()
+    .min(2, "Student name must contain at least two characters.")
+    .max(150),
+});
 
-// =====================================================
-// GENERIC ELIGIBLE STUDENT VALIDATION
-// =====================================================
+const registrationNumberHeaders = [
+  "registrationnumber",
+  "registrationno",
+  "regno",
+  "regnumber",
+  "regnum",
+  "studentregistrationnumber",
+  "admissionnumber",
+  "admissionno",
+  "admno",
+];
 
+const studentNameHeaders = [
+  "name",
+  "studentname",
+  "fullname",
+  "names",
+  "candidatename",
+];
 
-// Normalize column names so variations such as
-// "Registration Number", "Reg No", and "registrationNumber"
-// can be recognized as the same field.
-
-function normalizeColumnName(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]/g, "");
+function normalizeHeader(header: string): string {
+  return header.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
-function normalizeStudentRow(value: unknown): unknown {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value)
-  ) {
-    return value;
-  }
-
-  const row = value as Record<string, unknown>;
-
-  const normalizedEntries = Object.entries(row).map(
-    ([key, fieldValue]) => [
-      normalizeColumnName(key),
-      fieldValue,
-    ] as const
+function findHeaderValue(
+  row: Record<string, unknown>,
+  aliases: string[]
+): unknown {
+  const normalizedRow = Object.fromEntries(
+    Object.entries(row).map(([key, value]) => [
+      normalizeHeader(key.trim()),
+      value,
+    ])
   );
 
-  const normalizedRow = new Map(normalizedEntries);
+  for (const alias of aliases) {
+    const value = normalizedRow[alias];
 
-  function findValue(aliases: string[]): unknown {
-    for (const alias of aliases) {
-      const value = normalizedRow.get(alias);
-
-      if (value !== undefined && value !== null) {
-        return value;
-      }
+    if (
+      value !== undefined &&
+      value !== null &&
+      String(value).trim() !== ""
+    ) {
+      return value;
     }
-
-    return undefined;
   }
 
-  return {
-    registrationNumber: findValue([
-      "registrationnumber",
-      "registrationno",
-      "regno",
-      "regnumber",
-      "regnum",
-      "studentregistrationnumber",
-      "admissionnumber",
-      "admissionno",
-      "admno",
-    ]),
-
-    name: findValue([
-      "name",
-      "studentname",
-      "fullname",
-      "names",
-      "candidatename",
-    ]),
-  };
+  return undefined;
 }
 
-// Convert numbers to strings and trim whitespace.
-// Missing values remain empty so validation can report them.
-
-const requiredStudentTextSchema = z.preprocess(
+export const eligibleStudentRowSchema = z.preprocess(
   (value) => {
-    if (value === undefined || value === null) {
-      return "";
+    if (
+      typeof value !== "object" ||
+      value === null ||
+      Array.isArray(value)
+    ) {
+      return value;
     }
 
-    return String(value).trim();
+    const row = value as Record<string, unknown>;
+
+    return {
+      registrationNumber: findHeaderValue(
+        row,
+        registrationNumberHeaders
+      ),
+      name: findHeaderValue(row, studentNameHeaders),
+    };
   },
-  z.string().min(1, "This field is required")
-);
-
-export const eligibleStudentRowSchema = z.preprocess(
-  normalizeStudentRow,
-  z.object({
-    registrationNumber: requiredStudentTextSchema,
-    name: z.preprocess(
-      (value) => {
-        if (value === undefined || value === null) {
-          return "";
-        }
-
-        return String(value).trim();
-      },
-      z.string().min(2, "Student name must be at least 2 characters")
-    ),
-  })
+  studentRecordSchema
 );
 
 export type EligibleStudentRow = z.infer<
   typeof eligibleStudentRowSchema
 >;
 
-// =====================================================
-// SINGLE ELIGIBLE STUDENT
-// =====================================================
-
+// Compatibility aliases for existing controller/service imports.
 export const createEligibleStudentSchema =
   eligibleStudentRowSchema;
 
-export type CreateEligibleStudentInput = z.infer<
-  typeof createEligibleStudentSchema
->;
+export type CreateEligibleStudentInput = EligibleStudentRow;
 
 // =====================================================
 // BULK ELIGIBLE STUDENT UPLOAD
 // =====================================================
 
-function isEmptyRow(row: unknown): boolean {
-  if (row === null || row === undefined) {
-    return true;
-  }
-
-  const values =
-    typeof row === "object"
-      ? Array.isArray(row)
-        ? row
-        : Object.values(row)
-      : [row];
-
-  return values.every(
-    (value) =>
-      value === null ||
-      value === undefined ||
-      String(value).trim() === ""
-  );
-}
-
-export const eligibleStudentsUploadSchema = z.preprocess(
-  (value) => {
-    if (!Array.isArray(value)) {
-      return value;
-    }
-
-    return value.filter((row) => !isEmptyRow(row));
-  },
-  z
-    .array(eligibleStudentRowSchema)
-    .min(1, "The uploaded file contains no student records")
-);
+export const eligibleStudentsUploadSchema = z
+  .array(eligibleStudentRowSchema)
+  .min(1, "The uploaded file must contain at least one student.");
 
 export type EligibleStudentsUpload = z.infer<
   typeof eligibleStudentsUploadSchema
