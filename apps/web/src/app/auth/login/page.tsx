@@ -5,6 +5,8 @@ import Image from "next/image";
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 
+import { getMyClass } from "@/features/class-rep/api";
+
 import { login } from "@/features/auth/api";
 import { setAuthToken } from "@/lib/api/client";
 import { useAuth } from "@/features/auth/auth-context";
@@ -22,23 +24,57 @@ export default function LoginPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
-    setError("");
     setLoading(true);
+    setError("");
 
     try {
-      const response = await login(email, password);
+      const loginResponse = await login(email, password);
+      setAuthToken(loginResponse.token);
 
-      setAuthToken(response.token);
+      const authenticatedUser = await refreshUser();
 
-      await refreshUser();
+      if (!authenticatedUser) {
+        setError("Unable to sign in. Please try again.");
+        return;
+      }
 
+      const {
+        platformRole,
+        organizationRoles = [],
+      } = authenticatedUser;
+
+      // Administrators take priority over organization roles.
+      if (platformRole === "SUPER_ADMIN" || platformRole === "ADMIN") {
+        router.push("/academics/admin/resources");
+        return;
+      }
+
+      // Check whether the Class Rep actually has an assigned class.
+      if (organizationRoles.includes("CLASS_REP")) {
+        const myClass = await getMyClass();
+
+        if (myClass) {
+          router.push("/class-rep");
+        } else {
+          router.push("/academics/class-register");
+        }
+
+        return;
+      }
+
+      // Ordinary students go to the Academics overview.
+      if (organizationRoles.includes("STUDENT")) {
+        router.push("/academics/overview");
+        return;
+      }
+
+      // Users without a specific destination return home.
       router.push("/");
     } catch (error) {
       setError(
         error instanceof Error
           ? error.message
-          : "Unable to sign in. Please try again."
+          : "Unable to sign in. Please try again.",
       );
     } finally {
       setLoading(false);

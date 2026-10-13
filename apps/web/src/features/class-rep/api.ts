@@ -80,3 +80,31 @@ export async function getExamCardDownloadUrl(
 
   return response.data.url;
 }
+
+export async function getMyClass(): Promise<ClassList | null> {
+  const response = await apiClient<ApiResponse<ClassList | null>>(
+    "/academics/my-class"
+  );
+
+  return response.data;
+}
+
+export async function registerClass(
+  programmeId: string,
+  yearOfStudy: number,
+  semester: number
+): Promise<ClassList> {
+  const response = await apiClient<ApiResponse<ClassList>>(
+    "/academics/class-lists/register",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        programmeId,
+        yearOfStudy,
+        semester,
+      }),
+    }
+  );
+
+  return response.data;
+}

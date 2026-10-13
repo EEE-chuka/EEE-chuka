@@ -15,6 +15,7 @@ export interface AuthUser {
   email?: string | null;
   platformRole: PlatformRole;
   organizationRoles: OrganizationRole[];
+  studentProfile?: unknown;
 }
 
 export interface ApiResponse<T> {
@@ -25,4 +26,10 @@ export interface ApiResponse<T> {
 
 export interface LoginResponse {
   token: string;
+}
+export interface StudentOnboardingResponse {
+  token: string;
+  user: AuthUser & {
+    studentProfile: unknown;
+  };
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
@@ -170,17 +171,18 @@ const club = clubs.find((item) => item.id === product.clubId);
 return (
 <article className="group overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl">
 <div className="relative aspect-[4/3] overflow-hidden bg-slate-100">
-<img
-       src={product.image}
-       alt={product.name}
-       className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-       loading="lazy"
-     />
+  <Image
+    src={product.image}
+    alt={product.name}
+    fill
+    sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
+    className="object-cover transition-transform duration-500 group-hover:scale-105"
+  />
 
-    <span className="absolute left-4 top-4 rounded-full bg-white/95 px-3 py-1.5 text-xs font-bold text-slate-700 shadow-sm">
-      {product.category}
-    </span>
-  </div>
+  <span className="absolute left-4 top-4 rounded-full bg-white/95 px-3 py-1.5 text-xs font-bold text-slate-700 shadow-sm">
+    {product.category}
+  </span>
+</div>
 
   <div className="p-5">
     <p className="text-xs font-bold uppercase tracking-wide text-violet-700">
@@ -315,12 +317,14 @@ return (
 {/* Hero */}
 <section className="relative isolate overflow-hidden bg-[#211B67] text-white">
 <div className="absolute inset-0 -z-20">
-<img
-         src="https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=1600&q=90"
-         alt=""
-         className="h-full w-full object-cover opacity-20"
-         fetchPriority="high"
-       />
+  <Image
+    src="https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=1600&q=90"
+    alt=""
+    fill
+    priority
+    sizes="100vw"
+    className="object-cover opacity-20"
+  />
 </div>
 
     <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#211B67] via-[#29258F]/95 to-[#4338CA]/75" />
@@ -369,10 +373,12 @@ return (
         <div className="absolute -inset-4 rounded-[2rem] bg-cyan-300/15 blur-2xl" />
         <div className="relative overflow-hidden rounded-[2rem] border border-white/20 bg-white/10 p-3 shadow-2xl backdrop-blur-sm">
           <div className="relative aspect-[4/3] overflow-hidden rounded-[1.5rem]">
-            <img
+            <Image
               src="https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=1200&q=90"
               alt="Example club hoodie merchandise"
-              className="h-full w-full object-cover"
+              fill
+              className="object-cover"
+              sizes="(max-width: 768px) 100vw, 50vw"
             />
           </div>
 

@@ -9,7 +9,7 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from "react";
-
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/features/auth/auth-context";
 import ClassRepScheduleManagement from "./class-rep-schedule-management";
 
@@ -17,7 +17,7 @@ import {
   addEligibleStudent,
   getClassExamCards,
   getClassList,
-  getClassLists,
+  getMyClass,
   getExamCardDownloadUrl,
   uploadClassList,
 } from "./api";
@@ -34,7 +34,7 @@ type ExamFilter = "ALL" | "SUBMITTED" | "NOT_SUBMITTED";
 
 export default function ClassRepDashboard() {
   const { user, loading: authLoading } = useAuth();
-
+  const router = useRouter();
   const [classLists, setClassLists] = useState<ClassList[]>([]);
   const [selectedClassId, setSelectedClassId] = useState("");
   const [selectedClass, setSelectedClass] = useState<ClassList | null>(null);
@@ -76,35 +76,59 @@ export default function ClassRepDashboard() {
     }
   }, []);
 
-  const loadClassLists = useCallback(async () => {
+  
+
+useEffect(() => {
+  if (authLoading || !isClassRep) {
+    return;
+  }
+
+  let cancelled = false;
+
+  async function loadAssignedClass() {
     try {
-      const lists = await getClassLists();
-      setLoading(true);
       setError(null);
 
-      setClassLists(lists);
+      // Load only the class assigned to this representative.
+      const myClass = await getMyClass();
 
-      if (lists.length === 0) {
-        setSelectedClassId("");
-        setSelectedClass(null);
-        setExamCards([]);
+      if (cancelled) {
         return;
       }
 
-      const firstId = lists[0].id;
-      setSelectedClassId(firstId);
+      // No assigned class: send the representative to registration.
+      if (!myClass) {
+        router.replace("/academics/class-register");
+        return;
+      }
 
-      await loadClassDetails(firstId);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to load your class lists."
-      );
+      setClassLists([myClass]);
+      setSelectedClassId(myClass.id);
+      setSelectedClass(myClass);
+      setExamCards([]);
+    } catch (err: unknown) {
+      if (!cancelled) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load your assigned class. Please try again.",
+        );
+      }
     } finally {
-      setLoading(false);
+      if (!cancelled) {
+        setLoading(false);
+      }
     }
-  }, [loadClassDetails]);
+  }
+
+  void loadAssignedClass();
+
+  return () => {
+    cancelled = true;
+  };
+}, [authLoading, isClassRep, router]);
+
+
 
   const loadExamCards = useCallback(async (classListId: string) => {
     try {
@@ -122,14 +146,6 @@ export default function ClassRepDashboard() {
       setExamLoading(false);
     }
   }, []);
-
-  useEffect(() => {
-    if (authLoading || !isClassRep) {
-      return;
-    }
-
-    void loadClassLists();
-  }, [authLoading, isClassRep, loadClassLists]);
 
   const handleClassChange = async (
     event: ChangeEvent<HTMLSelectElement>

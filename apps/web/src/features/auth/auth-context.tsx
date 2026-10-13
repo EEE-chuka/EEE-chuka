@@ -1,14 +1,18 @@
+
 "use client";
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 
 import {
+  ApiError,
   clearAuthToken,
   getAuthToken,
 } from "@/lib/api/client";
@@ -20,7 +24,8 @@ interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
   isAuthenticated: boolean;
-  refreshUser: () => Promise<void>;
+  sessionError: Error | null;
+  refreshUser: () => Promise<AuthUser | null>;
   logout: () => void;
 }
 
@@ -35,111 +40,116 @@ export function AuthProvider({
 }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sessionError, setSessionError] = useState<Error | null>(
+    null
+  );
 
-  async function refreshUser() {
-    console.log("[AUTH] Starting session check...");
+  const mountedRef = useRef(false);
+  const requestIdRef = useRef(0);
 
-    setLoading(true);
+  const loadSession = useCallback(
+    async (showLoading: boolean): Promise<AuthUser | null> => {
+      const requestId = ++requestIdRef.current;
 
-    try {
-      const token = getAuthToken();
-
-      console.log("[AUTH] Token exists:", Boolean(token));
-
-      // No token means the visitor is not logged in.
-      if (!token) {
-        console.log("[AUTH] No token found. Continuing as guest.");
-
-        setUser(null);
-        return;
+      if (showLoading) {
+        setLoading(true);
       }
 
-      console.log("[AUTH] Calling /auth/me...");
+      setSessionError(null);
 
-      const currentUser = await getCurrentUser();
+      try {
+        const token = getAuthToken();
 
-      console.log("[AUTH] Current user received:", currentUser);
+        if (!token) {
+          if (mountedRef.current && requestId === requestIdRef.current) {
+            setUser(null);
+          }
 
-      setUser(currentUser);
-    } catch (error) {
-      console.error(
-        "[AUTH] Failed to restore authenticated session:",
-        error
-      );
+          throw new Error("Your session has expired. Please sign in again.");
+        }
 
-      // The token may be invalid or expired.
-      clearAuthToken();
-      setUser(null);
-    } finally {
-      console.log("[AUTH] Session check finished.");
+        const currentUser = await getCurrentUser();
 
-      setLoading(false);
-    }
-  }
+        if (
+          mountedRef.current &&
+          requestId === requestIdRef.current
+        ) {
+          setUser(currentUser);
+        }
 
-  function logout() {
-    console.log("[AUTH] Logging out...");
+        return currentUser;
+      } catch (error: unknown) {
+        const refreshError =
+          error instanceof Error
+            ? error
+            : new Error("Unable to restore your session.");
+
+        if (
+          mountedRef.current &&
+          requestId === requestIdRef.current
+        ) {
+          if (
+            refreshError instanceof ApiError &&
+            refreshError.status === 401
+          ) {
+            clearAuthToken();
+            setUser(null);
+          }
+
+          setSessionError(refreshError);
+        }
+
+        throw refreshError;
+      } finally {
+        if (
+          mountedRef.current &&
+          requestId === requestIdRef.current
+        ) {
+          setLoading(false);
+        }
+      }
+    },
+    []
+  );
+
+  const refreshUser = useCallback(
+    (): Promise<AuthUser | null> => loadSession(true),
+    [loadSession]
+  );
+
+  const logout = useCallback((): void => {
+    // Invalidate pending requests so they cannot restore a logged-out user.
+    requestIdRef.current += 1;
 
     clearAuthToken();
     setUser(null);
+    setSessionError(null);
     setLoading(false);
-  }
+  }, []);
 
   useEffect(() => {
-  console.log("[AUTH] AuthProvider mounted.");
+    mountedRef.current = true;
 
-  async function restoreSession() {
-    console.log("[AUTH] Starting session check...");
+    // Defer the initial request so it does not synchronously update
+    // React state inside the effect body.
+    const timeoutId = setTimeout(() => {
+      void loadSession(false).catch(() => {
+        // The error is exposed through sessionError.
+      });
+    }, 0);
 
-    try {
-      const token = getAuthToken();
-
-      console.log(
-        "[AUTH] Token exists:",
-        Boolean(token)
-      );
-
-      if (!token) {
-        console.log(
-          "[AUTH] No token found. Continuing as guest."
-        );
-
-        setUser(null);
-        return;
-      }
-
-      console.log("[AUTH] Calling /auth/me...");
-
-      const currentUser = await getCurrentUser();
-
-      console.log(
-        "[AUTH] Current user received:",
-        currentUser
-      );
-
-      setUser(currentUser);
-    } catch (error) {
-      console.error(
-        "[AUTH] Failed to restore authenticated session:",
-        error
-      );
-
-      clearAuthToken();
-      setUser(null);
-    } finally {
-      console.log("[AUTH] Session check finished.");
-
-      setLoading(false);
-    }
-  }
-
-  void restoreSession();
-}, []);
+    return () => {
+      mountedRef.current = false;
+      requestIdRef.current += 1;
+      clearTimeout(timeoutId);
+    };
+  }, [loadSession]);
 
   const value: AuthContextValue = {
     user,
     loading,
     isAuthenticated: user !== null,
+    sessionError,
     refreshUser,
     logout,
   };

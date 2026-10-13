@@ -1,3 +1,4 @@
+
 const TOKEN_KEY = "engineering_hub_token";
 
 function getApiUrl(): string {
@@ -9,7 +10,7 @@ function getApiUrl(): string {
     );
   }
 
-  return url.replace(/\/$/, "");
+  return url.replace(/\/+$/, "");
 }
 
 export function getAuthToken(): string | null {
@@ -28,6 +29,94 @@ export function clearAuthToken(): void {
   localStorage.removeItem(TOKEN_KEY);
 }
 
+/**
+ * Represents an unsuccessful HTTP response.
+ * Preserves the status and backend error code so callers
+ * can handle authentication and other API failures correctly.
+ */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly code?: string
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+interface ApiErrorBody {
+  message?: unknown;
+  error?: {
+    message?: unknown;
+    code?: unknown;
+  };
+  code?: unknown;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function getErrorDetails(
+  data: unknown,
+  status: number
+): { message: string; code?: string } {
+  const body: ApiErrorBody = isRecord(data)
+    ? (data as ApiErrorBody)
+    : {};
+
+  const nestedError = isRecord(body.error) ? body.error : undefined;
+
+  const message =
+    typeof nestedError?.message === "string"
+      ? nestedError.message
+      : typeof body.message === "string"
+        ? body.message
+        : typeof data === "string" && data.trim()
+          ? data
+          : `API request failed with status ${status}`;
+
+  const code =
+    typeof nestedError?.code === "string"
+      ? nestedError.code
+      : typeof body.code === "string"
+        ? body.code
+        : undefined;
+
+  return { message, code };
+}
+
+/**
+ * Reads a response body once and handles JSON, plain text,
+ * empty responses, and malformed JSON safely.
+ */
+async function readResponseBody(
+  response: Response
+): Promise<unknown> {
+  if (response.status === 204) {
+    return undefined;
+  }
+
+  const text = await response.text();
+
+  if (!text) {
+    return undefined;
+  }
+
+  const contentType = response.headers.get("content-type") ?? "";
+
+  if (contentType.includes("application/json")) {
+    try {
+      return JSON.parse(text) as unknown;
+    } catch {
+      return text;
+    }
+  }
+
+  return text;
+}
+
 export async function apiClient<T>(
   endpoint: string,
   options: RequestInit = {}
@@ -36,60 +125,51 @@ export async function apiClient<T>(
   const token = getAuthToken();
 
   const isFormData =
-    typeof FormData !== "undefined" && options.body instanceof FormData;
+    typeof FormData !== "undefined" &&
+    options.body instanceof FormData;
 
   const headers = new Headers(options.headers);
 
-  // Required for JSON requests, but avoid setting it for FormData.
-  if (!isFormData && !headers.has("Content-Type")) {
+  // Only set JSON Content-Type when sending a non-FormData body.
+  // The browser must set the multipart boundary for FormData.
+  if (
+    options.body != null &&
+    !isFormData &&
+    !headers.has("Content-Type")
+  ) {
     headers.set("Content-Type", "application/json");
   }
 
-  // Automatically attach the user's authentication token.
+  // Attach the token unless the caller supplied an Authorization header.
   if (token && !headers.has("Authorization")) {
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  // Bypass the ngrok browser warning for all API requests.
+  // Keep this header while required by the ngrok development setup.
   headers.set("ngrok-skip-browser-warning", "true");
 
-  const url = `${apiUrl}${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`;
+  const normalizedEndpoint = endpoint.startsWith("/")
+    ? endpoint
+    : `/${endpoint}`;
 
-  console.log("[API REQUEST]", {
-    method: options.method ?? "GET",
-    url,
-    hasToken: Boolean(token),
-  });
+  const url = `${apiUrl}${normalizedEndpoint}`;
 
+  // Let fetch network errors propagate. They are not HTTP responses
+  // and must not be confused with a 401 or another server status.
   const response = await fetch(url, {
     ...options,
     headers,
   });
 
-  const contentType = response.headers.get("content-type");
-
-  const data = contentType?.includes("application/json")
-    ? await response.json()
-    : await response.text();
+  const data = await readResponseBody(response);
 
   if (!response.ok) {
-    const message =
-      typeof data === "object" &&
-      data !== null &&
-      "error" in data &&
-      typeof data.error === "object" &&
-      data.error !== null &&
-      "message" in data.error
-        ? String(data.error.message)
-        : typeof data === "object" &&
-            data !== null &&
-            "message" in data
-          ? String(data.message)
-          : typeof data === "string" && data.length > 0
-            ? data
-            : `API request failed with status ${response.status}`;
+    const { message, code } = getErrorDetails(
+      data,
+      response.status
+    );
 
-    throw new Error(message);
+    throw new ApiError(message, response.status, code);
   }
 
   return data as T;
