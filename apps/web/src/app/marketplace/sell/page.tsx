@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -399,10 +400,13 @@ return (
                     className="overflow-hidden rounded-xl border border-slate-200 bg-white"
                   >
                     <div className="relative aspect-square bg-slate-100">
-                      <img
+                      <Image
                         src={URL.createObjectURL(image)}
                         alt={`Selected product image ${index + 1}`}
-                        className="h-full w-full object-cover"
+                        fill
+                        unoptimized
+                        className="object-cover"
+                        sizes="(max-width: 768px) 100vw, 50vw"
                       />
                     </div>
                     <div className="p-3">
@@ -486,7 +490,7 @@ return (
             </li>
             <li className="flex gap-3">
               <span className="font-black text-cyan-300">02</span>
-              <span>Describe the item's condition and important specifications.</span>
+              <span>Describe the item&apos;s condition and important specifications.</span>
             </li>
             <li className="flex gap-3">
               <span className="font-black text-cyan-300">03</span>

@@ -68,11 +68,6 @@ function formatMonth(date: Date) {
   }).format(date);
 }
 
-function formatWeekday(date: Date) {
-  return new Intl.DateTimeFormat("en-GB", {
-    weekday: "long",
-  }).format(date);
-}
 
 function getRelativeLabel(date: Date) {
   const today = new Date();

@@ -144,8 +144,14 @@ export default function ClassRepScheduleManagement({
   }, [basePath, classListId, isExam]);
 
   useEffect(() => {
+  const timeoutId = setTimeout(() => {
     void loadEntries();
-  }, [loadEntries]);
+  }, 0);
+
+  return () => {
+    clearTimeout(timeoutId);
+  };
+}, [loadEntries]);
 
   function startCreate() {
     setEditingId(null);

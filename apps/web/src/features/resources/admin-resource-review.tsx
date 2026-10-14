@@ -73,8 +73,14 @@ export default function AdminResourceReview() {
   }, []);
 
   useEffect(() => {
+  const timeoutId = setTimeout(() => {
     void loadResources();
-  }, [loadResources]);
+  }, 0);
+
+  return () => {
+    clearTimeout(timeoutId);
+  };
+}, [loadResources]);
 
   const pendingCount = resources.filter(
     (resource) => !resource.published

@@ -3,6 +3,7 @@ import type {
   ApiResponse,
   AuthUser,
   LoginResponse,
+  StudentOnboardingResponse,
 } from "./types";
 
 export async function login(
@@ -59,14 +60,18 @@ export async function register(
 export async function studentOnboard(
   name: string,
   registrationNumber: string
-) {
-  return apiClient("/auth/student/onboard", {
+): Promise<StudentOnboardingResponse> {
+  const response = await apiClient<
+    ApiResponse<StudentOnboardingResponse>
+  >("/auth/student/onboard", {
     method: "POST",
     body: JSON.stringify({
       name,
       registrationNumber,
     }),
   });
+
+  return response.data;
 }
 
 export async function getCurrentUser(): Promise<AuthUser> {

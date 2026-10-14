@@ -1,7 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { getTodayTimetable } from "@/features/timetable/api";
+import type { TimetableEntry } from "@/features/timetable/types";
+import { useAuth } from "@/features/auth/auth-context";
+import { getTodayExams } from "@/features/exams/api";
+import type { ExamEntry } from "@/features/exams/types";
 
 interface AcademicOverviewProps {
   studentName?: string;
@@ -18,8 +23,10 @@ interface ClassPreview {
   unitName: string;
   startTime: string;
   endTime: string;
-  venue?: string | null;
-  lecturer?: string | null;
+  venue: string | null;
+  lecturer: string | null;
+  displayStatus: TimetableEntry["displayStatus"];
+  statusNote: string | null;
 }
 
 interface ExamPreview {
@@ -30,9 +37,9 @@ interface ExamPreview {
   startTime: string;
   endTime: string;
   venue: string;
+  status: ExamEntry["status"];
+  statusNote: string | null;
 }
-
-const todayClasses: ClassPreview[] = [];
 const upcomingExams: ExamPreview[] = [];
 
 export default function AcademicOverview({
@@ -43,6 +50,112 @@ export default function AcademicOverview({
   yearOfStudy,
   semester,
 }: AcademicOverviewProps) {
+  const { user, loading, sessionError } = useAuth();
+  const [todayClasses, setTodayClasses] = useState<ClassPreview[]>([]);
+const [classesLoading, setClassesLoading] = useState(true);
+const [classesError, setClassesError] = useState<string | null>(null);
+const [upcomingExams, setUpcomingExams] = useState<ExamPreview[]>([]);
+const [examsLoading, setExamsLoading] = useState(true);
+const [examsError, setExamsError] = useState<string | null>(null);
+
+useEffect(() => {
+  let cancelled = false;
+
+  async function loadTodayClasses() {
+    try {
+      setClassesLoading(true);
+      setClassesError(null);
+
+      const entries: TimetableEntry[] = await getTodayTimetable();
+
+      if (cancelled) return;
+
+      const mappedClasses: ClassPreview[] = entries
+        .map((entry) => ({
+          id: entry.id,
+          unitCode: entry.unit.code,
+          unitName: entry.unit.name,
+          startTime: entry.startTime,
+          endTime: entry.endTime,
+          venue: entry.venue,
+          lecturer: entry.lecturer,
+          displayStatus: entry.displayStatus,
+          statusNote: entry.statusNote,
+        }))
+        .sort((a, b) => a.startTime.localeCompare(b.startTime));
+
+      setTodayClasses(mappedClasses);
+    } catch (error) {
+      if (cancelled) return;
+
+      setClassesError(
+        error instanceof Error
+          ? error.message
+          : "Unable to load today's timetable."
+      );
+    } finally {
+      if (!cancelled) {
+        setClassesLoading(false);
+      }
+    }
+  }
+
+  void loadTodayClasses();
+
+  return () => {
+    cancelled = true;
+  };
+}, []);
+
+useEffect(() => {
+  let cancelled = false;
+
+  async function loadTodayExams() {
+    try {
+      setExamsLoading(true);
+      setExamsError(null);
+
+      const entries: ExamEntry[] = await getTodayExams();
+
+      if (cancelled) return;
+
+      const mappedExams: ExamPreview[] = entries.map((exam) => ({
+        id: exam.id,
+        unitCode: exam.unit.code,
+        unitName: exam.unit.name,
+        date: exam.examDate,
+        startTime: exam.startTime,
+        endTime: exam.endTime,
+        venue: exam.venue,
+        status: exam.status,
+        statusNote: exam.statusNote,
+      }));
+
+      setUpcomingExams(mappedExams);
+    } catch (error) {
+      if (cancelled) return;
+
+      setExamsError(
+        error instanceof Error
+          ? error.message
+          : "Unable to load today's exams."
+      );
+    } finally {
+      if (!cancelled) {
+        setExamsLoading(false);
+      }
+    }
+  }
+
+  void loadTodayExams();
+
+  return () => {
+    cancelled = true;
+  };
+}, []);
+
+const displayedName =
+  user?.name?.trim() || studentName;
   const greeting = useMemo(() => {
     const hour = new Date().getHours();
 
@@ -79,7 +192,7 @@ export default function AcademicOverview({
           </p>
 
           <h1 className="mt-4 text-4xl font-bold tracking-tight md:text-5xl">
-            {greeting}, {studentName}
+            {greeting}, {displayedName}
           </h1>
 
           <p className="mt-4 max-w-2xl text-base leading-7 text-white/75 md:text-lg">
@@ -118,6 +231,24 @@ export default function AcademicOverview({
           )}
         </div>
       </section>
+      {loading && (
+        <div
+          className="rounded-2xl border border-[#E3E8F2] bg-white p-5 text-sm text-[#172033]/65"
+          role="status"
+        >
+          Loading your academic profile...
+        </div>
+      )}
+
+      {!loading && sessionError && (
+        <div
+          className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900"
+          role="alert"
+        >
+          We couldn&apos;t refresh your session. Some academic information
+          may be unavailable. Please sign in again if the problem persists.
+        </div>
+      )}
 
       <section className="px-6 py-10 md:py-14">
         <div className="mx-auto max-w-7xl space-y-10">
@@ -129,16 +260,85 @@ export default function AcademicOverview({
               <SectionHeading
                 eyebrow="Today"
                 title="Today's classes"
+                description="Your scheduled classes for today."
               />
 
-              <div className="grid gap-4">
-                {todayClasses.map((classItem) => (
-                  <ClassCard
-                    key={classItem.id}
-                    classItem={classItem}
-                  />
-                ))}
-              </div>
+              {classesLoading ? (
+                <div
+                  className="rounded-2xl border border-[#E3E8F2] bg-white p-6 text-sm text-[#172033]/65"
+                  role="status"
+                >
+                  Loading today&apos;s timetable...
+                </div>
+              ) : classesError ? (
+                <div
+                  className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800"
+                  role="alert"
+                >
+                  <p>{classesError}</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setClassesLoading(true);
+                      setClassesError(null);
+
+                      void getTodayTimetable()
+                        .then((entries) => {
+                          setTodayClasses(
+                            entries
+                              .map((entry) => ({
+                                id: entry.id,
+                                unitCode: entry.unit.code,
+                                unitName: entry.unit.name,
+                                startTime: entry.startTime,
+                                endTime: entry.endTime,
+                                venue: entry.venue,
+                                lecturer: entry.lecturer,
+                                displayStatus: entry.displayStatus,
+                                statusNote: entry.statusNote,
+                              }))
+                              .sort((a, b) =>
+                                a.startTime.localeCompare(b.startTime)
+                              )
+                          );
+                        })
+                        .catch((error: unknown) => {
+                          setClassesError(
+                            error instanceof Error
+                              ? error.message
+                              : "Unable to load today's timetable."
+                          );
+                        })
+                        .finally(() => setClassesLoading(false));
+                    }}
+                    className="mt-3 font-semibold underline underline-offset-4"
+                  >
+                    Try again
+                  </button>
+                </div>
+              ) : hasTodayClasses ? (
+                <div className="grid gap-4">
+                  {todayClasses.map((classItem) => (
+                    <ClassCard key={classItem.id} classItem={classItem} />
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-[#E3E8F2] bg-white p-6">
+                  <h3 className="font-semibold text-[#172033]">
+                    No classes scheduled today
+                  </h3>
+                  <p className="mt-2 text-sm leading-6 text-[#172033]/60">
+                    Your timetable is empty for today. Check your full timetable
+                    for classes on other days.
+                  </p>
+                  <Link
+                    href="/academics/timetable"
+                    className="mt-4 inline-flex font-semibold text-[#29258F] hover:text-[#6C7EEA]"
+                  >
+                    View full timetable →
+                  </Link>
+                </div>
+              )}
             </section>
           )}
 
@@ -147,14 +347,44 @@ export default function AcademicOverview({
           ================================================== */}
           {(nextClass || nextExam) && (
             <section className="grid gap-5 md:grid-cols-2">
-              {nextClass && (
-                <NextClassCard classItem={nextClass} />
-              )}
+            {nextClass && <NextClassCard classItem={nextClass} />}
 
-              {nextExam && (
+            <div className="space-y-3">
+              {examsLoading ? (
+                <div
+                  className="rounded-2xl border border-[#E3E8F2] bg-white p-6 text-sm text-[#172033]/65"
+                  role="status"
+                >
+                  Loading today&apos;s exams...
+                </div>
+              ) : examsError ? (
+                <div
+                  className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800"
+                  role="alert"
+                >
+                  {examsError}
+                </div>
+              ) : nextExam ? (
                 <NextExamCard exam={nextExam} />
+              ) : (
+                <div className="rounded-2xl border border-[#E3E8F2] bg-white p-6">
+                  <h3 className="font-semibold text-[#172033]">
+                    No exams scheduled today
+                  </h3>
+                  <p className="mt-2 text-sm leading-6 text-[#172033]/60">
+                    You have no exams listed for today. Check the full exam timetable
+                    for upcoming examinations.
+                  </p>
+                  <Link
+                    href="/academics/exam-timetable"
+                    className="mt-4 inline-flex font-semibold text-[#29258F] hover:text-[#6C7EEA]"
+                  >
+                    View exam timetable →
+                  </Link>
+                </div>
               )}
-            </section>
+            </div>
+          </section>
           )}
 
           {/* =================================================
@@ -203,7 +433,12 @@ export default function AcademicOverview({
           {/* =================================================
               EMPTY DASHBOARD STATE
           ================================================== */}
-          {!hasTodayClasses &&
+          {
+            !classesLoading &&
+            !classesError && 
+            !examsLoading &&
+            !examsError &&
+            !hasTodayClasses &&
             !nextClass &&
             !nextExam &&
             !hasUpcomingExams && (
@@ -296,6 +531,17 @@ function ClassCard({
           <h3 className="mt-1 text-lg font-bold text-[#172033]">
             {classItem.unitName}
           </h3>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-[#EEF0FF] px-3 py-1 text-xs font-semibold text-[#29258F]">
+              {classItem.displayStatus.replace(/_/g, " ")}
+            </span>
+
+            {classItem.statusNote && (
+              <span className="text-sm text-[#172033]/60">
+                {classItem.statusNote}
+              </span>
+            )}
+          </div>
 
           {(classItem.venue || classItem.lecturer) && (
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-[#172033]/55">
@@ -353,38 +599,67 @@ function NextClassCard({
    NEXT EXAM
 ============================================================ */
 
-function NextExamCard({
-  exam,
-}: {
-  exam: ExamPreview;
-}) {
+function NextExamCard({ exam }: { exam: ExamPreview }) {
+  const examDate = new Date(exam.date);
+
+  const formattedDate = Number.isNaN(examDate.getTime())
+    ? exam.date
+    : examDate.toLocaleDateString("en-KE", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      });
+
+  const statusStyles: Record<ExamEntry["status"], string> = {
+    SCHEDULED: "bg-blue-100 text-blue-800",
+    CANCELLED: "bg-red-100 text-red-800",
+    BOUNCED: "bg-amber-100 text-amber-800",
+    RESCHEDULED: "bg-violet-100 text-violet-800",
+  };
+
   return (
     <div className="rounded-2xl border border-[#E3E8F2] bg-white p-6 shadow-sm md:p-7">
       <p className="text-sm font-semibold uppercase tracking-[0.14em] text-[#6C7EEA]">
-        Next exam
+        Exam scheduled today
       </p>
 
       <div className="mt-5">
-        <p className="text-3xl font-bold text-[#172033]">
-          {exam.date}
+        <span
+          className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${statusStyles[exam.status]}`}
+        >
+          {exam.status.replace(/_/g, " ")}
+        </span>
+
+        <p className="mt-4 text-lg font-semibold text-[#172033]">
+          {formattedDate}
         </p>
 
-        <p className="mt-2 text-lg font-semibold text-[#172033]">
+        <h3 className="mt-2 text-xl font-bold text-[#172033]">
           {exam.unitName}
-        </p>
+        </h3>
 
         <p className="mt-1 text-sm text-[#172033]/55">
-          {exam.unitCode} • {exam.startTime} – {exam.endTime}
+          {exam.unitCode}
         </p>
 
-        <p className="mt-4 text-sm text-[#172033]/65">
+        <p className="mt-4 text-sm font-medium text-[#29258F]">
+          {exam.startTime} – {exam.endTime}
+        </p>
+
+        <p className="mt-2 text-sm text-[#172033]/65">
           {exam.venue}
         </p>
+
+        {exam.statusNote && (
+          <p className="mt-3 rounded-lg bg-[#F5F8FC] p-3 text-sm text-[#172033]/70">
+            {exam.statusNote}
+          </p>
+        )}
       </div>
     </div>
   );
 }
-
 /* ============================================================
    QUICK ACCESS
 ============================================================ */

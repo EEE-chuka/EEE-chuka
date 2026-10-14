@@ -1,12 +1,4 @@
 
-export type TimetableDisplayStatus =
-  | "UPCOMING"
-  | "ONGOING"
-  | "COMPLETED"
-  | "BOUNCED"
-  | "CANCELLED"
-  | "RESCHEDULED";
-
 export type ExamEntryStatus =
   | "SCHEDULED"
   | "CANCELLED"
@@ -29,7 +21,6 @@ export interface ExamEntry {
   venue: string;
   status: ExamEntryStatus;
   statusNote: string | null;
-  displayStatus: TimetableDisplayStatus;
   unit: ExamUnit;
 }
 
