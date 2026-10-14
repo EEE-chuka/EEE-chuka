@@ -44,13 +44,31 @@ const upcomingExams: ExamPreview[] = [];
 
 export default function AcademicOverview({
   studentName = "Student",
-  programmeName,
-  programmeCode,
-  academicYear,
-  yearOfStudy,
-  semester,
+  programmeName: programmeNameProp,
+  programmeCode: programmeCodeProp,
+  academicYear: academicYearProp,
+  yearOfStudy: yearOfStudyProp,
+  semester: semesterProp,
 }: AcademicOverviewProps) {
   const { user, loading, sessionError } = useAuth();
+  const studentClass = user?.studentProfile?.eligibleStudent?.classList;
+
+const resolvedProgrammeName =
+  studentClass?.programme?.name ?? programmeNameProp;
+
+const resolvedProgrammeCode =
+  studentClass?.programme?.code ?? programmeCodeProp;
+
+const resolvedAcademicYear =
+  studentClass?.academicYear?.name ?? academicYearProp;
+
+const resolvedYearOfStudy =
+  studentClass?.yearOfStudy ?? yearOfStudyProp;
+
+const resolvedSemester =
+  studentClass?.semester ?? semesterProp;
+
+const classListId = studentClass?.id;
   const [todayClasses, setTodayClasses] = useState<ClassPreview[]>([]);
 const [classesLoading, setClassesLoading] = useState(true);
 const [classesError, setClassesError] = useState<string | null>(null);
@@ -154,8 +172,11 @@ useEffect(() => {
   };
 }, []);
 
-const displayedName =
-  user?.name?.trim() || studentName;
+
+
+const fullName = user?.name?.trim() || studentName;
+
+const displayedName = fullName.split(/\s+/)[0] || "Student";
   const greeting = useMemo(() => {
     const hour = new Date().getHours();
 
@@ -166,8 +187,8 @@ const displayedName =
   }, []);
 
   const academicLevel =
-    yearOfStudy && semester
-      ? `Year ${yearOfStudy} • Semester ${semester}`
+    resolvedYearOfStudy && resolvedSemester
+      ? `Year ${resolvedYearOfStudy} • Semester ${resolvedSemester}`
       : null;
 
   const nextClass = todayClasses[0] ?? null;
@@ -199,20 +220,20 @@ const displayedName =
             Here&apos;s what&apos;s happening with your academics today.
           </p>
 
-          {(programmeName ||
-            programmeCode ||
-            academicYear ||
+          {(resolvedProgrammeName ||
+            resolvedProgrammeCode ||
+            resolvedAcademicYear ||
             academicLevel) && (
             <div className="mt-8 flex flex-wrap items-center gap-3">
-              {programmeCode && (
+              {resolvedProgrammeCode && (
                 <span className="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold backdrop-blur">
-                  {programmeCode}
+                  {resolvedProgrammeCode}
                 </span>
               )}
 
-              {academicYear && (
+              {resolvedAcademicYear && (
                 <span className="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold backdrop-blur">
-                  {academicYear}
+                  {resolvedAcademicYear}
                 </span>
               )}
 
@@ -224,9 +245,9 @@ const displayedName =
             </div>
           )}
 
-          {programmeName && (
+          {resolvedProgrammeName && (
             <h2 className="mt-6 max-w-4xl text-xl font-semibold leading-relaxed md:text-2xl">
-              {programmeName}
+              {resolvedProgrammeName}
             </h2>
           )}
         </div>
@@ -386,49 +407,6 @@ const displayedName =
             </div>
           </section>
           )}
-
-          {/* =================================================
-              QUICK ACCESS
-          ================================================== */}
-          <section>
-            <SectionHeading
-              eyebrow="Explore"
-              title="Your academic tools"
-              description="Everything you need for your current academic journey."
-            />
-
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-              <QuickAccessCard
-                href="/academics/timetable"
-                title="Timetable"
-                description="View your classes"
-              />
-
-              <QuickAccessCard
-                href="/academics/exam-timetable"
-                title="Exam Timetable"
-                description="View upcoming exams"
-              />
-
-              <QuickAccessCard
-                href="/academics/units"
-                title="Units"
-                description="Explore your units"
-              />
-
-              <QuickAccessCard
-                href="/academics/resources"
-                title="Resources"
-                description="Find study materials"
-              />
-
-              <QuickAccessCard
-                href="/academics/exam-card"
-                title="Exam Card"
-                description="Manage your exam card"
-              />
-            </div>
-          </section>
 
           {/* =================================================
               EMPTY DASHBOARD STATE
@@ -658,39 +636,5 @@ function NextExamCard({ exam }: { exam: ExamPreview }) {
         )}
       </div>
     </div>
-  );
-}
-/* ============================================================
-   QUICK ACCESS
-============================================================ */
-
-function QuickAccessCard({
-  href,
-  title,
-  description,
-}: {
-  href: string;
-  title: string;
-  description: string;
-}) {
-  return (
-    <Link
-      href={href}
-      className="group rounded-2xl border border-[#E3E8F2] bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-[#6C7EEA] hover:shadow-md"
-    >
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="font-bold text-[#172033] transition group-hover:text-[#29258F]">
-          {title}
-        </h3>
-
-        <span className="text-[#6C7EEA] transition group-hover:translate-x-1">
-          →
-        </span>
-      </div>
-
-      <p className="mt-2 text-sm leading-5 text-[#172033]/55">
-        {description}
-      </p>
-    </Link>
   );
 }

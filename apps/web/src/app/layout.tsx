@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import "./globals.css";
 
-import { TopBar } from "@/components/layout/top-bar";
-import { Header } from "@/components/layout/header";
+
+import {SiteHeader} from "@/components/layout/site-header";
 import { Footer } from "@/components/layout/footer";
 import { AuthProvider } from "@/features/auth/auth-context";
 
@@ -21,8 +21,7 @@ export default function RootLayout({
     <html lang="en">
       <body className="bg-[#F5F8FC] text-[#172033] antialiased">
         <AuthProvider>
-          <TopBar />
-          <Header />
+          <SiteHeader />
           {children}
           <Footer />
         </AuthProvider>
