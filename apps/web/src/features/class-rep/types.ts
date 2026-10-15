@@ -4,6 +4,7 @@ export interface EligibleStudent {
   registrationNumber: string;
 }
 
+
 export interface ClassList {
   id: string;
   departmentId?: string;
@@ -11,7 +12,22 @@ export interface ClassList {
   academicYearId?: string;
   yearOfStudy?: number;
   semester?: number;
+
+  programme?: {
+    id?: string;
+    name?: string;
+    code?: string;
+    [key: string]: unknown;
+  } | null;
+
+  academicYear?: {
+    id?: string;
+    name?: string;
+    [key: string]: unknown;
+  } | null;
+
   eligibleStudents?: EligibleStudent[];
+
   [key: string]: unknown;
 }
 

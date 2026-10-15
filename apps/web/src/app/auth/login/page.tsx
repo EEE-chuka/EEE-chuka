@@ -13,7 +13,7 @@ import { useAuth } from "@/features/auth/auth-context";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { refreshUser } = useAuth();
+  const { refreshUser, logout } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -31,12 +31,23 @@ export default function LoginPage() {
       const loginResponse = await login(email, password);
       setAuthToken(loginResponse.token);
 
-      const authenticatedUser = await refreshUser();
+      let authenticatedUser;
 
-      if (!authenticatedUser) {
-        setError("Unable to sign in. Please try again.");
-        return;
-      }
+        try {
+          authenticatedUser = await refreshUser();
+        } catch {
+          logout();
+          setError(
+            "Your credentials were accepted, but we couldn't verify your session. Please try again."
+          );
+          return;
+        }
+
+if (!authenticatedUser) {
+  logout();
+  setError("Unable to verify your session. Please sign in again.");
+  return;
+}
 
       const {
         platformRole,
