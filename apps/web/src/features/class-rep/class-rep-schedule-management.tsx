@@ -1,16 +1,13 @@
-
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { apiClient } from "@/lib/api/client";
+import { getClassUnits } from "@/features/units/api";
+import type { Unit } from "@/features/units/api";
 
 type Mode = "timetable" | "exams";
 
-type EntryStatus =
-  | "SCHEDULED"
-  | "CANCELLED"
-  | "BOUNCED"
-  | "RESCHEDULED";
+type EntryStatus = "SCHEDULED" | "CANCELLED" | "BOUNCED" | "RESCHEDULED";
 
 type DisplayStatus =
   | "UPCOMING"
@@ -108,7 +105,9 @@ export default function ClassRepScheduleManagement({
   const [form, setForm] = useState<FormValues>(EMPTY_FORM);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-
+  const [units, setUnits] = useState<Unit[]>([]);
+  const [unitsLoading, setUnitsLoading] = useState(true);
+  const [unitsError, setUnitsError] = useState<string | null>(null);
   const isExam = mode === "exams";
   const basePath = isExam ? "/timetable/exams" : "/timetable";
 
@@ -127,39 +126,66 @@ export default function ClassRepScheduleManagement({
         ? `${basePath}/class/${encodeURIComponent(classListId)}`
         : `${basePath}/class/${encodeURIComponent(classListId)}`;
 
-      const response = await apiClient<ApiResponse<ScheduleEntry[]>>(
-        endpoint
-      );
+      const response = await apiClient<ApiResponse<ScheduleEntry[]>>(endpoint);
 
       setEntries(response.data);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to load the schedule."
+        err instanceof Error ? err.message : "Unable to load the schedule.",
       );
     } finally {
       setLoading(false);
     }
   }, [basePath, classListId, isExam]);
 
-  useEffect(() => {
-  const timeoutId = setTimeout(() => {
-    void loadEntries();
-  }, 0);
+  const loadUnits = useCallback(async () => {
+    if (!classListId) {
+      setUnits([]);
+      setUnitsLoading(false);
+      return;
+    }
 
-  return () => {
-    clearTimeout(timeoutId);
-  };
-}, [loadEntries]);
+    try {
+      setUnitsLoading(true);
+      setUnitsError(null);
+
+      const classUnits = await getClassUnits(classListId);
+      setUnits(classUnits);
+    } catch (err) {
+      setUnitsError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load units for this class.",
+      );
+      setUnits([]);
+    } finally {
+      setUnitsLoading(false);
+    }
+  }, [classListId]);
+
+  useEffect(() => {
+    const timeoutId = setTimeout(() => {
+      void loadUnits();
+    }, 0);
+
+    return () => clearTimeout(timeoutId);
+  }, [loadUnits]);
+
+  useEffect(() => {
+    const timeoutId = setTimeout(() => {
+      void loadEntries();
+    }, 0);
+
+    return () => {
+      clearTimeout(timeoutId);
+    };
+  }, [loadEntries]);
 
   function startCreate() {
     setEditingId(null);
     setForm({
       ...EMPTY_FORM,
-      examDate: isExam
-        ? new Date().toISOString().slice(0, 10)
-        : "",
+      examDate: isExam ? new Date().toISOString().slice(0, 10) : "",
     });
     setShowForm(true);
     setError(null);
@@ -201,7 +227,12 @@ export default function ClassRepScheduleManagement({
     }
 
     if (!form.unitId.trim()) {
-      setError("Enter the unit ID.");
+      setError("Select a unit before saving.");
+      return;
+    }
+
+    if (!units.some((unit) => unit.id === form.unitId)) {
+      setError("Select a valid unit belonging to this class.");
       return;
     }
 
@@ -248,13 +279,13 @@ export default function ClassRepScheduleManagement({
               status: form.status,
               statusNote: form.statusNote.trim(),
             }),
-          }
+          },
         );
 
         setMessage(
           isExam
             ? "Exam updated successfully."
-            : "Timetable entry updated successfully."
+            : "Timetable entry updated successfully.",
         );
       } else {
         await apiClient<ApiResponse<ScheduleEntry>>(basePath, {
@@ -268,7 +299,7 @@ export default function ClassRepScheduleManagement({
         setMessage(
           isExam
             ? "Exam scheduled successfully."
-            : "Timetable entry created successfully."
+            : "Timetable entry created successfully.",
         );
       }
 
@@ -276,7 +307,7 @@ export default function ClassRepScheduleManagement({
       await loadEntries();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Unable to save the entry."
+        err instanceof Error ? err.message : "Unable to save the entry.",
       );
     } finally {
       setSaving(false);
@@ -297,14 +328,14 @@ export default function ClassRepScheduleManagement({
 
       await apiClient<ApiResponse<unknown>>(
         `${basePath}/${encodeURIComponent(entry.id)}`,
-        { method: "DELETE" }
+        { method: "DELETE" },
       );
 
       setMessage(isExam ? "Exam deleted." : "Timetable entry deleted.");
       await loadEntries();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Unable to delete the entry."
+        err instanceof Error ? err.message : "Unable to delete the entry.",
       );
     } finally {
       setDeletingId(null);
@@ -313,9 +344,7 @@ export default function ClassRepScheduleManagement({
 
   const sortedEntries = [...entries].sort((a, b) => {
     if (isExam) {
-      const dateComparison = (a.examDate ?? "").localeCompare(
-        b.examDate ?? ""
-      );
+      const dateComparison = (a.examDate ?? "").localeCompare(b.examDate ?? "");
 
       if (dateComparison !== 0) return dateComparison;
     } else {
@@ -334,7 +363,9 @@ export default function ClassRepScheduleManagement({
       <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-xl font-bold text-[#172033]">
-            {isExam ? "Exam Timetable Management" : "Class Timetable Management"}
+            {isExam
+              ? "Exam Timetable Management"
+              : "Class Timetable Management"}
           </h2>
           <p className="mt-1 text-sm leading-6 text-slate-500">
             {isExam
@@ -420,16 +451,45 @@ export default function ClassRepScheduleManagement({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="space-y-1.5 text-sm font-medium text-slate-700">
-              Unit ID
-              <input
+              <span className="block">Unit</span>
+
+              <select
                 required
                 value={form.unitId}
                 onChange={(event) =>
                   setForm({ ...form, unitId: event.target.value })
                 }
-                placeholder="Unit ID from the backend"
+                disabled={unitsLoading || units.length === 0}
                 className={inputClass}
-              />
+              >
+                <option value="">
+                  {unitsLoading
+                    ? "Loading class units..."
+                    : units.length === 0
+                      ? "No units available"
+                      : "Select a unit"}
+                </option>
+
+                {units.map((unit) => (
+                  <option key={unit.id} value={unit.id}>
+                    {unit.code} — {unit.name}
+                  </option>
+                ))}
+              </select>
+
+              {unitsError ? (
+                <span className="block text-xs font-normal text-red-600">
+                  {unitsError}
+                </span>
+              ) : units.length === 0 && !unitsLoading ? (
+                <span className="block text-xs font-normal text-amber-700">
+                  Add units to this class before creating timetable entries.
+                </span>
+              ) : (
+                <span className="block text-xs font-normal text-slate-500">
+                  Choose a unit assigned to this class.
+                </span>
+              )}
             </label>
 
             {isExam ? (
@@ -559,7 +619,7 @@ export default function ClassRepScheduleManagement({
           <div className="flex flex-wrap gap-3">
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || unitsLoading || units.length === 0}
               className="rounded-lg bg-[#29258F] px-5 py-3 text-sm font-semibold text-white hover:bg-[#201d72] disabled:opacity-60"
             >
               {saving

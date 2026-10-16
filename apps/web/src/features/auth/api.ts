@@ -31,11 +31,11 @@ export async function studentLogin(
   const response = await apiClient<ApiResponse<LoginResponse>>(
     "/auth/student/login",
     {
-      method: "POST",
-      body: JSON.stringify({
-        name,
-        registrationNumber,
-      }),
+    method: "POST",
+    body: JSON.stringify({
+      name,
+      registrationNumber,
+    }),
     }
   );
 
