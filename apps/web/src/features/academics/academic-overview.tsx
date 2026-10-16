@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { getTodayTimetable } from "@/features/timetable/api";
-import type { TimetableEntry } from "@/features/timetable/types";
+import { getTodayTimetable, getClassTimetable } from "@/features/timetable/api";
+import type { DayOfWeek, TimetableEntry } from "@/features/timetable/types";
 import { useAuth } from "@/features/auth/auth-context";
 import { getTodayExams } from "@/features/exams/api";
 import type { ExamEntry } from "@/features/exams/types";
@@ -40,7 +40,26 @@ interface ExamPreview {
   status: ExamEntry["status"];
   statusNote: string | null;
 }
-const upcomingExams: ExamPreview[] = [];
+
+const DAYS: DayOfWeek[] = [
+  "MONDAY",
+  "TUESDAY",
+  "WEDNESDAY",
+  "THURSDAY",
+  "FRIDAY",
+  "SATURDAY",
+  "SUNDAY",
+];
+
+const DAY_LABELS: Record<DayOfWeek, string> = {
+  MONDAY: "Monday",
+  TUESDAY: "Tuesday",
+  WEDNESDAY: "Wednesday",
+  THURSDAY: "Thursday",
+  FRIDAY: "Friday",
+  SATURDAY: "Saturday",
+  SUNDAY: "Sunday",
+};
 
 export default function AcademicOverview({
   studentName = "Student",
@@ -53,130 +72,176 @@ export default function AcademicOverview({
   const { user, loading, sessionError } = useAuth();
   const studentClass = user?.studentProfile?.eligibleStudent?.classList;
 
-const resolvedProgrammeName =
-  studentClass?.programme?.name ?? programmeNameProp;
+  const resolvedProgrammeName =
+    studentClass?.programme?.name ?? programmeNameProp;
 
-const resolvedProgrammeCode =
-  studentClass?.programme?.code ?? programmeCodeProp;
+  const resolvedProgrammeCode =
+    studentClass?.programme?.code ?? programmeCodeProp;
 
-const resolvedAcademicYear =
-  studentClass?.academicYear?.name ?? academicYearProp;
+  const resolvedAcademicYear =
+    studentClass?.academicYear?.name ?? academicYearProp;
 
-const resolvedYearOfStudy =
-  studentClass?.yearOfStudy ?? yearOfStudyProp;
+  const resolvedYearOfStudy = studentClass?.yearOfStudy ?? yearOfStudyProp;
 
-const resolvedSemester =
-  studentClass?.semester ?? semesterProp;
+  const resolvedSemester = studentClass?.semester ?? semesterProp;
 
-const classListId = studentClass?.id;
+  const classListId = studentClass?.id;
   const [todayClasses, setTodayClasses] = useState<ClassPreview[]>([]);
-const [classesLoading, setClassesLoading] = useState(true);
-const [classesError, setClassesError] = useState<string | null>(null);
-const [upcomingExams, setUpcomingExams] = useState<ExamPreview[]>([]);
-const [examsLoading, setExamsLoading] = useState(true);
-const [examsError, setExamsError] = useState<string | null>(null);
+  const [weeklyClasses, setWeeklyClasses] = useState<TimetableEntry[]>([]);
+  const [weeklyLoading, setWeeklyLoading] = useState(false);
+  const [weeklyError, setWeeklyError] = useState<string | null>(null);
+  const [classesLoading, setClassesLoading] = useState(true);
+  const [classesError, setClassesError] = useState<string | null>(null);
+  const [upcomingExams, setUpcomingExams] = useState<ExamPreview[]>([]);
+  const [examsLoading, setExamsLoading] = useState(true);
+  const [examsError, setExamsError] = useState<string | null>(null);
 
-useEffect(() => {
-  let cancelled = false;
+  useEffect(() => {
+    if (
+      loading ||
+      classesLoading ||
+      classesError ||
+      todayClasses.length > 0 ||
+      !classListId
+    ) {
+      return;
+    }
 
-  async function loadTodayClasses() {
-    try {
-      setClassesLoading(true);
-      setClassesError(null);
+    const id = classListId;
 
-      const entries: TimetableEntry[] = await getTodayTimetable();
+    let cancelled = false;
 
-      if (cancelled) return;
+    async function loadWeeklyTimetable() {
+      try {
+        setWeeklyLoading(true);
+        setWeeklyError(null);
 
-      const mappedClasses: ClassPreview[] = entries
-        .map((entry) => ({
-          id: entry.id,
-          unitCode: entry.unit.code,
-          unitName: entry.unit.name,
-          startTime: entry.startTime,
-          endTime: entry.endTime,
-          venue: entry.venue,
-          lecturer: entry.lecturer,
-          displayStatus: entry.displayStatus,
-          statusNote: entry.statusNote,
-        }))
-        .sort((a, b) => a.startTime.localeCompare(b.startTime));
+        const entries = await getClassTimetable(id);
 
-      setTodayClasses(mappedClasses);
-    } catch (error) {
-      if (cancelled) return;
-
-      setClassesError(
-        error instanceof Error
-          ? error.message
-          : "Unable to load today's timetable."
-      );
-    } finally {
-      if (!cancelled) {
-        setClassesLoading(false);
+        if (!cancelled) {
+          setWeeklyClasses(entries);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setWeeklyError(
+            error instanceof Error
+              ? error.message
+              : "Unable to load your weekly timetable.",
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setWeeklyLoading(false);
+        }
       }
     }
-  }
 
-  void loadTodayClasses();
+    void loadWeeklyTimetable();
 
-  return () => {
-    cancelled = true;
-  };
-}, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, classesLoading, classesError, todayClasses.length, classListId]);
 
-useEffect(() => {
-  let cancelled = false;
+  useEffect(() => {
+    let cancelled = false;
 
-  async function loadTodayExams() {
-    try {
-      setExamsLoading(true);
-      setExamsError(null);
+    async function loadTodayClasses() {
+      try {
+        setClassesLoading(true);
+        setClassesError(null);
 
-      const entries: ExamEntry[] = await getTodayExams();
+        const entries: TimetableEntry[] = await getTodayTimetable();
 
-      if (cancelled) return;
+        if (cancelled) return;
 
-      const mappedExams: ExamPreview[] = entries.map((exam) => ({
-        id: exam.id,
-        unitCode: exam.unit.code,
-        unitName: exam.unit.name,
-        date: exam.examDate,
-        startTime: exam.startTime,
-        endTime: exam.endTime,
-        venue: exam.venue,
-        status: exam.status,
-        statusNote: exam.statusNote,
-      }));
+        const mappedClasses: ClassPreview[] = entries
+          .map((entry) => ({
+            id: entry.id,
+            unitCode: entry.unit.code,
+            unitName: entry.unit.name,
+            startTime: entry.startTime,
+            endTime: entry.endTime,
+            venue: entry.venue,
+            lecturer: entry.lecturer,
+            displayStatus: entry.displayStatus,
+            statusNote: entry.statusNote,
+          }))
+          .sort((a, b) => a.startTime.localeCompare(b.startTime));
 
-      setUpcomingExams(mappedExams);
-    } catch (error) {
-      if (cancelled) return;
+        setTodayClasses(mappedClasses);
+      } catch (error) {
+        if (cancelled) return;
 
-      setExamsError(
-        error instanceof Error
-          ? error.message
-          : "Unable to load today's exams."
-      );
-    } finally {
-      if (!cancelled) {
-        setExamsLoading(false);
+        setClassesError(
+          error instanceof Error
+            ? error.message
+            : "Unable to load today's timetable.",
+        );
+      } finally {
+        if (!cancelled) {
+          setClassesLoading(false);
+        }
       }
     }
-  }
 
-  void loadTodayExams();
+    void loadTodayClasses();
 
-  return () => {
-    cancelled = true;
-  };
-}, []);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
+  useEffect(() => {
+    let cancelled = false;
 
+    async function loadTodayExams() {
+      try {
+        setExamsLoading(true);
+        setExamsError(null);
 
-const fullName = user?.name?.trim() || studentName;
+        const entries: ExamEntry[] = await getTodayExams();
 
-const displayedName = fullName.split(/\s+/)[0] || "Student";
+        if (cancelled) return;
+
+        const mappedExams: ExamPreview[] = entries.map((exam) => ({
+          id: exam.id,
+          unitCode: exam.unit.code,
+          unitName: exam.unit.name,
+          date: exam.examDate,
+          startTime: exam.startTime,
+          endTime: exam.endTime,
+          venue: exam.venue,
+          status: exam.status,
+          statusNote: exam.statusNote,
+        }));
+
+        setUpcomingExams(mappedExams);
+      } catch (error) {
+        if (cancelled) return;
+
+        setExamsError(
+          error instanceof Error
+            ? error.message
+            : "Unable to load today's exams.",
+        );
+      } finally {
+        if (!cancelled) {
+          setExamsLoading(false);
+        }
+      }
+    }
+
+    void loadTodayExams();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const fullName = user?.name?.trim() || studentName;
+
+  const displayedName = fullName.split(/\s+/)[0] || "Student";
   const greeting = useMemo(() => {
     const hour = new Date().getHours();
 
@@ -196,6 +261,31 @@ const displayedName = fullName.split(/\s+/)[0] || "Student";
 
   const hasTodayClasses = todayClasses.length > 0;
   const hasUpcomingExams = upcomingExams.length > 0;
+  const groupedWeeklyClasses = useMemo(() => {
+    const grouped: Record<DayOfWeek, TimetableEntry[]> = {
+      MONDAY: [],
+      TUESDAY: [],
+      WEDNESDAY: [],
+      THURSDAY: [],
+      FRIDAY: [],
+      SATURDAY: [],
+      SUNDAY: [],
+    };
+
+    for (const entry of weeklyClasses) {
+      grouped[entry.dayOfWeek].push(entry);
+    }
+
+    for (const day of DAYS) {
+      grouped[day].sort((a, b) => a.startTime.localeCompare(b.startTime));
+    }
+
+    return grouped;
+  }, [weeklyClasses]);
+
+  const visibleWeekdays = DAYS.filter(
+    (day) => groupedWeeklyClasses[day].length > 0,
+  );
 
   return (
     <main className="min-h-screen bg-[#F5F8FC]">
@@ -266,48 +356,87 @@ const displayedName = fullName.split(/\s+/)[0] || "Student";
           className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900"
           role="alert"
         >
-          We couldn&apos;t refresh your session. Some academic information
-          may be unavailable. Please sign in again if the problem persists.
+          We couldn&apos;t refresh your session. Some academic information may
+          be unavailable. Please sign in again if the problem persists.
         </div>
       )}
 
       <section className="px-6 py-10 md:py-14">
         <div className="mx-auto max-w-7xl space-y-10">
           {/* =================================================
-              TODAY'S CLASSES
-          ================================================== */}
-          {hasTodayClasses && (
-            <section>
-              <SectionHeading
-                eyebrow="Today"
-                title="Today's classes"
-                description="Your scheduled classes for today."
-              />
+            TODAY'S CLASSES / WEEKLY TIMETABLE
+        ================================================== */}
+          <section>
+            {hasTodayClasses ? (
+              <>
+                <SectionHeading
+                  eyebrow="Today"
+                  title="Today's classes"
+                  description="Your scheduled classes for today."
+                />
 
-              {classesLoading ? (
-                <div
-                  className="rounded-2xl border border-[#E3E8F2] bg-white p-6 text-sm text-[#172033]/65"
-                  role="status"
-                >
-                  Loading today&apos;s timetable...
+                <div className="grid gap-4">
+                  {todayClasses.map((classItem) => (
+                    <ClassCard key={classItem.id} classItem={classItem} />
+                  ))}
                 </div>
-              ) : classesError ? (
-                <div
-                  className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800"
-                  role="alert"
-                >
-                  <p>{classesError}</p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setClassesLoading(true);
-                      setClassesError(null);
+              </>
+            ) : (
+              <>
+                <SectionHeading
+                  eyebrow="Weekly schedule"
+                  title="Your weekly timetable"
+                  description="No classes are scheduled for today. Here's your timetable for the rest of the week."
+                />
 
-                      void getTodayTimetable()
-                        .then((entries) => {
-                          setTodayClasses(
-                            entries
-                              .map((entry) => ({
+                {classesLoading || weeklyLoading ? (
+                  <div
+                    className="rounded-2xl border border-[#E3E8F2] bg-white p-6 text-sm text-[#172033]/65"
+                    role="status"
+                  >
+                    Loading your weekly timetable...
+                  </div>
+                ) : classesError || weeklyError ? (
+                  <div
+                    className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800"
+                    role="alert"
+                  >
+                    {classesError || weeklyError}
+                  </div>
+                ) : !classListId ? (
+                  <div className="rounded-2xl border border-[#E3E8F2] bg-white p-6">
+                    <h3 className="font-semibold text-[#172033]">
+                      No class assigned yet
+                    </h3>
+                    <p className="mt-2 text-sm leading-6 text-[#172033]/60">
+                      Your weekly timetable will appear here once your student
+                      profile is linked to a class.
+                    </p>
+                  </div>
+                ) : weeklyClasses.length > 0 ? (
+                  <div className="space-y-8">
+                    {visibleWeekdays.map((day) => (
+                      <section key={day}>
+                        <div className="mb-4 flex items-center gap-4">
+                          <h3 className="text-xl font-bold text-[#172033]">
+                            {DAY_LABELS[day]}
+                          </h3>
+
+                          <div className="h-px flex-1 bg-[#E3E8F2]" />
+
+                          <span className="text-sm text-[#172033]/45">
+                            {groupedWeeklyClasses[day].length}{" "}
+                            {groupedWeeklyClasses[day].length === 1
+                              ? "class"
+                              : "classes"}
+                          </span>
+                        </div>
+
+                        <div className="grid gap-4">
+                          {groupedWeeklyClasses[day].map((entry) => (
+                            <ClassCard
+                              key={entry.id}
+                              classItem={{
                                 id: entry.id,
                                 unitCode: entry.unit.code,
                                 unitName: entry.unit.name,
@@ -317,103 +446,90 @@ const displayedName = fullName.split(/\s+/)[0] || "Student";
                                 lecturer: entry.lecturer,
                                 displayStatus: entry.displayStatus,
                                 statusNote: entry.statusNote,
-                              }))
-                              .sort((a, b) =>
-                                a.startTime.localeCompare(b.startTime)
-                              )
-                          );
-                        })
-                        .catch((error: unknown) => {
-                          setClassesError(
-                            error instanceof Error
-                              ? error.message
-                              : "Unable to load today's timetable."
-                          );
-                        })
-                        .finally(() => setClassesLoading(false));
-                    }}
-                    className="mt-3 font-semibold underline underline-offset-4"
-                  >
-                    Try again
-                  </button>
-                </div>
-              ) : hasTodayClasses ? (
-                <div className="grid gap-4">
-                  {todayClasses.map((classItem) => (
-                    <ClassCard key={classItem.id} classItem={classItem} />
-                  ))}
-                </div>
-              ) : (
-                <div className="rounded-2xl border border-[#E3E8F2] bg-white p-6">
-                  <h3 className="font-semibold text-[#172033]">
-                    No classes scheduled today
-                  </h3>
-                  <p className="mt-2 text-sm leading-6 text-[#172033]/60">
-                    Your timetable is empty for today. Check your full timetable
-                    for classes on other days.
-                  </p>
-                  <Link
-                    href="/academics/timetable"
-                    className="mt-4 inline-flex font-semibold text-[#29258F] hover:text-[#6C7EEA]"
-                  >
-                    View full timetable →
-                  </Link>
-                </div>
-              )}
-            </section>
-          )}
+                              }}
+                            />
+                          ))}
+                        </div>
+                      </section>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-[#E3E8F2] bg-white p-6">
+                    <h3 className="font-semibold text-[#172033]">
+                      No timetable entries yet
+                    </h3>
+                    <p className="mt-2 text-sm leading-6 text-[#172033]/60">
+                      Your class does not have any timetable entries available.
+                    </p>
+                    <Link
+                      href="/academics/timetable"
+                      className="mt-4 inline-flex font-semibold text-[#29258F] hover:text-[#6C7EEA]"
+                    >
+                      View full timetable →
+                    </Link>
+                  </div>
+                )}
+
+                <Link
+                  href="/academics/timetable"
+                  className="mt-5 inline-flex font-semibold text-[#29258F] hover:text-[#6C7EEA]"
+                >
+                  Open full timetable →
+                </Link>
+              </>
+            )}
+          </section>
 
           {/* =================================================
               NEXT CLASS / NEXT EXAM
           ================================================== */}
           {(nextClass || nextExam) && (
             <section className="grid gap-5 md:grid-cols-2">
-            {nextClass && <NextClassCard classItem={nextClass} />}
+              {nextClass && <NextClassCard classItem={nextClass} />}
 
-            <div className="space-y-3">
-              {examsLoading ? (
-                <div
-                  className="rounded-2xl border border-[#E3E8F2] bg-white p-6 text-sm text-[#172033]/65"
-                  role="status"
-                >
-                  Loading today&apos;s exams...
-                </div>
-              ) : examsError ? (
-                <div
-                  className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800"
-                  role="alert"
-                >
-                  {examsError}
-                </div>
-              ) : nextExam ? (
-                <NextExamCard exam={nextExam} />
-              ) : (
-                <div className="rounded-2xl border border-[#E3E8F2] bg-white p-6">
-                  <h3 className="font-semibold text-[#172033]">
-                    No exams scheduled today
-                  </h3>
-                  <p className="mt-2 text-sm leading-6 text-[#172033]/60">
-                    You have no exams listed for today. Check the full exam timetable
-                    for upcoming examinations.
-                  </p>
-                  <Link
-                    href="/academics/exam-timetable"
-                    className="mt-4 inline-flex font-semibold text-[#29258F] hover:text-[#6C7EEA]"
+              <div className="space-y-3">
+                {examsLoading ? (
+                  <div
+                    className="rounded-2xl border border-[#E3E8F2] bg-white p-6 text-sm text-[#172033]/65"
+                    role="status"
                   >
-                    View exam timetable →
-                  </Link>
-                </div>
-              )}
-            </div>
-          </section>
+                    Loading today&apos;s exams...
+                  </div>
+                ) : examsError ? (
+                  <div
+                    className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800"
+                    role="alert"
+                  >
+                    {examsError}
+                  </div>
+                ) : nextExam ? (
+                  <NextExamCard exam={nextExam} />
+                ) : (
+                  <div className="rounded-2xl border border-[#E3E8F2] bg-white p-6">
+                    <h3 className="font-semibold text-[#172033]">
+                      No exams scheduled today
+                    </h3>
+                    <p className="mt-2 text-sm leading-6 text-[#172033]/60">
+                      You have no exams listed for today. Check the full exam
+                      timetable for upcoming examinations.
+                    </p>
+                    <Link
+                      href="/academics/exam-timetable"
+                      className="mt-4 inline-flex font-semibold text-[#29258F] hover:text-[#6C7EEA]"
+                    >
+                      View exam timetable →
+                    </Link>
+                  </div>
+                )}
+              </div>
+            </section>
           )}
 
           {/* =================================================
               EMPTY DASHBOARD STATE
           ================================================== */}
-          {
-            !classesLoading &&
-            !classesError && 
+          {!classesLoading &&
+            !classesError &&
             !examsLoading &&
             !examsError &&
             !hasTodayClasses &&
@@ -432,8 +548,8 @@ const displayedName = fullName.split(/\s+/)[0] || "Student";
                     </h2>
 
                     <p className="mt-3 leading-7 text-[#172033]/60">
-                      Your timetable, exams and other academic information
-                      will appear here as they become available.
+                      Your timetable, exams and other academic information will
+                      appear here as they become available.
                     </p>
                   </div>
                 </div>
@@ -481,11 +597,7 @@ function SectionHeading({
    CLASS CARD
 ============================================================ */
 
-function ClassCard({
-  classItem,
-}: {
-  classItem: ClassPreview;
-}) {
+function ClassCard({ classItem }: { classItem: ClassPreview }) {
   return (
     <article className="group rounded-2xl border border-[#E3E8F2] bg-white p-5 shadow-sm transition hover:border-[#6C7EEA] hover:shadow-md md:p-6">
       <div className="flex flex-col gap-5 md:flex-row md:items-center">
@@ -494,9 +606,7 @@ function ClassCard({
             {classItem.startTime}
           </p>
 
-          <p className="mt-1 text-sm text-[#172033]/45">
-            {classItem.endTime}
-          </p>
+          <p className="mt-1 text-sm text-[#172033]/45">{classItem.endTime}</p>
         </div>
 
         <div className="hidden h-12 w-px bg-[#E3E8F2] md:block" />
@@ -524,9 +634,7 @@ function ClassCard({
           {(classItem.venue || classItem.lecturer) && (
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-[#172033]/55">
               {classItem.venue && <span>{classItem.venue}</span>}
-              {classItem.lecturer && (
-                <span>{classItem.lecturer}</span>
-              )}
+              {classItem.lecturer && <span>{classItem.lecturer}</span>}
             </div>
           )}
         </div>
@@ -539,11 +647,7 @@ function ClassCard({
    NEXT CLASS
 ============================================================ */
 
-function NextClassCard({
-  classItem,
-}: {
-  classItem: ClassPreview;
-}) {
+function NextClassCard({ classItem }: { classItem: ClassPreview }) {
   return (
     <div className="rounded-2xl bg-[#29258F] p-6 text-white shadow-sm md:p-7">
       <p className="text-sm font-semibold uppercase tracking-[0.14em] text-[#38BDF8]">
@@ -551,22 +655,14 @@ function NextClassCard({
       </p>
 
       <div className="mt-5">
-        <p className="text-3xl font-bold">
-          {classItem.startTime}
-        </p>
+        <p className="text-3xl font-bold">{classItem.startTime}</p>
 
-        <p className="mt-2 text-lg font-semibold">
-          {classItem.unitName}
-        </p>
+        <p className="mt-2 text-lg font-semibold">{classItem.unitName}</p>
 
-        <p className="mt-1 text-sm text-white/65">
-          {classItem.unitCode}
-        </p>
+        <p className="mt-1 text-sm text-white/65">{classItem.unitCode}</p>
 
         {classItem.venue && (
-          <p className="mt-4 text-sm text-white/75">
-            {classItem.venue}
-          </p>
+          <p className="mt-4 text-sm text-white/75">{classItem.venue}</p>
         )}
       </div>
     </div>
@@ -617,17 +713,13 @@ function NextExamCard({ exam }: { exam: ExamPreview }) {
           {exam.unitName}
         </h3>
 
-        <p className="mt-1 text-sm text-[#172033]/55">
-          {exam.unitCode}
-        </p>
+        <p className="mt-1 text-sm text-[#172033]/55">{exam.unitCode}</p>
 
         <p className="mt-4 text-sm font-medium text-[#29258F]">
           {exam.startTime} – {exam.endTime}
         </p>
 
-        <p className="mt-2 text-sm text-[#172033]/65">
-          {exam.venue}
-        </p>
+        <p className="mt-2 text-sm text-[#172033]/65">{exam.venue}</p>
 
         {exam.statusNote && (
           <p className="mt-3 rounded-lg bg-[#F5F8FC] p-3 text-sm text-[#172033]/70">

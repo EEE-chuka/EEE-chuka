@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import { getMyClass } from "@/features/class-rep/api";
 
@@ -11,8 +11,37 @@ import { login } from "@/features/auth/api";
 import { setAuthToken } from "@/lib/api/client";
 import { useAuth } from "@/features/auth/auth-context";
 
+
+
+function getSafeDestination(value: string | null): string | null {
+  if (!value || !value.startsWith("/") || value.startsWith("//")) {
+    return null;
+  }
+
+  try {
+    const url = new URL(value, window.location.origin);
+
+    if (url.origin !== window.location.origin) {
+      return null;
+    }
+
+    // Prevent redirecting back into the login page.
+    if (url.pathname === "/auth/login") {
+      return null;
+    }
+
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return null;
+  }
+}
+
+
 export default function LoginPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+const requestedDestination = getSafeDestination(searchParams.get("next"));
+
   const { refreshUser, logout } = useAuth();
 
   const [email, setEmail] = useState("");
@@ -54,9 +83,14 @@ if (!authenticatedUser) {
         organizationRoles = [],
       } = authenticatedUser;
 
+      if (requestedDestination) {
+        router.replace(requestedDestination);
+        return;
+      }
+
       // Administrators take priority over organization roles.
       if (platformRole === "SUPER_ADMIN" || platformRole === "ADMIN") {
-        router.push("/academics/admin/resources");
+        router.replace("/academics/admin/resources");
         return;
       }
 
@@ -65,9 +99,9 @@ if (!authenticatedUser) {
         const myClass = await getMyClass();
 
         if (myClass) {
-          router.push("/class-rep");
+          router.replace("/class-rep");
         } else {
-          router.push("/academics/class-register");
+          router.replace("/academics/class-register");
         }
 
         return;
@@ -75,12 +109,12 @@ if (!authenticatedUser) {
 
       // Ordinary students go to the Academics overview.
       if (organizationRoles.includes("STUDENT")) {
-        router.push("/academics/overview");
+        router.replace("/academics/overview");
         return;
       }
 
       // Users without a specific destination return home.
-      router.push("/");
+      router.replace("/");
     } catch (error) {
       setError(
         error instanceof Error
