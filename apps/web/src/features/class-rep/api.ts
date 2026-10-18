@@ -7,6 +7,20 @@ import type {
   ExamCard,
 } from "./types";
 
+export interface UpdateEligibleStudentInput {
+  name?: string;
+  registrationNumber?: string;
+}
+
+export interface EligibleStudentRemovalResult {
+  action: "DELETED" | "REQUESTED";
+  request?: {
+    id?: string;
+    status?: string;
+    [key: string]: unknown;
+  };
+}
+
 export async function getClassLists(): Promise<ClassList[]> {
   const response = await apiClient<ApiResponse<ClassList[]>>(
     "/academics/class-lists"
@@ -43,6 +57,48 @@ export async function addEligibleStudent(
 
   return response.data;
 }
+
+
+export async function updateEligibleStudent(
+  studentId: string,
+  input: UpdateEligibleStudentInput,
+): Promise<EligibleStudent> {
+  const response = await apiClient<ApiResponse<EligibleStudent>>(
+    `/academics/eligible-students/${encodeURIComponent(studentId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({
+        ...(input.name !== undefined && { name: input.name.trim() }),
+        ...(input.registrationNumber !== undefined && {
+          registrationNumber: input.registrationNumber.trim(),
+        }),
+      }),
+    },
+  );
+
+  return response.data;
+}
+
+
+export async function removeEligibleStudent(
+  studentId: string,
+  reason?: string,
+): Promise<EligibleStudentRemovalResult> {
+  const response = await apiClient<
+    ApiResponse<EligibleStudentRemovalResult>
+  >(
+    `/academics/eligible-students/${encodeURIComponent(studentId)}`,
+    {
+      method: "DELETE",
+      body: JSON.stringify(
+        reason?.trim() ? { reason: reason.trim() } : {},
+      ),
+    },
+  );
+
+  return response.data;
+}
+
 
 export async function uploadClassList(
   classListId: string,
@@ -108,3 +164,5 @@ export async function registerClass(
 
   return response.data;
 }
+
+
