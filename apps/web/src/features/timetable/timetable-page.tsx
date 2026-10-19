@@ -2,10 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-import {
-  getClassTimetable,
-  getTodayTimetable,
-} from "./api";
+import { getClassTimetable, getTodayTimetable } from "./api";
 
 import type {
   DayOfWeek,
@@ -38,9 +35,7 @@ interface TimetablePageProps {
   classListId?: string;
 }
 
-export default function TimetablePage({
-  classListId,
-}: TimetablePageProps) {
+export default function TimetablePage({ classListId }: TimetablePageProps) {
   const [view, setView] = useState<TimetableView>("today");
 
   const [entries, setEntries] = useState<TimetableEntry[]>([]);
@@ -57,18 +52,34 @@ export default function TimetablePage({
 
         let data: TimetableEntry[];
 
-        if (view === "today") {
+        if (classListId) {
+          // Load the selected class timetable.
+          const classEntries = await getClassTimetable(classListId);
+
+          if (view === "today") {
+            const dayNames: DayOfWeek[] = [
+              "SUNDAY",
+              "MONDAY",
+              "TUESDAY",
+              "WEDNESDAY",
+              "THURSDAY",
+              "FRIDAY",
+              "SATURDAY",
+            ];
+
+            const today = dayNames[new Date().getDay()];
+
+            data = classEntries.filter((entry) => entry.dayOfWeek === today);
+          } else {
+            data = classEntries;
+          }
+        } else if (view === "today") {
+          // Fallback for a student whose class ID isn't available.
           data = await getTodayTimetable();
         } else {
-          if (!classListId) {
-            setEntries([]);
-            setError(
-              "Your academic class could not be determined yet."
-            );
-            return;
-          }
-
-          data = await getClassTimetable(classListId);
+          setEntries([]);
+          setError("Your academic class could not be determined yet.");
+          return;
         }
 
         setEntries(data);
@@ -76,9 +87,7 @@ export default function TimetablePage({
         console.error("Failed to load timetable:", err);
 
         setError(
-          err instanceof Error
-            ? err.message
-            : "Failed to load your timetable."
+          err instanceof Error ? err.message : "Failed to load your timetable.",
         );
 
         setEntries([]);
@@ -106,17 +115,13 @@ export default function TimetablePage({
     }
 
     for (const day of DAYS) {
-      grouped[day].sort((a, b) =>
-        a.startTime.localeCompare(b.startTime)
-      );
+      grouped[day].sort((a, b) => a.startTime.localeCompare(b.startTime));
     }
 
     return grouped;
   }, [entries]);
 
-  const visibleDays = DAYS.filter(
-    (day) => groupedEntries[day].length > 0
-  );
+  const visibleDays = DAYS.filter((day) => groupedEntries[day].length > 0);
 
   return (
     <main className="min-h-screen bg-[#F5F8FC]">
@@ -132,8 +137,8 @@ export default function TimetablePage({
           </h1>
 
           <p className="mt-4 max-w-2xl text-white/75">
-            Keep track of your classes, venues and lecturers
-            throughout the week.
+            Keep track of your classes, venues and lecturers throughout the
+            week.
           </p>
         </div>
       </section>
@@ -174,31 +179,21 @@ export default function TimetablePage({
           {loading && <LoadingState />}
 
           {/* Error */}
-          {!loading && error && (
-            <ErrorState message={error} />
-          )}
+          {!loading && error && <ErrorState message={error} />}
 
           {/* Empty */}
-          {!loading &&
-            !error &&
-            entries.length === 0 && (
-              <EmptyState view={view} />
-            )}
+          {!loading && !error && entries.length === 0 && (
+            <EmptyState view={view} />
+          )}
 
           {/* Timetable */}
-          {!loading &&
-            !error &&
-            entries.length > 0 && (
-              <div className="space-y-8">
-                {visibleDays.map((day) => (
-                  <DaySection
-                    key={day}
-                    day={day}
-                    entries={groupedEntries[day]}
-                  />
-                ))}
-              </div>
-            )}
+          {!loading && !error && entries.length > 0 && (
+            <div className="space-y-8">
+              {visibleDays.map((day) => (
+                <DaySection key={day} day={day} entries={groupedEntries[day]} />
+              ))}
+            </div>
+          )}
         </div>
       </section>
     </main>
@@ -215,35 +210,25 @@ function DaySection({
   return (
     <section>
       <div className="mb-4 flex items-center gap-4">
-        <h2 className="text-2xl font-bold text-[#172033]">
-          {DAY_LABELS[day]}
-        </h2>
+        <h2 className="text-2xl font-bold text-[#172033]">{DAY_LABELS[day]}</h2>
 
         <div className="h-px flex-1 bg-[#E3E8F2]" />
 
         <span className="text-sm text-[#172033]/45">
-          {entries.length}{" "}
-          {entries.length === 1 ? "class" : "classes"}
+          {entries.length} {entries.length === 1 ? "class" : "classes"}
         </span>
       </div>
 
       <div className="space-y-3">
         {entries.map((entry) => (
-          <TimetableCard
-            key={entry.id}
-            entry={entry}
-          />
+          <TimetableCard key={entry.id} entry={entry} />
         ))}
       </div>
     </section>
   );
 }
 
-function TimetableCard({
-  entry,
-}: {
-  entry: TimetableEntry;
-}) {
+function TimetableCard({ entry }: { entry: TimetableEntry }) {
   const status = getStatusStyles(entry.displayStatus);
 
   return (
@@ -253,13 +238,9 @@ function TimetableCard({
       <div className="flex flex-col gap-5 md:flex-row md:items-center">
         {/* Time */}
         <div className="w-full md:w-32 md:shrink-0">
-          <p className="text-lg font-bold text-[#172033]">
-            {entry.startTime}
-          </p>
+          <p className="text-lg font-bold text-[#172033]">{entry.startTime}</p>
 
-          <p className="mt-1 text-sm text-[#172033]/45">
-            {entry.endTime}
-          </p>
+          <p className="mt-1 text-sm text-[#172033]/45">{entry.endTime}</p>
         </div>
 
         <div className="hidden h-14 w-px bg-[#E3E8F2] md:block" />
@@ -271,9 +252,7 @@ function TimetableCard({
               {entry.unit.code}
             </span>
 
-            <StatusBadge
-              status={entry.displayStatus}
-            />
+            <StatusBadge status={entry.displayStatus} />
           </div>
 
           <h3 className="mt-1 text-lg font-bold text-[#172033]">
@@ -282,13 +261,9 @@ function TimetableCard({
 
           {(entry.venue || entry.lecturer) && (
             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-[#172033]/55">
-              {entry.venue && (
-                <span>{entry.venue}</span>
-              )}
+              {entry.venue && <span>{entry.venue}</span>}
 
-              {entry.lecturer && (
-                <span>{entry.lecturer}</span>
-              )}
+              {entry.lecturer && <span>{entry.lecturer}</span>}
             </div>
           )}
 
@@ -303,11 +278,7 @@ function TimetableCard({
   );
 }
 
-function StatusBadge({
-  status,
-}: {
-  status: TimetableDisplayStatus;
-}) {
+function StatusBadge({ status }: { status: TimetableDisplayStatus }) {
   const styles = getStatusStyles(status);
 
   return (
@@ -319,9 +290,7 @@ function StatusBadge({
   );
 }
 
-function getStatusStyles(
-  status: TimetableDisplayStatus
-) {
+function getStatusStyles(status: TimetableDisplayStatus) {
   switch (status) {
     case "ONGOING":
       return {
@@ -362,9 +331,7 @@ function getStatusStyles(
   }
 }
 
-function formatStatus(
-  status: TimetableDisplayStatus
-) {
+function formatStatus(status: TimetableDisplayStatus) {
   switch (status) {
     case "ONGOING":
       return "Ongoing";
@@ -391,38 +358,23 @@ function LoadingState() {
   return (
     <div className="space-y-4">
       {[1, 2, 3].map((item) => (
-        <div
-          key={item}
-          className="h-32 animate-pulse rounded-2xl bg-white"
-        />
+        <div key={item} className="h-32 animate-pulse rounded-2xl bg-white" />
       ))}
     </div>
   );
 }
 
-function ErrorState({
-  message,
-}: {
-  message: string;
-}) {
+function ErrorState({ message }: { message: string }) {
   return (
     <div className="rounded-2xl border border-red-200 bg-red-50 p-6">
-      <h2 className="font-bold text-red-700">
-        Unable to load timetable
-      </h2>
+      <h2 className="font-bold text-red-700">Unable to load timetable</h2>
 
-      <p className="mt-2 text-sm text-red-600">
-        {message}
-      </p>
+      <p className="mt-2 text-sm text-red-600">{message}</p>
     </div>
   );
 }
 
-function EmptyState({
-  view,
-}: {
-  view: TimetableView;
-}) {
+function EmptyState({ view }: { view: TimetableView }) {
   return (
     <div className="rounded-3xl border border-[#E3E8F2] bg-white p-10 text-center shadow-sm">
       <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EEF0FF] text-xl text-[#29258F]">
@@ -430,9 +382,7 @@ function EmptyState({
       </div>
 
       <h2 className="mt-5 text-2xl font-bold text-[#172033]">
-        {view === "today"
-          ? "No classes today"
-          : "No timetable available"}
+        {view === "today" ? "No classes today" : "No timetable available"}
       </h2>
 
       <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-[#172033]/60">

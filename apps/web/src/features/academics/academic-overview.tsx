@@ -1,12 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { getTodayTimetable, getClassTimetable } from "@/features/timetable/api";
 import type { DayOfWeek, TimetableEntry } from "@/features/timetable/types";
 import { useAuth } from "@/features/auth/auth-context";
-import { getTodayExams } from "@/features/exams/api";
+import { getTodayExams, getClassExamTimetable } from "@/features/exams/api";
 import type { ExamEntry } from "@/features/exams/types";
+import { getMyClass } from "@/features/class-rep/api";
+import VaporWelcome from "@/features/academics/vapor-welcome";
+import type { ClassList } from "@/features/class-rep/types";
 
 interface AcademicOverviewProps {
   studentName?: string;
@@ -70,7 +73,66 @@ export default function AcademicOverview({
   semester: semesterProp,
 }: AcademicOverviewProps) {
   const { user, loading, sessionError } = useAuth();
+  const [showWelcome, setShowWelcome] = useState(true);
+
+  const finishWelcome = useCallback(() => {
+    setShowWelcome(false);
+  }, []);
+
+  const isClassRep = user?.organizationRoles?.includes("CLASS_REP") ?? false;
+
   const studentClass = user?.studentProfile?.eligibleStudent?.classList;
+
+  const [assignedClassId, setAssignedClassId] = useState<string | null>(null);
+  const [assignedClassLoading, setAssignedClassLoading] = useState(false);
+  const [assignedClassError, setAssignedClassError] = useState<string | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (loading || !isClassRep) {
+      setAssignedClassId(null);
+      setAssignedClassError(null);
+      setAssignedClassLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadAssignedClass() {
+      setAssignedClassLoading(true);
+      setAssignedClassError(null);
+
+      try {
+        const assignedClass = await getMyClass();
+
+        if (!cancelled) {
+          setAssignedClassId(assignedClass?.id ?? null);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setAssignedClassError(
+            error instanceof Error
+              ? error.message
+              : "Unable to load your assigned class.",
+          );
+          setAssignedClassId(null);
+        }
+      } finally {
+        if (!cancelled) {
+          setAssignedClassLoading(false);
+        }
+      }
+    }
+
+    void loadAssignedClass();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, isClassRep]);
+
+  const classListId = isClassRep ? assignedClassId : studentClass?.id;
 
   const resolvedProgrammeName =
     studentClass?.programme?.name ?? programmeNameProp;
@@ -85,7 +147,6 @@ export default function AcademicOverview({
 
   const resolvedSemester = studentClass?.semester ?? semesterProp;
 
-  const classListId = studentClass?.id;
   const [todayClasses, setTodayClasses] = useState<ClassPreview[]>([]);
   const [weeklyClasses, setWeeklyClasses] = useState<TimetableEntry[]>([]);
   const [weeklyLoading, setWeeklyLoading] = useState(false);
@@ -151,7 +212,32 @@ export default function AcademicOverview({
         setClassesLoading(true);
         setClassesError(null);
 
-        const entries: TimetableEntry[] = await getTodayTimetable();
+        let entries: TimetableEntry[];
+
+        if (isClassRep) {
+          if (!classListId) {
+            setTodayClasses([]);
+            return;
+          }
+
+          const classEntries = await getClassTimetable(classListId);
+
+          const dayNames: DayOfWeek[] = [
+            "SUNDAY",
+            "MONDAY",
+            "TUESDAY",
+            "WEDNESDAY",
+            "THURSDAY",
+            "FRIDAY",
+            "SATURDAY",
+          ];
+
+          const today = dayNames[new Date().getDay()];
+
+          entries = classEntries.filter((entry) => entry.dayOfWeek === today);
+        } else {
+          entries = await getTodayTimetable();
+        }
 
         if (cancelled) return;
 
@@ -200,7 +286,30 @@ export default function AcademicOverview({
         setExamsLoading(true);
         setExamsError(null);
 
-        const entries: ExamEntry[] = await getTodayExams();
+        let entries: ExamEntry[];
+
+        if (isClassRep) {
+          if (!classListId) {
+            setUpcomingExams([]);
+            return;
+          }
+
+          const classExams = await getClassExamTimetable(classListId);
+          const today = new Date();
+
+          entries = classExams.filter((exam) => {
+            const examDate = new Date(exam.examDate);
+
+            return (
+              !Number.isNaN(examDate.getTime()) &&
+              examDate.getFullYear() === today.getFullYear() &&
+              examDate.getMonth() === today.getMonth() &&
+              examDate.getDate() === today.getDate()
+            );
+          });
+        } else {
+          entries = await getTodayExams();
+        }
 
         if (cancelled) return;
 
@@ -237,7 +346,7 @@ export default function AcademicOverview({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isClassRep, classListId]);
 
   const fullName = user?.name?.trim() || studentName;
 
@@ -286,6 +395,10 @@ export default function AcademicOverview({
   const visibleWeekdays = DAYS.filter(
     (day) => groupedWeeklyClasses[day].length > 0,
   );
+
+  if (showWelcome) {
+    return <VaporWelcome name={displayedName} onComplete={finishWelcome} />;
+  }
 
   return (
     <main className="min-h-screen bg-[#F5F8FC]">
@@ -396,12 +509,12 @@ export default function AcademicOverview({
                   >
                     Loading your weekly timetable...
                   </div>
-                ) : classesError || weeklyError ? (
+                ) : assignedClassError || classesError || weeklyError ? (
                   <div
                     className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800"
                     role="alert"
                   >
-                    {classesError || weeklyError}
+                    {assignedClassError || classesError || weeklyError}
                   </div>
                 ) : !classListId ? (
                   <div className="rounded-2xl border border-[#E3E8F2] bg-white p-6">
