@@ -197,7 +197,7 @@ export function Header() {
   }, []);
   return (
     <>
-      <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/95 backdrop-blur-xl">
+      <header className="fixed inset-x-0 top-0 z-60 border-b border-slate-200/80 bg-white/95 backdrop-blur-xl">
         <div className="mx-auto flex h-[76px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:h-20 lg:px-8">
           {/* Logo */}
           <Link
@@ -375,7 +375,7 @@ export function Header() {
         </div>
 
         {/* Mobile Navigation */}
-        {mobileOpen && (
+        {true && (
           <div
             className={`fixed inset-0 z-[70] xl:hidden ${
               mobileOpen ? "visible" : "invisible pointer-events-none"
@@ -388,7 +388,7 @@ export function Header() {
               aria-label="Close navigation"
               tabIndex={mobileOpen ? 0 : -1}
               onClick={() => setMobileOpen(false)}
-              className={`absolute inset-0 h-full w-full bg-slate-950/45 transition-opacity duration-300 ${
+              className={`fixed inset-0 z-0 h-dvh w-screen bg-slate-950/45 transition-opacity duration-300 ${
                 mobileOpen ? "opacity-100" : "opacity-0"
               }`}
             />
@@ -399,7 +399,7 @@ export function Header() {
               aria-label="Mobile navigation"
               aria-modal={mobileOpen ? true : undefined}
               role="dialog"
-              className={`absolute right-0 top-0 flex h-[100dvh] w-[min(82vw,340px)] flex-col bg-white shadow-2xl transition-transform duration-300 ease-out ${
+              className={`absolute right-0 top-0 z-10 flex h-[100dvh] w-[min(82vw,340px)] flex-col bg-white shadow-2xl transition-transform duration-300 ease-out  ${
                 mobileOpen ? "translate-x-0" : "translate-x-full"
               }`}
             >
@@ -488,7 +488,7 @@ export function Header() {
               </nav>
 
               {/* Authentication footer */}
-              <div className="border-t border-slate-100 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+              <div className="shrink-0 border-t border-slate-100 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
                 {!loading && isAuthenticated ? (
                   <div className="space-y-3">
                     <div className="flex min-w-0 items-center gap-3 rounded-xl bg-violet-50 p-3">
