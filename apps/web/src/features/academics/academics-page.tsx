@@ -22,8 +22,11 @@ export default function AcademicsPage() {
       return;
     }
 
+    // Class representatives are students too.
+    // Give them the normal academic view instead of redirecting
+    // them automatically to the management workspace.
     if (organizationRoles.includes("CLASS_REP")) {
-      router.replace("/class-rep");
+      router.replace("/academics/overview");
       return;
     }
 
