@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-import { getClassTimetable, getTodayTimetable } from "./api";
+import { getClassTimetable } from "./api";
 
 import type {
   DayOfWeek,
@@ -73,9 +73,6 @@ export default function TimetablePage({ classListId }: TimetablePageProps) {
           } else {
             data = classEntries;
           }
-        } else if (view === "today") {
-          // Fallback for a student whose class ID isn't available.
-          data = await getTodayTimetable();
         } else {
           setEntries([]);
           setError("Your academic class could not be determined yet.");

@@ -8,8 +8,9 @@ import { useAuth } from "@/features/auth/auth-context";
 import { getTodayExams, getClassExamTimetable } from "@/features/exams/api";
 import type { ExamEntry } from "@/features/exams/types";
 import { getMyClass } from "@/features/class-rep/api";
-import VaporWelcome from "@/features/academics/vapor-welcome";
 import type { ClassList } from "@/features/class-rep/types";
+import AcademicWelcome from "./academic-welcome";
+import AcademicProfileCard from "./academic-profile-card";
 
 interface AcademicOverviewProps {
   studentName?: string;
@@ -73,11 +74,6 @@ export default function AcademicOverview({
   semester: semesterProp,
 }: AcademicOverviewProps) {
   const { user, loading, sessionError } = useAuth();
-  const [showWelcome, setShowWelcome] = useState(true);
-
-  const finishWelcome = useCallback(() => {
-    setShowWelcome(false);
-  }, []);
 
   const isClassRep = user?.organizationRoles?.includes("CLASS_REP") ?? false;
 
@@ -396,63 +392,23 @@ export default function AcademicOverview({
     (day) => groupedWeeklyClasses[day].length > 0,
   );
 
-  if (showWelcome) {
-    return <VaporWelcome name={displayedName} onComplete={finishWelcome} />;
-  }
-
   return (
     <main className="min-h-screen bg-[#F5F8FC]">
       {/* =====================================================
           PERSONAL HEADER
       ====================================================== */}
-      <section className="relative overflow-hidden bg-[#29258F] px-6 py-14 text-white md:py-18">
-        <div className="absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[#6C7EEA]/20 blur-3xl" />
+      <section className="px-4 pt-5 sm:px-6 sm:pt-7">
+        <div className="mx-auto max-w-7xl">
+          <AcademicWelcome greeting={greeting} studentName={displayedName} />
 
-        <div className="absolute -bottom-32 left-1/3 h-72 w-72 rounded-full bg-[#38BDF8]/10 blur-3xl" />
-
-        <div className="relative mx-auto max-w-7xl">
-          <p className="text-sm font-semibold uppercase tracking-[0.2em] text-[#38BDF8]">
-            Academic Overview
-          </p>
-
-          <h1 className="mt-4 text-4xl font-bold tracking-tight md:text-5xl">
-            {greeting}, {displayedName}
-          </h1>
-
-          <p className="mt-4 max-w-2xl text-base leading-7 text-white/75 md:text-lg">
-            Here&apos;s what&apos;s happening with your academics today.
-          </p>
-
-          {(resolvedProgrammeName ||
-            resolvedProgrammeCode ||
-            resolvedAcademicYear ||
-            academicLevel) && (
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              {resolvedProgrammeCode && (
-                <span className="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold backdrop-blur">
-                  {resolvedProgrammeCode}
-                </span>
-              )}
-
-              {resolvedAcademicYear && (
-                <span className="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold backdrop-blur">
-                  {resolvedAcademicYear}
-                </span>
-              )}
-
-              {academicLevel && (
-                <span className="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold backdrop-blur">
-                  {academicLevel}
-                </span>
-              )}
-            </div>
-          )}
-
-          {resolvedProgrammeName && (
-            <h2 className="mt-6 max-w-4xl text-xl font-semibold leading-relaxed md:text-2xl">
-              {resolvedProgrammeName}
-            </h2>
-          )}
+          <AcademicProfileCard
+            studentName={fullName?.trim() || displayedName}
+            programmeName={resolvedProgrammeName}
+            programmeCode={resolvedProgrammeCode}
+            academicYear={resolvedAcademicYear}
+            yearOfStudy={resolvedYearOfStudy}
+            semester={resolvedSemester}
+          />
         </div>
       </section>
       {loading && (
@@ -474,7 +430,7 @@ export default function AcademicOverview({
         </div>
       )}
 
-      <section className="px-6 py-10 md:py-14">
+      <section className="px-4 py-7 sm:px-6 sm:py-9">
         <div className="mx-auto max-w-7xl space-y-10">
           {/* =================================================
             TODAY'S CLASSES / WEEKLY TIMETABLE

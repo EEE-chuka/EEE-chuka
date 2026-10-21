@@ -235,6 +235,12 @@ export default function AcademicNavigation() {
           className="flex flex-1 items-center justify-start gap-2"
         >
           {rightLinks.map(renderLink)}
+
+          {canManageClass &&
+            renderLink({
+              name: "Class Rep Tools",
+              href: "/class-rep",
+            })}
         </nav>
 
         <div className="relative ml-4">
