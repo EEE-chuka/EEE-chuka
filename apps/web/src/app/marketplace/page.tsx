@@ -144,7 +144,7 @@ export default function MarketplaceHomePage() {
               </a>
 
               <Link
-                href="/marketplace/sell"
+                href="/marketplace/products/new"
                 className="inline-flex min-h-12 items-center justify-center rounded-xl border-2 border-[#211A15] bg-white px-6 font-extrabold transition hover:border-[#FF6115] hover:text-[#E95008] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF6115]/20"
               >
                 + Sell an item
@@ -340,7 +340,7 @@ export default function MarketplaceHomePage() {
               </button>
             ) : (
               <Link
-                href="/marketplace/sell"
+                href="/marketplace/products/new"
                 className="mt-6 inline-flex min-h-11 items-center justify-center rounded-xl bg-[#FF6115] px-5 font-extrabold text-white transition hover:bg-[#E95008]"
               >
                 + List your first item

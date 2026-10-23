@@ -1,4 +1,3 @@
-
 "use client";
 
 import Image from "next/image";
@@ -8,19 +7,13 @@ import { useEffect, useState } from "react";
 
 const primaryLinks = [
   { name: "Browse", href: "/marketplace", icon: "store" },
-  { name: "Sell", href: "/marketplace/sell", icon: "plus" },
+  { name: "Sell", href: "/marketplace/products/new", icon: "plus" },
   { name: "My listings", href: "/marketplace/my-products", icon: "package" },
 ] as const;
 
 type IconName = "store" | "plus" | "package" | "home" | "menu" | "bell";
 
-function MarketIcon({
-  name,
-  size = 20,
-}: {
-  name: IconName;
-  size?: number;
-}) {
+function MarketIcon({ name, size = 20 }: { name: IconName; size?: number }) {
   const common = {
     width: size,
     height: size,
@@ -389,9 +382,7 @@ export default function MarketplaceNavigation() {
                 className="rounded-lg px-2 py-2 text-xs font-semibold text-[#75685D] hover:bg-[#FF6115]/5 hover:text-[#C74708] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6115]"
               >
                 More{" "}
-                <span aria-hidden="true">
-                  {tabletMoreOpen ? "−" : "+"}
-                </span>
+                <span aria-hidden="true">{tabletMoreOpen ? "−" : "+"}</span>
               </button>
 
               {tabletMoreOpen && (

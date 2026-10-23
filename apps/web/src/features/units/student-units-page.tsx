@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { getClassUnits } from "@/features/units/api";
+import { getMyUnits } from "@/features/units/api";
 import type { Unit } from "@/features/units/api";
 import { useAuth } from "@/features/auth/auth-context";
 
@@ -17,21 +17,12 @@ export default function StudentUnitsPage() {
   const [semesterFilter, setSemesterFilter] = useState("all");
 
   const loadUnits = useCallback(async () => {
-    if (!classListId) {
-      setUnits([]);
-      setError(
-        "We could not identify your academic class. Please check that your student profile is linked to a class.",
-      );
-      setLoading(false);
-      return;
-    }
-
     setLoading(true);
     setError("");
 
     try {
-      const classUnits = await getClassUnits(classListId);
-      setUnits(classUnits);
+      const myUnits = await getMyUnits();
+      setUnits(myUnits);
     } catch (err) {
       console.error("Student units: failed to load units:", err);
 
@@ -43,12 +34,17 @@ export default function StudentUnitsPage() {
     } finally {
       setLoading(false);
     }
-  }, [classListId]);
+  }, []);
 
   useEffect(() => {
     if (authLoading) return;
-    void loadUnits();
-  }, [authLoading, classListId, loadUnits]);
+
+    const frame = requestAnimationFrame(() => {
+      void loadUnits();
+    });
+
+    return () => cancelAnimationFrame(frame);
+  }, [authLoading, loadUnits]);
 
   const filteredUnits = units.filter((unit) => {
     const query = search.trim().toLowerCase();

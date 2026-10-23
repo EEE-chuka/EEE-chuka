@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { apiClient, ApiError, getAuthToken } from "@/lib/api/client";
 
 const CATEGORIES = [
@@ -25,19 +24,143 @@ type ProductForm = {
   whatsappNumber: string;
 };
 
-type CreateProductResponse = {
-  success: boolean;
-  data?: unknown;
+type ApiResponse = {
+  success?: boolean;
   message?: string;
+  data?: unknown;
 };
+
+type PaymentState =
+  | "idle"
+  | "initiating"
+  | "pending"
+  | "unknown"
+  | "confirmed"
+  | "failed";
 
 const inputClass =
   "mt-2 w-full rounded-xl border border-[#E9DED0] bg-white px-4 py-3 text-sm text-[#211A15] outline-none transition placeholder:text-[#A59A8D] focus:border-[#FF6115] focus:ring-2 focus:ring-[#FF6115]/15";
 
 const labelClass = "text-sm font-semibold text-[#211A15]";
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function record(value: unknown): Record<string, unknown> | null {
+  return isRecord(value) ? value : null;
+}
+
+function extractProductId(response: ApiResponse): string | null {
+  const data = record(response.data);
+  const product = record(data?.product);
+  const listing = record(data?.listing);
+
+  const id =
+    data?.id ??
+    data?.productId ??
+    product?.id ??
+    product?.productId ??
+    listing?.id;
+
+  return typeof id === "string" || typeof id === "number" ? String(id) : null;
+}
+
+function extractPaymentStatus(response: ApiResponse): string | null {
+  const data = record(response.data);
+  const payment = record(data?.payment);
+  const transaction = record(data?.transaction);
+
+  const status =
+    payment?.status ??
+    transaction?.status ??
+    data?.status ??
+    data?.paymentStatus;
+
+  return typeof status === "string" ? status.toUpperCase() : null;
+}
+
+function extractProductStatus(response: ApiResponse): string | null {
+  const data = record(response.data);
+  const status = data?.productStatus;
+
+  return typeof status === "string" ? status.toUpperCase() : null;
+}
+
+function extractAdvertisementFee(
+  response: ApiResponse,
+): { amount: number; durationDays: number } | null {
+  const data = record(response.data);
+  const fee = record(data?.advertisementFee);
+
+  const amount = Number(fee?.amount);
+  const durationDays = Number(fee?.durationDays);
+
+  if (
+    !Number.isFinite(amount) ||
+    amount < 0 ||
+    !Number.isSafeInteger(durationDays) ||
+    durationDays <= 0
+  ) {
+    return null;
+  }
+
+  return { amount, durationDays };
+}
+
+function normalizeKenyanMobile(value: string): string | null {
+  const phone = value.replace(/[\s()-]/g, "");
+
+  if (/^0[17]\d{8}$/.test(phone)) {
+    return `254${phone.slice(1)}`;
+  }
+
+  if (/^\+?254[17]\d{8}$/.test(phone)) {
+    return phone.replace(/^\+/, "");
+  }
+
+  return null;
+}
+
+function normalizeWhatsAppNumber(value: string): string {
+  const phone = value.replace(/[\s()-]/g, "");
+
+  if (/^0[17]\d{8}$/.test(phone)) {
+    return `+254${phone.slice(1)}`;
+  }
+
+  if (/^254[17]\d{8}$/.test(phone)) {
+    return `+${phone}`;
+  }
+
+  if (/^\+?254[17]\d{8}$/.test(phone)) {
+    return phone.startsWith("+") ? phone : `+${phone}`;
+  }
+
+  if (/^\+[1-9]\d{9,14}$/.test(phone)) {
+    return phone;
+  }
+
+  if (/^[1-9]\d{9,14}$/.test(phone)) {
+    return `+${phone}`;
+  }
+
+  return phone;
+}
+
+function validateWhatsAppNumber(value: string): boolean {
+  const phone = value.replace(/[\s()-]/g, "");
+
+  return (
+    /^0[17]\d{8}$/.test(phone) ||
+    /^254[17]\d{8}$/.test(phone) ||
+    /^\+?254[17]\d{8}$/.test(phone) ||
+    /^\+[1-9]\d{9,14}$/.test(phone) ||
+    /^[1-9]\d{9,14}$/.test(phone)
+  );
+}
+
 export default function NewProductPage() {
-  const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [form, setForm] = useState<ProductForm>({
@@ -51,19 +174,37 @@ export default function NewProductPage() {
   const [images, setImages] = useState<File[]>([]);
   const [previews, setPreviews] = useState<string[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
+
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
   const [notice, setNotice] = useState<{
     type: "success" | "error";
     message: string;
   } | null>(null);
 
-  useEffect(() => {
-    setIsAuthenticated(Boolean(getAuthToken()));
-    setCheckingAuth(false);
-  }, []);
+  const [createdProductId, setCreatedProductId] = useState<string | null>(null);
+  const [paymentPhone, setPaymentPhone] = useState("");
+  const [paymentState, setPaymentState] = useState<PaymentState>("idle");
+  const [paymentMessage, setPaymentMessage] = useState("");
+  const [isCheckingPayment, setIsCheckingPayment] = useState(false);
 
+  const [listingFee, setListingFee] = useState<number | null>(null);
+  const [listingDurationDays, setListingDurationDays] = useState<number | null>(
+    null,
+  );
+
+  useEffect(() => {
+    const token = getAuthToken();
+
+    const frame = requestAnimationFrame(() => {
+      setIsAuthenticated(Boolean(token));
+      setCheckingAuth(false);
+    });
+
+    return () => cancelAnimationFrame(frame);
+  }, []);
   useEffect(() => {
     const urls = images.map((file) => URL.createObjectURL(file));
     setPreviews(urls);
@@ -140,6 +281,7 @@ export default function NewProductPage() {
     }
 
     const price = Number(form.price);
+
     if (!form.price.trim() || !Number.isFinite(price) || price <= 0) {
       nextErrors.price = "Enter a price greater than zero.";
     }
@@ -148,14 +290,17 @@ export default function NewProductPage() {
       nextErrors.category = "Choose a valid category.";
     }
 
-    const phone = form.whatsappNumber.replace(/[\s()-]/g, "");
-    if (!/^\+?\d{10,15}$/.test(phone)) {
+    if (!validateWhatsAppNumber(form.whatsappNumber)) {
       nextErrors.whatsappNumber =
-        "Enter a valid WhatsApp number, including country code if needed.";
+        "Enter a valid number, e.g. +254712345678 or 0712345678.";
     }
 
     if (images.length > MAX_IMAGES) {
       nextErrors.images = "You can upload a maximum of five images.";
+    }
+
+    if (images.length === 0) {
+      nextErrors.images = "Upload at least one product image.";
     }
 
     setErrors(nextErrors);
@@ -178,37 +323,59 @@ export default function NewProductPage() {
 
     const body = new FormData();
     body.append("name", form.name.trim());
-    const description = form.description.trim();
 
-    if (description) {
-      body.append("description", description);
-    }
+    const description = form.description.trim();
+    if (description) body.append("description", description);
+
     body.append("price", String(Number(form.price)));
     body.append("category", form.category);
-    body.append("whatsappNumber", form.whatsappNumber.trim());
+    body.append("whatsappNumber", normalizeWhatsAppNumber(form.whatsappNumber));
 
     images.forEach((image) => body.append("images", image));
 
     setIsSubmitting(true);
 
     try {
-      const response = await apiClient<CreateProductResponse>(
-        "/marketplace/products",
-        {
-          method: "POST",
-          body,
-        },
-      );
+      const response = await apiClient<ApiResponse>("/marketplace/products", {
+        method: "POST",
+        body,
+      });
+
+      if (response.success === false) {
+        throw new Error(response.message || "The listing request failed.");
+      }
+
+      const productId = extractProductId(response);
+
+      if (!productId) {
+        setNotice({
+          type: "error",
+          message:
+            "The server response did not contain a recognized product ID. Check My Listings before submitting again to avoid creating a duplicate.",
+        });
+        return;
+      }
+
+      const advertisementFee = extractAdvertisementFee(response);
+
+      if (advertisementFee) {
+        setListingFee(advertisementFee.amount);
+        setListingDurationDays(advertisementFee.durationDays);
+      } else {
+        setListingFee(null);
+        setListingDurationDays(null);
+      }
+
+      setCreatedProductId(productId);
+      setPaymentState("idle");
+      setPaymentPhone("");
+      setPaymentMessage("");
 
       setNotice({
         type: "success",
         message:
-          response.message ??
-          "The product request was accepted. Check the listing and payment status before assuming it is published.",
+          "Your listing has been created. Continue to the payment step below if a listing fee is required.",
       });
-
-      // Do not automatically redirect or claim publication:
-      // the backend may require a listing payment first.
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         setIsAuthenticated(false);
@@ -232,6 +399,128 @@ export default function NewProductPage() {
       }
     } finally {
       setIsSubmitting(false);
+    }
+  }
+
+  async function initiateListingPayment() {
+    if (!createdProductId) return;
+
+    if (listingFee === null) {
+      setPaymentMessage(
+        "The listing fee could not be confirmed from the server response. Check My Listings before continuing.",
+      );
+      return;
+    }
+
+    const phoneNumber = normalizeKenyanMobile(paymentPhone);
+
+    if (!phoneNumber) {
+      setPaymentMessage(
+        "Enter a valid Kenyan mobile number, such as 0712345678 or 254712345678.",
+      );
+      return;
+    }
+
+    if (
+      paymentState === "initiating" ||
+      paymentState === "confirmed" ||
+      paymentState === "unknown"
+    ) {
+      return;
+    }
+
+    if (paymentState === "pending") {
+      setPaymentMessage(
+        "Check the existing payment status before requesting another payment prompt.",
+      );
+      return;
+    }
+
+    setPaymentState("initiating");
+    setPaymentMessage("");
+
+    try {
+      const response = await apiClient<ApiResponse>(
+        `/marketplace/products/${encodeURIComponent(createdProductId)}/payments/stk-push`,
+        {
+          method: "POST",
+          body: JSON.stringify({ phoneNumber }),
+        },
+      );
+
+      if (response.success === false) {
+        throw new Error(
+          response.message || "The payment request was rejected.",
+        );
+      }
+
+      const paymentData = record(response.data);
+
+      setPaymentState("pending");
+      setPaymentMessage(
+        (typeof paymentData?.message === "string" && paymentData.message) ||
+          response.message ||
+          "Payment prompt requested. Complete the M-Pesa prompt on your phone, then check the payment status.",
+      );
+    } catch (error) {
+      // A network error does not prove the backend rejected the request.
+      // Check the status before retrying to avoid duplicate payment requests.
+      setPaymentState("unknown");
+      setPaymentMessage(
+        error instanceof Error
+          ? `${error.message} Check payment status before trying again.`
+          : "The payment request outcome is uncertain. Check payment status before trying again.",
+      );
+    }
+  }
+
+  async function checkListingPaymentStatus() {
+    if (!createdProductId || isCheckingPayment) return;
+
+    setIsCheckingPayment(true);
+    setPaymentMessage("");
+
+    try {
+      const response = await apiClient<ApiResponse>(
+        `/marketplace/products/${encodeURIComponent(createdProductId)}/payments/status`,
+      );
+
+      if (response.success === false) {
+        throw new Error(response.message || "Could not check payment status.");
+      }
+
+      const status = extractPaymentStatus(response);
+      const productStatus = extractProductStatus(response);
+
+      if (status === "CONFIRMED" && productStatus === "PUBLISHED") {
+        setPaymentState("confirmed");
+        setPaymentMessage(
+          "Payment is confirmed and your listing has been published.",
+        );
+      } else if (
+        status === "FAILED" ||
+        status === "CANCELLED" ||
+        status === "CANCELED" ||
+        status === "REJECTED"
+      ) {
+        setPaymentState("failed");
+        setPaymentMessage(
+          "The payment was not completed. You may retry after the previous request is no longer pending.",
+        );
+      } else {
+        setPaymentState("pending");
+        setPaymentMessage(
+          `Payment status: ${status ?? "unknown"}; listing status: ${productStatus ?? "unknown"}. Complete the M-Pesa prompt if it is still open, then check again. Do not retry while payment is pending or uncertain.`,
+        );
+      }
+    } catch (error) {
+      setPaymentMessage(
+        error instanceof Error
+          ? error.message
+          : "Could not check payment status. Please try again.",
+      );
+    } finally {
+      setIsCheckingPayment(false);
     }
   }
 
@@ -273,13 +562,15 @@ export default function NewProductPage() {
           <section className="mt-8 rounded-2xl border border-[#E9DED0] bg-white p-5 sm:p-6">
             <h2 className="font-semibold">Log in to sell</h2>
             <p className="mt-2 text-sm leading-6 text-[#75685D]">
-              You can prepare the form below, but you need an authenticated
-              account to submit a listing.
+              Sign in to your Engineering Hub account to submit a product
+              listing.
             </p>
-            <p className="mt-3 text-xs leading-5 text-[#75685D]">
-              Connect this button to your existing login route when we confirm
-              its URL.
-            </p>
+            <Link
+              href="/login"
+              className="mt-5 inline-flex items-center justify-center rounded-xl bg-[#FF6115] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#E94F08]"
+            >
+              Log in to your account →
+            </Link>
           </section>
         )}
 
@@ -291,7 +582,7 @@ export default function NewProductPage() {
             <div>
               <h2 className="text-lg font-bold">Product information</h2>
               <p className="mt-1 text-sm text-[#75685D]">
-                Tell buyers exactly what you're offering.
+                Tell buyers exactly what you&apos;re offering.
               </p>
             </div>
 
@@ -330,10 +621,8 @@ export default function NewProductPage() {
                 aria-invalid={Boolean(errors.description)}
               />
               <p className="mt-2 text-xs leading-5 text-[#75685D]">
-                Add details to help buyers understand your product. If you
-                provide a description, use at least 3 characters.
+                If provided, the description must contain at least 3 characters.
               </p>
-
               {errors.description && (
                 <p className="mt-2 text-sm text-red-600">
                   {errors.description}
@@ -346,7 +635,7 @@ export default function NewProductPage() {
                 <label htmlFor="product-price" className={labelClass}>
                   Selling price
                 </label>
-                <div className="mt-2 flex overflow-hidden rounded-xl border border-[#E9DED0] bg-white focus-within:border-[#FF6115] focus-within:ring-2 focus-within:ring-[#FF6115]/15">
+                <div className="mt-2 flex overflow-hidden rounded-xl border border-[#E9DED0] bg-white focus-within:border-[#FF6115]">
                   <span className="flex items-center border-r border-[#E9DED0] bg-[#F8F3EA] px-3 text-sm font-semibold">
                     KSh
                   </span>
@@ -422,13 +711,11 @@ export default function NewProductPage() {
 
           <aside className="space-y-6">
             <section className="rounded-3xl border border-[#E9DED0] bg-white p-5 shadow-sm sm:p-7">
-              <div>
-                <h2 className="text-lg font-bold">Product photos</h2>
-                <p className="mt-1 text-sm leading-6 text-[#75685D]">
-                  Add up to five images. Use clear photos that show the item
-                  accurately.
-                </p>
-              </div>
+              <h2 className="text-lg font-bold">Product photos</h2>
+              <p className="mt-1 text-sm leading-6 text-[#75685D]">
+                Add up to five images. Use clear photos that show the item
+                accurately.
+              </p>
 
               <input
                 ref={fileInputRef}
@@ -486,17 +773,16 @@ export default function NewProductPage() {
               )}
 
               <p className="mt-4 text-xs leading-5 text-[#75685D]">
-                The backend remains responsible for enforcing its own file
-                types, size limits, and upload rules.
+                The backend must enforce its own file types, size limits, and
+                upload rules.
               </p>
             </section>
 
             <section className="rounded-3xl border border-[#F5D3C1] bg-[#FFF1E8] p-5 sm:p-7">
               <h2 className="font-bold">Before you publish</h2>
               <p className="mt-2 text-sm leading-6 text-[#75685D]">
-                Submitting a listing may require an M-Pesa payment. Your product
-                is not considered published until the backend confirms the
-                required payment and listing status.
+                Your listing may require an M-Pesa payment. Publication depends
+                on the status confirmed by the backend.
               </p>
             </section>
 
@@ -514,12 +800,136 @@ export default function NewProductPage() {
               </div>
             )}
 
+            {createdProductId && (
+              <section className="rounded-3xl border border-[#E9DED0] bg-white p-5 shadow-sm sm:p-7">
+                <p className="text-xs font-bold uppercase tracking-[0.15em] text-[#FF6115]">
+                  Step 2
+                </p>
+                <h2 className="mt-2 text-lg font-bold">Pay listing fee</h2>
+
+                {listingFee !== null ? (
+                  <div className="mt-3">
+                    <p className="text-2xl font-bold">
+                      KSh {listingFee.toLocaleString("en-KE")}
+                    </p>
+                    {listingDurationDays !== null && (
+                      <p className="mt-1 text-sm text-[#75685D]">
+                        Listing duration: {listingDurationDays} days
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="mt-3 text-sm leading-6 text-amber-800">
+                    The backend did not return a valid advertisement fee and
+                    listing duration. Check My Listings or contact support
+                    before attempting payment.
+                  </p>
+                )}
+
+                <p className="mt-3 text-sm leading-6 text-[#75685D]">
+                  Enter the Kenyan mobile number that should receive the M-Pesa
+                  prompt. Complete the prompt on your phone to authorize
+                  payment.
+                </p>
+
+                <label
+                  htmlFor="payment-phone"
+                  className={`${labelClass} mt-5 block`}
+                >
+                  M-Pesa phone number
+                </label>
+                <input
+                  id="payment-phone"
+                  className={inputClass}
+                  type="tel"
+                  autoComplete="tel"
+                  placeholder="e.g. 0712345678"
+                  value={paymentPhone}
+                  onChange={(event) => setPaymentPhone(event.target.value)}
+                  disabled={
+                    paymentState === "initiating" ||
+                    paymentState === "unknown" ||
+                    paymentState === "confirmed"
+                  }
+                />
+
+                <button
+                  type="button"
+                  onClick={initiateListingPayment}
+                  disabled={
+                    paymentState === "initiating" ||
+                    paymentState === "pending" ||
+                    paymentState === "unknown" ||
+                    paymentState === "confirmed" ||
+                    listingFee === null
+                  }
+                  className="mt-4 w-full rounded-xl bg-[#FF6115] px-5 py-3 font-bold text-white transition hover:bg-[#E94F08] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {paymentState === "initiating"
+                    ? "Requesting payment..."
+                    : paymentState === "confirmed"
+                      ? "Payment confirmed"
+                      : paymentState === "pending" || paymentState === "unknown"
+                        ? "Payment pending"
+                        : paymentState === "failed"
+                          ? "Retry payment"
+                          : "Pay with M-Pesa"}
+                </button>
+
+                {(paymentState === "pending" ||
+                  paymentState === "unknown" ||
+                  paymentState === "failed") && (
+                  <button
+                    type="button"
+                    onClick={checkListingPaymentStatus}
+                    disabled={isCheckingPayment}
+                    className="mt-3 w-full rounded-xl border border-[#E9DED0] px-5 py-3 text-sm font-semibold hover:bg-[#FFFCF4] disabled:opacity-50"
+                  >
+                    {isCheckingPayment
+                      ? "Checking status..."
+                      : "Check payment status"}
+                  </button>
+                )}
+
+                {paymentMessage && (
+                  <p
+                    role="status"
+                    aria-live="polite"
+                    className={`mt-4 text-sm leading-6 ${
+                      paymentState === "confirmed"
+                        ? "text-emerald-700"
+                        : paymentState === "failed"
+                          ? "text-red-700"
+                          : "text-[#75685D]"
+                    }`}
+                  >
+                    {paymentMessage}
+                  </p>
+                )}
+
+                {paymentState === "confirmed" && (
+                  <Link
+                    href="/marketplace/my-products"
+                    className="mt-4 inline-flex text-sm font-semibold text-[#FF6115] hover:underline"
+                  >
+                    View My Listings →
+                  </Link>
+                )}
+              </section>
+            )}
+
             <button
               type="submit"
-              disabled={isSubmitting || !isAuthenticated}
+              disabled={
+                isSubmitting || !isAuthenticated || Boolean(createdProductId)
+              }
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#FF6115] px-5 py-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#E94F08] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {isSubmitting ? "Submitting listing..." : "Submit listing"}
+              {isSubmitting
+                ? "Submitting listing..."
+                : createdProductId
+                  ? "Listing created"
+                  : "Submit listing"}
             </button>
 
             {!isAuthenticated && (

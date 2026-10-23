@@ -19,15 +19,27 @@ type Product = {
   status?: string;
   images?: ProductImage[];
   createdAt?: string;
+  advertisementPayments?: Array<{
+    id: string;
+    amount: number | string;
+    currency: string;
+    status: string;
+    method?: string;
+  }>;
 };
 
 type ProductListResponse = {
   success?: boolean;
-  data?:
-    | Product[]
-    | {
-        items?: Product[];
-      };
+  message?: string;
+  data?: {
+    products?: Product[];
+    pagination?: {
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    };
+  };
 };
 
 const ORANGE = "#FF6115";
@@ -79,19 +91,11 @@ function getStatusStyle(status?: string): string {
 }
 
 function extractProducts(response: ProductListResponse): Product[] {
-  if (Array.isArray(response.data)) {
-    return response.data;
+  if (response.success === false) {
+    throw new Error(response.message || "Could not load your listings.");
   }
 
-  if (
-    response.data &&
-    !Array.isArray(response.data) &&
-    Array.isArray(response.data.items)
-  ) {
-    return response.data.items;
-  }
-
-  return [];
+  return Array.isArray(response.data?.products) ? response.data.products : [];
 }
 
 export default function MyProductsPage() {
