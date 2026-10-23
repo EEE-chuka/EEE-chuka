@@ -7,7 +7,7 @@ import { UpcomingEventsSection } from "@/features/homepage/upcoming-events-secti
 
 export default function Home() {
   return (
-    <main className="pb-24 xl:pb-0">
+    <main className="pb-24 md:pb-0">
       <HeroCarousel />
       <ExploreSection />
       <CommunitiesSection />

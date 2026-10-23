@@ -1,12 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { getTodayTimetable, getClassTimetable } from "@/features/timetable/api";
 import type { DayOfWeek, TimetableEntry } from "@/features/timetable/types";
 import { useAuth } from "@/features/auth/auth-context";
-import { getTodayExams } from "@/features/exams/api";
+import { getTodayExams, getClassExamTimetable } from "@/features/exams/api";
 import type { ExamEntry } from "@/features/exams/types";
+import { getMyClass } from "@/features/class-rep/api";
+import type { ClassList } from "@/features/class-rep/types";
+import AcademicWelcome from "./academic-welcome";
+import AcademicProfileCard from "./academic-profile-card";
 
 interface AcademicOverviewProps {
   studentName?: string;
@@ -70,7 +74,61 @@ export default function AcademicOverview({
   semester: semesterProp,
 }: AcademicOverviewProps) {
   const { user, loading, sessionError } = useAuth();
+
+  const isClassRep = user?.organizationRoles?.includes("CLASS_REP") ?? false;
+
   const studentClass = user?.studentProfile?.eligibleStudent?.classList;
+
+  const [assignedClassId, setAssignedClassId] = useState<string | null>(null);
+  const [assignedClassLoading, setAssignedClassLoading] = useState(false);
+  const [assignedClassError, setAssignedClassError] = useState<string | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (loading || !isClassRep) {
+      setAssignedClassId(null);
+      setAssignedClassError(null);
+      setAssignedClassLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadAssignedClass() {
+      setAssignedClassLoading(true);
+      setAssignedClassError(null);
+
+      try {
+        const assignedClass = await getMyClass();
+
+        if (!cancelled) {
+          setAssignedClassId(assignedClass?.id ?? null);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setAssignedClassError(
+            error instanceof Error
+              ? error.message
+              : "Unable to load your assigned class.",
+          );
+          setAssignedClassId(null);
+        }
+      } finally {
+        if (!cancelled) {
+          setAssignedClassLoading(false);
+        }
+      }
+    }
+
+    void loadAssignedClass();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, isClassRep]);
+
+  const classListId = isClassRep ? assignedClassId : studentClass?.id;
 
   const resolvedProgrammeName =
     studentClass?.programme?.name ?? programmeNameProp;
@@ -85,7 +143,6 @@ export default function AcademicOverview({
 
   const resolvedSemester = studentClass?.semester ?? semesterProp;
 
-  const classListId = studentClass?.id;
   const [todayClasses, setTodayClasses] = useState<ClassPreview[]>([]);
   const [weeklyClasses, setWeeklyClasses] = useState<TimetableEntry[]>([]);
   const [weeklyLoading, setWeeklyLoading] = useState(false);
@@ -151,7 +208,32 @@ export default function AcademicOverview({
         setClassesLoading(true);
         setClassesError(null);
 
-        const entries: TimetableEntry[] = await getTodayTimetable();
+        let entries: TimetableEntry[];
+
+        if (isClassRep) {
+          if (!classListId) {
+            setTodayClasses([]);
+            return;
+          }
+
+          const classEntries = await getClassTimetable(classListId);
+
+          const dayNames: DayOfWeek[] = [
+            "SUNDAY",
+            "MONDAY",
+            "TUESDAY",
+            "WEDNESDAY",
+            "THURSDAY",
+            "FRIDAY",
+            "SATURDAY",
+          ];
+
+          const today = dayNames[new Date().getDay()];
+
+          entries = classEntries.filter((entry) => entry.dayOfWeek === today);
+        } else {
+          entries = await getTodayTimetable();
+        }
 
         if (cancelled) return;
 
@@ -200,7 +282,30 @@ export default function AcademicOverview({
         setExamsLoading(true);
         setExamsError(null);
 
-        const entries: ExamEntry[] = await getTodayExams();
+        let entries: ExamEntry[];
+
+        if (isClassRep) {
+          if (!classListId) {
+            setUpcomingExams([]);
+            return;
+          }
+
+          const classExams = await getClassExamTimetable(classListId);
+          const today = new Date();
+
+          entries = classExams.filter((exam) => {
+            const examDate = new Date(exam.examDate);
+
+            return (
+              !Number.isNaN(examDate.getTime()) &&
+              examDate.getFullYear() === today.getFullYear() &&
+              examDate.getMonth() === today.getMonth() &&
+              examDate.getDate() === today.getDate()
+            );
+          });
+        } else {
+          entries = await getTodayExams();
+        }
 
         if (cancelled) return;
 
@@ -237,7 +342,7 @@ export default function AcademicOverview({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isClassRep, classListId]);
 
   const fullName = user?.name?.trim() || studentName;
 
@@ -292,54 +397,18 @@ export default function AcademicOverview({
       {/* =====================================================
           PERSONAL HEADER
       ====================================================== */}
-      <section className="relative overflow-hidden bg-[#29258F] px-6 py-14 text-white md:py-18">
-        <div className="absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[#6C7EEA]/20 blur-3xl" />
+      <section className="px-4 pt-5 sm:px-6 sm:pt-7">
+        <div className="mx-auto max-w-7xl">
+          <AcademicWelcome greeting={greeting} studentName={displayedName} />
 
-        <div className="absolute -bottom-32 left-1/3 h-72 w-72 rounded-full bg-[#38BDF8]/10 blur-3xl" />
-
-        <div className="relative mx-auto max-w-7xl">
-          <p className="text-sm font-semibold uppercase tracking-[0.2em] text-[#38BDF8]">
-            Academic Overview
-          </p>
-
-          <h1 className="mt-4 text-4xl font-bold tracking-tight md:text-5xl">
-            {greeting}, {displayedName}
-          </h1>
-
-          <p className="mt-4 max-w-2xl text-base leading-7 text-white/75 md:text-lg">
-            Here&apos;s what&apos;s happening with your academics today.
-          </p>
-
-          {(resolvedProgrammeName ||
-            resolvedProgrammeCode ||
-            resolvedAcademicYear ||
-            academicLevel) && (
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              {resolvedProgrammeCode && (
-                <span className="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold backdrop-blur">
-                  {resolvedProgrammeCode}
-                </span>
-              )}
-
-              {resolvedAcademicYear && (
-                <span className="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold backdrop-blur">
-                  {resolvedAcademicYear}
-                </span>
-              )}
-
-              {academicLevel && (
-                <span className="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold backdrop-blur">
-                  {academicLevel}
-                </span>
-              )}
-            </div>
-          )}
-
-          {resolvedProgrammeName && (
-            <h2 className="mt-6 max-w-4xl text-xl font-semibold leading-relaxed md:text-2xl">
-              {resolvedProgrammeName}
-            </h2>
-          )}
+          <AcademicProfileCard
+            studentName={fullName?.trim() || displayedName}
+            programmeName={resolvedProgrammeName}
+            programmeCode={resolvedProgrammeCode}
+            academicYear={resolvedAcademicYear}
+            yearOfStudy={resolvedYearOfStudy}
+            semester={resolvedSemester}
+          />
         </div>
       </section>
       {loading && (
@@ -361,7 +430,7 @@ export default function AcademicOverview({
         </div>
       )}
 
-      <section className="px-6 py-10 md:py-14">
+      <section className="px-4 py-7 sm:px-6 sm:py-9">
         <div className="mx-auto max-w-7xl space-y-10">
           {/* =================================================
             TODAY'S CLASSES / WEEKLY TIMETABLE
@@ -396,12 +465,12 @@ export default function AcademicOverview({
                   >
                     Loading your weekly timetable...
                   </div>
-                ) : classesError || weeklyError ? (
+                ) : assignedClassError || classesError || weeklyError ? (
                   <div
                     className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800"
                     role="alert"
                   >
-                    {classesError || weeklyError}
+                    {assignedClassError || classesError || weeklyError}
                   </div>
                 ) : !classListId ? (
                   <div className="rounded-2xl border border-[#E3E8F2] bg-white p-6">
