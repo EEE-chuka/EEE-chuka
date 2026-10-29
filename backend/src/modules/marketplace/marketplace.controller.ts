@@ -1,5 +1,6 @@
 
 
+
 import { Request, Response } from "express";
 import type { AuthenticatedRequest } from "../auth/auth.types";
 
@@ -17,23 +18,26 @@ import type {
   ListProductsQuery,
   UpdateProductInput,
 } from "./marketplace.validator";
+
 import {
   initiateAdvertisementPayment,
-  processDarajaCallback,
   getAdvertisementPaymentStatus,
 } from "./marketplace-payment.service";
 
+import { processDarajaCallbackByCheckout } from "../payments/daraja-callback.service";
+
 import type { StkPushInput } from "./marketplace-payment.validator";
+
 // =====================================================
 // PUBLIC PRODUCTS
 // =====================================================
 
 export async function getProductsController(
   req: Request,
-  res: Response
+  res: Response,
 ) {
   const products = await listPublicProducts(
-    req.query as unknown as ListProductsQuery
+    req.query as unknown as ListProductsQuery,
   );
 
   res.status(200).json({
@@ -44,7 +48,7 @@ export async function getProductsController(
 
 export async function getProductByIdController(
   req: Request<{ id: string }>,
-  res: Response
+  res: Response,
 ) {
   const product = await getPublicProductById(req.params.id);
 
@@ -60,11 +64,11 @@ export async function getProductByIdController(
 
 export async function getMyProductsController(
   req: AuthenticatedRequest,
-  res: Response
+  res: Response,
 ) {
   const products = await listMyProducts(
     req.user!.id,
-    req.query as unknown as ListProductsQuery
+    req.query as unknown as ListProductsQuery,
   );
 
   res.status(200).json({
@@ -75,12 +79,12 @@ export async function getMyProductsController(
 
 export async function createProductController(
   req: AuthenticatedRequest,
-  res: Response
+  res: Response,
 ) {
   const product = await createProduct(
     req.user!.id,
     req.body as CreateProductInput,
-    req.files as Express.Multer.File[]
+    req.files as Express.Multer.File[],
   );
 
   res.status(201).json({
@@ -91,13 +95,13 @@ export async function createProductController(
 
 export async function updateProductController(
   req: AuthenticatedRequest & Request<{ id: string }>,
-  res: Response
+  res: Response,
 ) {
   const product = await updateProduct(
     req.params.id,
     req.user!.id,
     req.body as UpdateProductInput,
-    (req.files as Express.Multer.File[] | undefined) ?? []
+    (req.files as Express.Multer.File[] | undefined) ?? [],
   );
 
   res.status(200).json({
@@ -108,11 +112,11 @@ export async function updateProductController(
 
 export async function deleteProductController(
   req: AuthenticatedRequest & Request<{ id: string }>,
-  res: Response
+  res: Response,
 ) {
   const result = await deleteProduct(
     req.params.id,
-    req.user!.id
+    req.user!.id,
   );
 
   res.status(200).json({
@@ -121,42 +125,33 @@ export async function deleteProductController(
   });
 }
 
+// =====================================================
+// MARKETPLACE ADVERTISEMENT PAYMENTS
+// =====================================================
 
 export async function initiateAdvertisementPaymentController(
   req: AuthenticatedRequest & Request<{ id: string }>,
-  res: Response
+  res: Response,
 ) {
   const payment = await initiateAdvertisementPayment(
     req.params.id,
     req.user!.id,
-    req.body as StkPushInput
+    req.body as StkPushInput,
   );
 
   res.status(200).json({
     success: true,
     data: payment,
-  });
-}
-
-export async function darajaPaymentCallbackController(
-  req: Request,
-  res: Response
-) {
-  const result = await processDarajaCallback(req.body);
-
-  res.status(200).json({
-    success: true,
-    data: result,
   });
 }
 
 export async function getAdvertisementPaymentStatusController(
   req: AuthenticatedRequest & Request<{ id: string }>,
-  res: Response
+  res: Response,
 ) {
   const payment = await getAdvertisementPaymentStatus(
     req.params.id,
-    req.user!.id
+    req.user!.id,
   );
 
   res.status(200).json({
@@ -165,3 +160,19 @@ export async function getAdvertisementPaymentStatusController(
   });
 }
 
+// =====================================================
+// SHARED DARAJA CALLBACK
+// Handles marketplace and inquiry payments
+// =====================================================
+
+export async function darajaPaymentCallbackController(
+  req: Request,
+  res: Response,
+) {
+  const result = await processDarajaCallbackByCheckout(req.body);
+
+  res.status(200).json({
+    success: true,
+    data: result,
+  });
+}

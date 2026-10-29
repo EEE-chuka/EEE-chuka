@@ -1,4 +1,5 @@
 
+
 import type { Response } from "express";
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { getParam } from "../../utils/getParam";
@@ -8,6 +9,7 @@ import {
   getClassUnits,
   updateUnit,
   deleteUnit,
+  getMyUnits,
 } from "./units.service";
 
 // ============================================================
@@ -99,5 +101,21 @@ export async function deleteUnitController(
   res.status(200).json({
     success: true,
     message: "Unit deleted successfully.",
+  });
+}
+
+// ============================================================
+// GET MY UNITS — STUDENT
+// ============================================================
+
+export async function getMyUnitsController(
+  req: AuthenticatedRequest,
+  res: Response,
+) {
+  const units = await getMyUnits(req.user!.id);
+
+  res.status(200).json({
+    success: true,
+    data: units,
   });
 }

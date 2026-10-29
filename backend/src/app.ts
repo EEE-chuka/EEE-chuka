@@ -10,8 +10,8 @@ import examCardRoutes from "./modules/exam-cards/exam-card.routes";
 import resourceRoutes from "./modules/resources/resource.routes";
 import timetableRoutes from "./modules/timetable/timetable.routes";
 import marketplaceRoutes from "./modules/marketplace/marketplace.routes";
-
-// NEW: Unit module
+import settingsRoutes from "./modules/settings/settings.routes";
+import inquiriesRoutes from "./modules/inquiries/inquiries.routes";
 import unitsRoutes from "./modules/units/units.routes";
 
 import { notFoundMiddleware } from "./middleware/not-found.middleware";
@@ -82,8 +82,8 @@ app.use("/api/exam-cards", examCardRoutes);
 app.use("/api/resources", resourceRoutes);
 app.use("/api/timetable", timetableRoutes);
 app.use("/api/marketplace", marketplaceRoutes);
-
-// NEW: Unit routes
+app.use("/api/settings", settingsRoutes);
+app.use("/api/inquiries", inquiriesRoutes);
 app.use("/api/units", unitsRoutes);
 
 // -------------------------

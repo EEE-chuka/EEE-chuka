@@ -9,6 +9,10 @@ import type {
   RegisterClassInput,
   EligibleStudentRow,
   EligibleStudentsUpload,
+  UpdateEligibleStudentInput,
+  RequestEligibilityRemovalInput,
+  ReviewEligibilityRemovalInput,
+  UpdateStudentStatusInput,
 } from "./academics.validator";
 
 // =====================================================
@@ -465,4 +469,368 @@ export async function uploadEligibleStudents(
   });
 
   return { count: result.count };
+}
+// =====================================================
+// ELIGIBLE STUDENT MANAGEMENT
+// =====================================================
+
+export async function updateEligibleStudent(
+  eligibleStudentId: string,
+  representativeId: string,
+  data: UpdateEligibleStudentInput
+) {
+  await requireClassRepresentative(representativeId);
+
+  const student = await prisma.eligibleStudent.findUnique({
+    where: { id: eligibleStudentId },
+    include: {
+      studentProfile: true,
+    },
+  });
+
+  if (!student) {
+    throw new AppError(
+      "Eligible student not found.",
+      404,
+      "ELIGIBLE_STUDENT_NOT_FOUND"
+    );
+  }
+
+  await requireOwnedClassList(student.classListId, representativeId);
+
+  if (student.eligibilityStatus !== "ELIGIBLE") {
+    throw new AppError(
+      "Only currently eligible students can be edited.",
+      409,
+      "STUDENT_NOT_ELIGIBLE"
+    );
+  }
+
+  const normalizedRegistrationNumber =
+    data.registrationNumber?.trim().toUpperCase();
+
+  // A class representative must not change the login identifier
+  // of a student who has already onboarded.
+  if (
+    student.studentProfile &&
+    normalizedRegistrationNumber &&
+    normalizedRegistrationNumber !== student.registrationNumber
+  ) {
+    throw new AppError(
+      "Registration numbers for onboarded students must be changed through an administrative process.",
+      409,
+      "REGISTRATION_NUMBER_CHANGE_REQUIRES_ADMIN"
+    );
+  }
+
+  if (
+    normalizedRegistrationNumber &&
+    normalizedRegistrationNumber !== student.registrationNumber
+  ) {
+    const duplicate = await prisma.eligibleStudent.findUnique({
+      where: { registrationNumber: normalizedRegistrationNumber },
+    });
+
+    if (duplicate) {
+      throw new AppError(
+        "This registration number already exists.",
+        409,
+        "REGISTRATION_NUMBER_EXISTS"
+      );
+    }
+  }
+
+  const updatedName = data.name?.trim();
+
+  return prisma.$transaction(async (tx) => {
+    const updatedStudent = await tx.eligibleStudent.update({
+      where: { id: eligibleStudentId },
+      data: {
+        ...(updatedName ? { name: updatedName } : {}),
+        ...(normalizedRegistrationNumber
+          ? { registrationNumber: normalizedRegistrationNumber }
+          : {}),
+      },
+      include: {
+        studentProfile: true,
+      },
+    });
+
+    // Keep the linked account's name consistent.
+    if (updatedName && student.studentProfile) {
+      await tx.user.update({
+        where: { id: student.studentProfile.userId },
+        data: { name: updatedName },
+      });
+    }
+
+    return updatedStudent;
+  });
+}
+
+
+// =====================================================
+// REMOVE OR REQUEST REMOVAL OF AN ELIGIBLE STUDENT
+// =====================================================
+
+export async function removeEligibleStudent(
+  eligibleStudentId: string,
+  representativeId: string,
+  data: RequestEligibilityRemovalInput
+) {
+  await requireClassRepresentative(representativeId);
+
+  const student = await prisma.eligibleStudent.findUnique({
+    where: { id: eligibleStudentId },
+    include: {
+      studentProfile: true,
+    },
+  });
+
+  if (!student) {
+    throw new AppError(
+      "Eligible student not found.",
+      404,
+      "ELIGIBLE_STUDENT_NOT_FOUND"
+    );
+  }
+
+  await requireOwnedClassList(student.classListId, representativeId);
+
+  if (student.eligibilityStatus === "REVOKED") {
+    throw new AppError(
+      "This student's eligibility has already been revoked.",
+      409,
+      "ELIGIBILITY_ALREADY_REVOKED"
+    );
+  }
+
+  if (student.eligibilityStatus === "REVOCATION_PENDING") {
+    throw new AppError(
+      "A removal request is already pending for this student.",
+      409,
+      "REMOVAL_REQUEST_ALREADY_PENDING"
+    );
+  }
+
+  // No account or academic profile exists, so the record can
+  // safely be removed from the eligibility list.
+  if (!student.studentProfile) {
+    await prisma.eligibleStudent.delete({
+      where: { id: eligibleStudentId },
+    });
+
+    return {
+      action: "DELETED",
+      message: "Student removed from the eligibility list.",
+    };
+  }
+
+  // The student has an account. Preserve the record and ask
+  // an administrator to review the removal.
+  return prisma.$transaction(async (tx) => {
+    const request = await tx.eligibilityRemovalRequest.create({
+      data: {
+        eligibleStudentId,
+        requestedById: representativeId,
+        reason: data.reason?.trim(),
+      },
+    });
+
+    await tx.eligibleStudent.update({
+      where: { id: eligibleStudentId },
+      data: {
+        eligibilityStatus: "REVOCATION_PENDING",
+      },
+    });
+
+    return {
+      action: "REQUESTED",
+      message: "Removal request submitted for administrative review.",
+      request,
+    };
+  });
+}
+
+
+// =====================================================
+// ADMINISTRATIVE AUTHORIZATION
+// =====================================================
+
+async function requireAdministrator(userId: string) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      platformRole: true,
+    },
+  });
+
+  if (!user) {
+    throw new AppError(
+      "User not found.",
+      404,
+      "USER_NOT_FOUND"
+    );
+  }
+
+  if (
+    user.platformRole !== "ADMIN" &&
+    user.platformRole !== "SUPER_ADMIN"
+  ) {
+    throw new AppError(
+      "Administrator access is required.",
+      403,
+      "ADMIN_ACCESS_REQUIRED"
+    );
+  }
+
+  return user;
+}
+
+
+// =====================================================
+// REVIEW ELIGIBILITY REMOVAL REQUEST
+// =====================================================
+
+export async function reviewEligibilityRemoval(
+  requestId: string,
+  reviewerId: string,
+  data: ReviewEligibilityRemovalInput
+) {
+  await requireAdministrator(reviewerId);
+
+  return prisma.$transaction(async (tx) => {
+    const request = await tx.eligibilityRemovalRequest.findUnique({
+      where: { id: requestId },
+      include: {
+        eligibleStudent: {
+          include: {
+            studentProfile: true,
+          },
+        },
+      },
+    });
+
+    if (!request) {
+      throw new AppError(
+        "Removal request not found.",
+        404,
+        "REMOVAL_REQUEST_NOT_FOUND"
+      );
+    }
+
+    if (request.status !== "PENDING") {
+      throw new AppError(
+        "This removal request has already been reviewed.",
+        409,
+        "REMOVAL_REQUEST_ALREADY_REVIEWED"
+      );
+    }
+
+    if (data.decision === "APPROVE") {
+      await tx.eligibleStudent.update({
+        where: { id: request.eligibleStudentId },
+        data: {
+          eligibilityStatus: "REVOKED",
+          revokedAt: new Date(),
+        },
+      });
+
+      // Disable the linked student profile without deleting
+      // the account, enrolments, or academic history.
+      if (request.eligibleStudent.studentProfile) {
+        await tx.studentProfile.update({
+          where: {
+            id: request.eligibleStudent.studentProfile.id,
+          },
+          data: {
+            status: "INACTIVE",
+          },
+        });
+      }
+    } else {
+      // Rejected requests return the student to eligible status.
+      await tx.eligibleStudent.update({
+        where: { id: request.eligibleStudentId },
+        data: {
+          eligibilityStatus: "ELIGIBLE",
+          revokedAt: null,
+        },
+      });
+    }
+
+    return tx.eligibilityRemovalRequest.update({
+      where: { id: requestId },
+      data: {
+        status: data.decision === "APPROVE" ? "APPROVED" : "REJECTED",
+        reviewNote: data.reviewNote?.trim(),
+        reviewedById: reviewerId,
+        reviewedAt: new Date(),
+      },
+      include: {
+        eligibleStudent: true,
+        requestedBy: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+        reviewedBy: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      },
+    });
+  });
+}
+
+
+// =====================================================
+// UPDATE STUDENT ACCOUNT STATUS
+// =====================================================
+
+export async function updateStudentStatus(
+  studentProfileId: string,
+  administratorId: string,
+  data: UpdateStudentStatusInput
+) {
+  await requireAdministrator(administratorId);
+
+  const profile = await prisma.studentProfile.findUnique({
+    where: { id: studentProfileId },
+    include: {
+      eligibleStudent: true,
+    },
+  });
+
+  if (!profile) {
+    throw new AppError(
+      "Student profile not found.",
+      404,
+      "STUDENT_PROFILE_NOT_FOUND"
+    );
+  }
+
+  // Do not allow manual reactivation of a student whose
+  // eligibility has been permanently revoked.
+  if (
+    data.status === "ACTIVE" &&
+    profile.eligibleStudent.eligibilityStatus === "REVOKED"
+  ) {
+    throw new AppError(
+      "A student with revoked eligibility cannot be reactivated.",
+      409,
+      "ELIGIBILITY_REVOKED"
+    );
+  }
+
+  return prisma.studentProfile.update({
+    where: { id: studentProfileId },
+    data: {
+      status: data.status,
+    },
+  });
 }

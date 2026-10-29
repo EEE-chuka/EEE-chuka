@@ -1,4 +1,5 @@
 
+
 import { PlatformRole } from "../../generated/prisma/client";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
@@ -15,9 +16,6 @@ async function getAuthorizedClass(
     where: { id: classListId },
     select: {
       id: true,
-      programmeId: true,
-      yearOfStudy: true,
-      semester: true,
       representativeId: true,
       status: true,
     },
@@ -37,11 +35,18 @@ async function getAuthorizedClass(
   });
 
   if (!user) {
-    throw new AppError("User not found.", 404, "USER_NOT_FOUND");
+    throw new AppError(
+      "User not found.",
+      404,
+      "USER_NOT_FOUND",
+    );
   }
 
-  const isSuperAdmin = user.platformRole === PlatformRole.SUPER_ADMIN;
-  const isClassRep = classList.representativeId === userId;
+  const isSuperAdmin =
+    user.platformRole === PlatformRole.SUPER_ADMIN;
+
+  const isClassRep =
+    classList.representativeId === userId;
 
   if (!isSuperAdmin && !isClassRep) {
     throw new AppError(
@@ -59,20 +64,20 @@ export async function createUnit(
   classListId: string,
   input: CreateUnitInput,
 ) {
-  const classList = await getAuthorizedClass(userId, classListId);
+  await getAuthorizedClass(userId, classListId);
 
   const existingUnit = await prisma.unit.findUnique({
     where: {
-      code_programmeId: {
+      code_classListId: {
         code: input.code,
-        programmeId: classList.programmeId,
+        classListId,
       },
     },
   });
 
   if (existingUnit) {
     throw new AppError(
-      "A unit with this code already exists in this programme.",
+      "A unit with this code already exists in this class.",
       409,
       "UNIT_CODE_ALREADY_EXISTS",
     );
@@ -82,9 +87,7 @@ export async function createUnit(
     data: {
       code: input.code,
       name: input.name,
-      programmeId: classList.programmeId,
-      yearOfStudy: classList.yearOfStudy,
-      semester: classList.semester,
+      classListId,
     },
   });
 }
@@ -93,14 +96,10 @@ export async function getClassUnits(
   userId: string,
   classListId: string,
 ) {
-  const classList = await getAuthorizedClass(userId, classListId);
+  await getAuthorizedClass(userId, classListId);
 
   return prisma.unit.findMany({
-    where: {
-      programmeId: classList.programmeId,
-      yearOfStudy: classList.yearOfStudy,
-      semester: classList.semester,
-    },
+    where: { classListId },
     orderBy: { code: "asc" },
   });
 }
@@ -111,41 +110,36 @@ export async function updateUnit(
   unitId: string,
   input: UpdateUnitInput,
 ) {
-  const classList = await getAuthorizedClass(userId, classListId);
+  await getAuthorizedClass(userId, classListId);
 
-  const unit = await prisma.unit.findUnique({
-    where: { id: unitId },
+  const unit = await prisma.unit.findFirst({
+    where: {
+      id: unitId,
+      classListId,
+    },
   });
 
   if (!unit) {
-    throw new AppError("Unit not found.", 404, "UNIT_NOT_FOUND");
-  }
-
-  if (
-    unit.programmeId !== classList.programmeId ||
-    unit.yearOfStudy !== classList.yearOfStudy ||
-    unit.semester !== classList.semester
-  ) {
     throw new AppError(
-      "This unit does not belong to the selected class context.",
-      403,
-      "UNIT_CLASS_MISMATCH",
+      "Unit not found in the selected class.",
+      404,
+      "UNIT_NOT_FOUND",
     );
   }
 
-  if (input.code && input.code !== unit.code) {
+  if (input.code !== undefined && input.code !== unit.code) {
     const existingUnit = await prisma.unit.findUnique({
       where: {
-        code_programmeId: {
+        code_classListId: {
           code: input.code,
-          programmeId: unit.programmeId,
+          classListId,
         },
       },
     });
 
     if (existingUnit) {
       throw new AppError(
-        "A unit with this code already exists in this programme.",
+        "A unit with this code already exists in this class.",
         409,
         "UNIT_CODE_ALREADY_EXISTS",
       );
@@ -155,8 +149,12 @@ export async function updateUnit(
   return prisma.unit.update({
     where: { id: unitId },
     data: {
-      ...(input.code !== undefined && { code: input.code }),
-      ...(input.name !== undefined && { name: input.name }),
+      ...(input.code !== undefined && {
+        code: input.code,
+      }),
+      ...(input.name !== undefined && {
+        name: input.name,
+      }),
     },
   });
 }
@@ -166,15 +164,15 @@ export async function deleteUnit(
   classListId: string,
   unitId: string,
 ) {
-  const classList = await getAuthorizedClass(userId, classListId);
+  await getAuthorizedClass(userId, classListId);
 
-  const unit = await prisma.unit.findUnique({
-    where: { id: unitId },
+  const unit = await prisma.unit.findFirst({
+    where: {
+      id: unitId,
+      classListId,
+    },
     select: {
       id: true,
-      programmeId: true,
-      yearOfStudy: true,
-      semester: true,
       _count: {
         select: {
           enrollments: true,
@@ -187,18 +185,10 @@ export async function deleteUnit(
   });
 
   if (!unit) {
-    throw new AppError("Unit not found.", 404, "UNIT_NOT_FOUND");
-  }
-
-  if (
-    unit.programmeId !== classList.programmeId ||
-    unit.yearOfStudy !== classList.yearOfStudy ||
-    unit.semester !== classList.semester
-  ) {
     throw new AppError(
-      "This unit does not belong to the selected class context.",
-      403,
-      "UNIT_CLASS_MISMATCH",
+      "Unit not found in the selected class.",
+      404,
+      "UNIT_NOT_FOUND",
     );
   }
 
@@ -218,5 +208,68 @@ export async function deleteUnit(
 
   await prisma.unit.delete({
     where: { id: unitId },
+  });
+}
+
+export async function getMyUnits(userId: string) {
+  const student = await prisma.studentProfile.findUnique({
+    where: { userId },
+    select: {
+      status: true,
+      eligibleStudent: {
+        select: {
+          eligibilityStatus: true,
+          classList: {
+            select: {
+              id: true,
+              status: true,
+            },
+          },
+        },
+      },
+    },
+  });
+
+  if (!student) {
+    throw new AppError(
+      "Student profile not found.",
+      404,
+      "STUDENT_PROFILE_NOT_FOUND",
+    );
+  }
+
+  if (student.status !== "ACTIVE") {
+    throw new AppError(
+      "Your student account is not active.",
+      403,
+      "STUDENT_ACCOUNT_INACTIVE",
+    );
+  }
+
+  if (
+    student.eligibleStudent.eligibilityStatus !== "ELIGIBLE"
+  ) {
+    throw new AppError(
+      "Your student eligibility is not active.",
+      403,
+      "STUDENT_ELIGIBILITY_INACTIVE",
+    );
+  }
+
+  const classList = student.eligibleStudent.classList;
+
+  if (classList.status !== "APPROVED") {
+    throw new AppError(
+      "Your class list is not approved.",
+      403,
+      "CLASS_LIST_NOT_APPROVED",
+    );
+  }
+
+  return prisma.unit.findMany({
+    where: {
+      classListId: classList.id,
+    },
+    orderBy: { code: "asc" },
   });
 }

@@ -159,15 +159,14 @@ export async function createTimetableEntry(
 
   await verifyClassRepresentative(userId, input.classListId);
 
+  // Units now belong directly to a ClassList.
   const unit = await prisma.unit.findUnique({
     where: { id: input.unitId },
     select: {
       id: true,
       code: true,
       name: true,
-      programmeId: true,
-      yearOfStudy: true,
-      semester: true,
+      classListId: true,
     },
   });
 
@@ -179,28 +178,7 @@ export async function createTimetableEntry(
     );
   }
 
-  const classList = await prisma.classList.findUnique({
-    where: { id: input.classListId },
-    select: {
-      programmeId: true,
-      yearOfStudy: true,
-      semester: true,
-    },
-  });
-
-  if (!classList) {
-    throw new AppError(
-      "Class list not found.",
-      404,
-      "CLASS_LIST_NOT_FOUND",
-    );
-  }
-
-  if (
-    unit.programmeId !== classList.programmeId ||
-    unit.yearOfStudy !== classList.yearOfStudy ||
-    unit.semester !== classList.semester
-  ) {
+  if (unit.classListId !== input.classListId) {
     throw new AppError(
       "This unit does not belong to the selected class.",
       400,
@@ -271,8 +249,10 @@ export async function getClassTimetable(
   }
 
   const isClassRep = classList.representativeId === userId;
+
   const isStudent =
     student?.eligibleStudent.classListId === classListId;
+
   const isAdmin = await isSuperAdmin(userId);
 
   if (!isAdmin && !isClassRep && !isStudent) {
@@ -455,13 +435,12 @@ export async function updateTimetableEntry(
 
   validateTimeRange(startTime, endTime);
 
+  // Ensure the replacement unit belongs to the same class.
   if (input.unitId) {
     const unit = await prisma.unit.findUnique({
       where: { id: input.unitId },
       select: {
-        programmeId: true,
-        yearOfStudy: true,
-        semester: true,
+        classListId: true,
       },
     });
 
@@ -473,21 +452,7 @@ export async function updateTimetableEntry(
       );
     }
 
-    const classList = await prisma.classList.findUnique({
-      where: { id: existing.classListId },
-      select: {
-        programmeId: true,
-        yearOfStudy: true,
-        semester: true,
-      },
-    });
-
-    if (
-      !classList ||
-      unit.programmeId !== classList.programmeId ||
-      unit.yearOfStudy !== classList.yearOfStudy ||
-      unit.semester !== classList.semester
-    ) {
+    if (unit.classListId !== existing.classListId) {
       throw new AppError(
         "This unit does not belong to the selected class.",
         400,
@@ -586,15 +551,14 @@ export async function createExamEntry(
     input.classListId,
   );
 
+  // Ensure the unit belongs to the class receiving the exam.
   const unit = await prisma.unit.findUnique({
     where: { id: input.unitId },
     select: {
       id: true,
       code: true,
       name: true,
-      programmeId: true,
-      yearOfStudy: true,
-      semester: true,
+      classListId: true,
     },
   });
 
@@ -606,28 +570,7 @@ export async function createExamEntry(
     );
   }
 
-  const classList = await prisma.classList.findUnique({
-    where: { id: input.classListId },
-    select: {
-      programmeId: true,
-      yearOfStudy: true,
-      semester: true,
-    },
-  });
-
-  if (!classList) {
-    throw new AppError(
-      "Class list not found.",
-      404,
-      "CLASS_LIST_NOT_FOUND",
-    );
-  }
-
-  if (
-    unit.programmeId !== classList.programmeId ||
-    unit.yearOfStudy !== classList.yearOfStudy ||
-    unit.semester !== classList.semester
-  ) {
+  if (unit.classListId !== input.classListId) {
     throw new AppError(
       "This unit does not belong to the selected class.",
       400,
@@ -960,13 +903,12 @@ export async function updateExamEntry(
 
   validateTimeRange(startTime, endTime);
 
+  // Ensure a replacement unit belongs to the same class.
   if (input.unitId) {
     const unit = await prisma.unit.findUnique({
       where: { id: input.unitId },
       select: {
-        programmeId: true,
-        yearOfStudy: true,
-        semester: true,
+        classListId: true,
       },
     });
 
@@ -978,21 +920,7 @@ export async function updateExamEntry(
       );
     }
 
-    const classList = await prisma.classList.findUnique({
-      where: { id: existing.classListId },
-      select: {
-        programmeId: true,
-        yearOfStudy: true,
-        semester: true,
-      },
-    });
-
-    if (
-      !classList ||
-      unit.programmeId !== classList.programmeId ||
-      unit.yearOfStudy !== classList.yearOfStudy ||
-      unit.semester !== classList.semester
-    ) {
+    if (unit.classListId !== existing.classListId) {
       throw new AppError(
         "This unit does not belong to the selected class.",
         400,

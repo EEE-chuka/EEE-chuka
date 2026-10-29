@@ -1,6 +1,5 @@
 
 
-
 import { z } from "zod";
 
 const productCategories = [
@@ -20,6 +19,14 @@ const whatsappNumberSchema = z
     "Enter a valid WhatsApp number with country code, e.g. +254712345678"
   );
 
+const optionalDescriptionSchema = z.preprocess(
+  (value) =>
+    typeof value === "string" && value.trim() === ""
+      ? undefined
+      : value,
+  z.string().trim().max(3000).optional()
+);
+
 export const productIdParamsSchema = z.object({
   id: z.string().trim().min(1, "Product ID is required"),
 });
@@ -28,7 +35,7 @@ export const createProductSchema = z
   .object({
     name: z.string().trim().min(3).max(100),
 
-    description: z.string().trim().min(10).max(3000),
+    description: optionalDescriptionSchema,
 
     price: z.coerce.number().finite().positive().max(100000000),
 
@@ -42,7 +49,7 @@ export const updateProductSchema = z
   .object({
     name: z.string().trim().min(3).max(100).optional(),
 
-    description: z.string().trim().min(10).max(3000).optional(),
+    description: optionalDescriptionSchema,
 
     price: z.coerce
       .number()

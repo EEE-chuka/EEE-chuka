@@ -1,5 +1,4 @@
 
-
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -33,6 +32,18 @@ enum StudentStatus {
   SUSPENDED
 }
 
+enum EligibilityStatus {
+  ELIGIBLE
+  REVOCATION_PENDING
+  REVOKED
+}
+
+enum EligibilityRemovalRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum ClassListStatus {
   PENDING
   APPROVED
@@ -62,6 +73,12 @@ enum TimetableEntryStatus {
   CANCELLED
   BOUNCED
   RESCHEDULED
+}
+
+enum ExamType {
+  CAT
+  END_SEMESTER
+  SUPPLEMENTARY
 }
 
 // ============================================================
@@ -113,6 +130,24 @@ enum AdvertisementPaymentMethod {
   MPESA_MANUAL
 }
 
+enum ProductInquiryStatus {
+  OPEN
+  FULFILLED
+  CLOSED
+  REMOVED
+}
+
+enum InquiryPaymentStatus {
+  PENDING
+  CONFIRMED
+  FAILED
+  CANCELLED
+}
+
+enum InquiryPaymentMethod {
+  MPESA_STK
+}
+
 // ============================================================
 // USER / IDENTITY
 // ============================================================
@@ -124,14 +159,26 @@ model User {
   passwordHash String?
   platformRole PlatformRole @default(USER)
 
-  studentProfile StudentProfile?
+  studentProfile   StudentProfile?
+  // Product inquiries created by this user.
+  productInquiries ProductInquiry[] @relation("InquiryBuyer")
 
+  // Payments made to unlock inquiry contacts.
+  inquiryPayments InquiryPayment[] @relation("InquiryPaymentSeller")
+
+  // Inquiry contacts unlocked by this user.
+  inquiryUnlocks        InquiryUnlock[]       @relation("InquiryUnlockSeller")
   // Each representative may be assigned to at most one class.
-  representedClass ClassList?
+  representedClass      ClassList?
+  systemSettingsUpdated SystemSetting[]       @relation("SystemSettingUpdatedBy")
+  systemSettingChanges  SystemSettingChange[] @relation("SystemSettingChangedBy")
+  organizationRoles     UserOrganizationRole[]
+  uploadedResources     AcademicResource[]
+  products              Product[]
 
-  organizationRoles UserOrganizationRole[]
-  uploadedResources AcademicResource[]
-  products          Product[]
+  // Eligibility-removal audit relations.
+  eligibilityRemovalRequestsMade     EligibilityRemovalRequest[] @relation("EligibilityRemovalRequestedBy")
+  eligibilityRemovalRequestsReviewed EligibilityRemovalRequest[] @relation("EligibilityRemovalReviewedBy")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -157,7 +204,6 @@ model UserOrganizationRole {
 
 // ============================================================
 // FACULTY
-// Replaces Department
 // ============================================================
 
 model Faculty {
@@ -185,7 +231,6 @@ model Programme {
 
   classLists ClassList[]
   students   StudentProfile[]
-  units      Unit[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -215,8 +260,6 @@ model AcademicYear {
 
 // ============================================================
 // CLASS LIST
-// A representative registers and manages their class.
-// New classes are available immediately.
 // ============================================================
 
 model ClassList {
@@ -231,8 +274,6 @@ model ClassList {
   yearOfStudy Int
   semester    Int
 
-  // Unique means one representative can own at most one class.
-  // Optional values allow unassigned legacy or administrative records.
   representativeId String? @unique
   representative   User?   @relation(fields: [representativeId], references: [id], onDelete: SetNull)
 
@@ -243,6 +284,9 @@ model ClassList {
 
   timetableEntries TimetableEntry[]
   examEntries      ExamEntry[]
+
+  // Each class list owns its own year/semester unit catalogue.
+  units Unit[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -268,10 +312,47 @@ model EligibleStudent {
 
   studentProfile StudentProfile?
 
+  // Preserve the eligibility record for onboarded students.
+  eligibilityStatus EligibilityStatus @default(ELIGIBLE)
+  revokedAt         DateTime?
+
+  removalRequests EligibilityRemovalRequest[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([classListId])
+  @@index([eligibilityStatus])
+}
+
+// ============================================================
+// ELIGIBILITY REMOVAL REQUEST
+// ============================================================
+
+model EligibilityRemovalRequest {
+  id String @id @default(cuid())
+
+  eligibleStudentId String
+  eligibleStudent   EligibleStudent @relation(fields: [eligibleStudentId], references: [id], onDelete: Restrict)
+
+  requestedById String
+  requestedBy   User   @relation("EligibilityRemovalRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+
+  reviewedById String?
+  reviewedBy   User?   @relation("EligibilityRemovalReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  reason     String?
+  reviewNote String?
+  status     EligibilityRemovalRequestStatus @default(PENDING)
+  reviewedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([eligibleStudentId, status])
+  @@index([status, createdAt])
+  @@index([requestedById])
+  @@index([reviewedById])
 }
 
 // ============================================================
@@ -306,28 +387,28 @@ model StudentProfile {
 // ============================================================
 
 model Unit {
-  id String @id @default(cuid())
-
+  id   String @id @default(cuid())
   code String
   name String
 
-  programmeId String
-  programme   Programme @relation(fields: [programmeId], references: [id], onDelete: Restrict)
+  // A unit belongs to one specific class list.
+  // The class list determines programme, academic year,
+  // year of study, and semester.
+  classListId String
+  classList   ClassList @relation(fields: [classListId], references: [id], onDelete: Restrict)
 
-  yearOfStudy Int
-  semester    Int
-
-  enrollments UnitEnrollment[]
-  resources   AcademicResource[]
-
+  enrollments      UnitEnrollment[]
+  resources        AcademicResource[]
   timetableEntries TimetableEntry[]
   examEntries      ExamEntry[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([code, programmeId])
-  @@index([programmeId])
+  // A unit code can repeat in another class list/year,
+  // but cannot be duplicated within the same class list.
+  @@unique([code, classListId])
+  @@index([classListId])
 }
 
 // ============================================================
@@ -372,7 +453,6 @@ model TimetableEntry {
 
   status TimetableEntryStatus @default(SCHEDULED)
 
-  // Used when an entry is cancelled, bounced, or rescheduled.
   statusNote String?
 
   createdAt DateTime @default(now())
@@ -395,7 +475,7 @@ model ExamEntry {
 
   unitId String
   unit   Unit   @relation(fields: [unitId], references: [id], onDelete: Restrict)
-
+  examType ExamType @default(END_SEMESTER)
   examDate DateTime
 
   startTime String
@@ -413,6 +493,7 @@ model ExamEntry {
   @@index([classListId])
   @@index([unitId])
   @@index([examDate])
+  @@index([examType])
 }
 
 // ============================================================
@@ -436,13 +517,10 @@ model AcademicResource {
 
   semester Int
 
-  // Original uploaded file/image metadata.
-  // Files may be stored externally, such as in Cloudinary.
   originalFileName String?
   originalPublicId String?
   originalUrl      String?
 
-  // Extracted content for image-based resources.
   extractedText String?
 
   published    Boolean @default(false)
@@ -491,25 +569,21 @@ model ExamCard {
 model Product {
   id             String          @id @default(cuid())
   name           String
-  description    String
+  description    String?
   price          Decimal         @db.Decimal(10, 2)
   category       ProductCategory @default(OTHER)
   whatsappNumber String
 
   status ProductStatus @default(DRAFT)
 
-  // Advertisement lifecycle
   publishedAt DateTime?
   expiresAt   DateTime?
 
-  // Seller relationship
   sellerId String
   seller   User   @relation(fields: [sellerId], references: [id], onDelete: Cascade)
 
-  // Cloudinary image metadata
   images ProductImage[]
 
-  // Advertisement payment history
   advertisementPayments AdvertisementPayment[]
 
   createdAt DateTime @default(now())
@@ -522,13 +596,12 @@ model Product {
 }
 
 // ============================================================
-// MARKETPLACE PRODUCT IMAGE - CLOUDINARY METADATA
+// MARKETPLACE PRODUCT IMAGE
 // ============================================================
 
 model ProductImage {
   id String @id @default(cuid())
 
-  // Cloudinary image information
   url      String
   publicId String  @unique
   format   String?
@@ -537,7 +610,6 @@ model ProductImage {
   bytes    Int?
   position Int     @default(0)
 
-  // Product relationship
   productId String
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
@@ -554,26 +626,21 @@ model ProductImage {
 model AdvertisementPayment {
   id String @id @default(cuid())
 
-  // Product relationship
   productId String
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
-  // Advertisement fee
   amount   Decimal @default(50.00) @db.Decimal(10, 2)
   currency String  @default("KES")
 
-  // Payment details
   method AdvertisementPaymentMethod
   status AdvertisementPaymentStatus @default(PENDING)
 
   phoneNumber String?
 
-  // M-Pesa integration identifiers
   checkoutRequestId  String? @unique
   merchantRequestId  String?
   mpesaReceiptNumber String? @unique
 
-  // Manual payment verification
   transactionCode String?   @unique
   verifiedAt      DateTime?
   verifiedById    String?
@@ -585,4 +652,121 @@ model AdvertisementPayment {
 
   @@index([productId, status])
   @@index([status, createdAt])
+}
+
+// ============================================================
+// SYSTEM SETTINGS
+// ============================================================
+
+model SystemSetting {
+  id          String @id @default(cuid())
+  key         String @unique
+  value       Json
+  description String
+
+  updatedById String?
+  updatedBy   User?   @relation("SystemSettingUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([updatedById])
+}
+
+model SystemSettingChange {
+  id         String  @id @default(cuid())
+  settingKey String
+  oldValue   Json?
+  newValue   Json
+  reason     String?
+
+  changedById String?
+  changedBy   User?   @relation("SystemSettingChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@index([settingKey, createdAt])
+  @@index([changedById])
+}
+
+// ============================================================
+// MARKETPLACE PRODUCT INQUIRY
+// ============================================================
+
+model ProductInquiry {
+  id             String               @id @default(cuid())
+  title          String
+  description    String
+  category       ProductCategory      @default(OTHER)
+  contactName    String
+  contactPhone   String
+  whatsappNumber String?
+  status         ProductInquiryStatus @default(OPEN)
+
+  buyerId String
+  buyer   User   @relation("InquiryBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
+
+  payments InquiryPayment[]
+  unlocks  InquiryUnlock[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, createdAt])
+  @@index([buyerId, status])
+  @@index([category, status])
+}
+
+// ============================================================
+// INQUIRY CONTACT-UNLOCK PAYMENT
+// ============================================================
+
+model InquiryPayment {
+  id        String               @id @default(cuid())
+  inquiryId String
+  sellerId  String
+  amount    Decimal              @db.Decimal(10, 2)
+  currency  String               @default("KES")
+  method    InquiryPaymentMethod @default(MPESA_STK)
+  status    InquiryPaymentStatus @default(PENDING)
+
+  phoneNumber        String?
+  checkoutRequestId  String? @unique
+  merchantRequestId  String?
+  mpesaReceiptNumber String? @unique
+  transactionCode    String? @unique
+
+  paidAt     DateTime?
+  verifiedAt DateTime?
+
+  inquiry ProductInquiry @relation(fields: [inquiryId], references: [id], onDelete: Restrict)
+  seller  User           @relation("InquiryPaymentSeller", fields: [sellerId], references: [id], onDelete: Restrict)
+  unlock  InquiryUnlock?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([inquiryId, sellerId, status])
+  @@index([sellerId, status])
+  @@index([status, createdAt])
+}
+
+// ============================================================
+// VERIFIED INQUIRY CONTACT UNLOCK
+// ============================================================
+
+model InquiryUnlock {
+  id        String @id @default(cuid())
+  inquiryId String
+  sellerId  String
+  paymentId String @unique
+
+  inquiry ProductInquiry @relation(fields: [inquiryId], references: [id], onDelete: Restrict)
+  seller  User           @relation("InquiryUnlockSeller", fields: [sellerId], references: [id], onDelete: Restrict)
+  payment InquiryPayment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+
+  @@unique([inquiryId, sellerId])
+  @@index([sellerId, createdAt])
 }

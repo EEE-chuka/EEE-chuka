@@ -318,7 +318,7 @@ export async function loginStudent(
  *
  * platformRole: USER
  * organizationRoles: []
- */
+ */                               
 export async function registerUser(
   data: RegisterUserInput
 ) {

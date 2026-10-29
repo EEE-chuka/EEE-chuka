@@ -62,11 +62,14 @@ export type RegisterClassInput = z.infer<
   typeof registerClassSchema
 >;
 
-// Compatibility aliases for existing route imports.
+// Compatibility aliases.
 export const createClassListSchema = registerClassSchema;
 export type CreateClassListInput = RegisterClassInput;
 
-// Class ID route parameter validation.
+// =====================================================
+// ROUTE PARAMETERS
+// =====================================================
+
 export const classListIdParamsSchema = z.object({
   id: z.string().trim().min(1, "Class ID is required."),
 });
@@ -75,8 +78,32 @@ export type ClassListIdParams = z.infer<
   typeof classListIdParamsSchema
 >;
 
+export const eligibleStudentIdParamsSchema = z.object({
+  id: z.string().trim().min(1, "Eligible student ID is required."),
+});
+
+export type EligibleStudentIdParams = z.infer<
+  typeof eligibleStudentIdParamsSchema
+>;
+
+export const removalRequestIdParamsSchema = z.object({
+  id: z.string().trim().min(1, "Removal request ID is required."),
+});
+
+export type RemovalRequestIdParams = z.infer<
+  typeof removalRequestIdParamsSchema
+>;
+
+export const studentProfileIdParamsSchema = z.object({
+  id: z.string().trim().min(1, "Student profile ID is required."),
+});
+
+export type StudentProfileIdParams = z.infer<
+  typeof studentProfileIdParamsSchema
+>;
+
 // =====================================================
-// ELIGIBLE STUDENTS
+// ELIGIBLE STUDENT RECORDS
 // =====================================================
 
 const studentRecordSchema = z.object({
@@ -85,6 +112,7 @@ const studentRecordSchema = z.object({
     .trim()
     .min(1, "Registration number is required.")
     .max(100),
+
   name: z
     .string()
     .trim()
@@ -169,11 +197,100 @@ export type EligibleStudentRow = z.infer<
   typeof eligibleStudentRowSchema
 >;
 
-// Compatibility aliases for existing controller/service imports.
+// Compatibility aliases used by existing code.
 export const createEligibleStudentSchema =
   eligibleStudentRowSchema;
 
 export type CreateEligibleStudentInput = EligibleStudentRow;
+
+// =====================================================
+// UPDATE ELIGIBLE STUDENT
+// =====================================================
+
+// At least one field must be supplied.
+// Registration numbers are normalized in the service.
+export const updateEligibleStudentSchema = z
+  .object({
+    registrationNumber: z
+      .string()
+      .trim()
+      .min(1, "Registration number cannot be empty.")
+      .max(100)
+      .optional(),
+
+    name: z
+      .string()
+      .trim()
+      .min(2, "Student name must contain at least two characters.")
+      .max(150)
+      .optional(),
+  })
+  .strict()
+  .refine(
+    (data) =>
+      data.name !== undefined ||
+      data.registrationNumber !== undefined,
+    {
+      message: "Provide a name, registration number, or both.",
+    }
+  );
+
+export type UpdateEligibleStudentInput = z.infer<
+  typeof updateEligibleStudentSchema
+>;
+
+// =====================================================
+// REQUEST ELIGIBILITY REMOVAL
+// =====================================================
+
+export const requestEligibilityRemovalSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(3, "Please provide a reason of at least 3 characters.")
+    .max(500)
+    .optional(),
+});
+
+export type RequestEligibilityRemovalInput = z.infer<
+  typeof requestEligibilityRemovalSchema
+>;
+
+// =====================================================
+// REVIEW ELIGIBILITY REMOVAL REQUEST
+// =====================================================
+
+export const reviewEligibilityRemovalSchema = z.object({
+  decision: z.enum(["APPROVE", "REJECT"]),
+
+  reviewNote: z
+    .string()
+    .trim()
+    .min(3, "Review note must contain at least 3 characters.")
+    .max(500)
+    .optional(),
+});
+
+export type ReviewEligibilityRemovalInput = z.infer<
+  typeof reviewEligibilityRemovalSchema
+>;
+
+// =====================================================
+// STUDENT ACCOUNT STATUS
+// =====================================================
+
+export const updateStudentStatusSchema = z.object({
+  status: z.enum([
+    "ACTIVE",
+    "INACTIVE",
+    "SUSPENDED",
+    "GRADUATED",
+  ]),
+});
+
+export type UpdateStudentStatusInput = z.infer<
+  typeof updateStudentStatusSchema
+>;
 
 // =====================================================
 // BULK ELIGIBLE STUDENT UPLOAD

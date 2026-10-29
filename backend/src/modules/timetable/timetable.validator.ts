@@ -94,10 +94,19 @@ export const updateTimetableEntrySchema = z.object({
 export const timetableEntryIdParamsSchema = z.object({
   id: z.string().min(1, "Timetable entry ID is required."),
 });
+
 export const createExamEntrySchema = z.object({
   classListId: z.string().min(1, "Class list ID is required."),
 
   unitId: z.string().min(1, "Unit ID is required."),
+
+  examType: z.enum(
+    ["CAT", "END_SEMESTER", "SUPPLEMENTARY"],
+    {
+      message:
+        "Exam type must be CAT, END_SEMESTER, or SUPPLEMENTARY.",
+    },
+  ),
 
   examDate: z
     .string()
@@ -122,6 +131,16 @@ export const createExamEntrySchema = z.object({
 
 export const updateExamEntrySchema = z.object({
   unitId: z.string().min(1, "Unit ID is required.").optional(),
+
+  examType: z
+    .enum(
+      ["CAT", "END_SEMESTER", "SUPPLEMENTARY"],
+      {
+        message:
+          "Exam type must be CAT, END_SEMESTER, or SUPPLEMENTARY.",
+      },
+    )
+    .optional(),
 
   examDate: z
     .string()

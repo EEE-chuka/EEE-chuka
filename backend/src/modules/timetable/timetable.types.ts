@@ -1,4 +1,9 @@
-import { DayOfWeek, TimetableEntryStatus } from "../../generated/prisma/client";
+
+import {
+  DayOfWeek,
+  ExamType,
+  TimetableEntryStatus,
+} from "../../generated/prisma/client";
 
 export type TimetableDisplayStatus =
   | "UPCOMING"
@@ -47,9 +52,11 @@ export interface TimetableEntryWithDisplayStatus {
     name: string;
   };
 }
+
 export interface CreateExamEntryInput {
   classListId: string;
   unitId: string;
+  examType: ExamType;
   examDate: string;
   startTime: string;
   endTime: string;
@@ -58,6 +65,7 @@ export interface CreateExamEntryInput {
 
 export interface UpdateExamEntryInput {
   unitId?: string;
+  examType?: ExamType;
   examDate?: string;
   startTime?: string;
   endTime?: string;

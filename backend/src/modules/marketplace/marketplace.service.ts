@@ -8,7 +8,7 @@ import {
 
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
-
+import { getNumericSetting } from "../settings/settings.service";
 import {
   deleteProductImage,
   uploadProductImage,
@@ -22,9 +22,6 @@ import type {
 
 import type { UploadApiResponse } from "cloudinary";
 
-const ADVERTISEMENT_FEE = new Prisma.Decimal("50.00");
-const LISTING_DURATION_DAYS = 7;
-
 const ALLOWED_IMAGE_FORMATS = new Set([
   "jpg",
   "jpeg",
@@ -32,8 +29,43 @@ const ALLOWED_IMAGE_FORMATS = new Set([
   "webp",
 ]);
 
-function getPagination(page: number, limit: number) {
+interface Pagination {
+  page: number;
+  limit: number;
+  skip: number;
+  take: number;
+}
+
+function getValidatedPagination(
+  query: ListProductsQuery
+): Pagination {
+  // URL query parameters can arrive as strings.
+  const page = Number(query.page ?? 1);
+  const limit = Number(query.limit ?? 12);
+
+  if (!Number.isInteger(page) || page < 1) {
+    throw new AppError(
+      "Page must be a positive integer.",
+      400,
+      "INVALID_PAGE"
+    );
+  }
+
+  if (
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > 50
+  ) {
+    throw new AppError(
+      "Limit must be an integer between 1 and 50.",
+      400,
+      "INVALID_LIMIT"
+    );
+  }
+
   return {
+    page,
+    limit,
     skip: (page - 1) * limit,
     take: limit,
   };
@@ -53,9 +85,13 @@ function getPublicProductInclude() {
   };
 }
 
-async function removeCloudinaryImages(publicIds: string[]) {
+async function removeCloudinaryImages(
+  publicIds: string[]
+) {
   await Promise.allSettled(
-    publicIds.map((publicId) => deleteProductImage(publicId))
+    publicIds.map((publicId) =>
+      deleteProductImage(publicId)
+    )
   );
 }
 
@@ -70,7 +106,11 @@ async function uploadProductImages(
 
       uploadedImages.push(image);
 
-      if (!ALLOWED_IMAGE_FORMATS.has(image.format.toLowerCase())) {
+      if (
+        !ALLOWED_IMAGE_FORMATS.has(
+          image.format.toLowerCase()
+        )
+      ) {
         throw new AppError(
           "Only JPEG, PNG, and WebP images are allowed.",
           400
@@ -95,8 +135,8 @@ async function uploadProductImages(
 export async function listPublicProducts(
   query: ListProductsQuery
 ) {
-  const page = query.page ?? 1;
-  const limit = query.limit ?? 12;
+  const { page, limit, skip, take } =
+    getValidatedPagination(query);
 
   const where: Prisma.ProductWhereInput = {
     status: ProductStatus.PUBLISHED,
@@ -124,10 +164,13 @@ export async function listPublicProducts(
     ];
   }
 
-  const [products, total] = await prisma.$transaction([
+  // These are independent read queries; a transaction is
+  // not required to execute them.
+  const [products, total] = await Promise.all([
     prisma.product.findMany({
       where,
-      ...getPagination(page, limit),
+      skip,
+      take,
       orderBy: { createdAt: "desc" },
       include: getPublicProductInclude(),
     }),
@@ -147,20 +190,37 @@ export async function listPublicProducts(
 }
 
 export async function getPublicProductById(id: string) {
-  const product = await prisma.product.findFirst({
-    where: {
-      id,
-      status: ProductStatus.PUBLISHED,
-      expiresAt: { gt: new Date() },
+  const product = await prisma.product.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      publishedAt: true,
+      expiresAt: true,
     },
-    include: getPublicProductInclude(),
   });
 
-  if (!product) {
+  console.log("[Marketplace product lookup]", {
+    requestedId: id,
+    found: Boolean(product),
+    status: product?.status,
+    expiresAt: product?.expiresAt,
+  });
+
+  if (
+    !product ||
+    product.status !== ProductStatus.PUBLISHED ||
+    !product.expiresAt ||
+    product.expiresAt <= new Date()
+  ) {
     throw new AppError("Product not found.", 404);
   }
 
-  return product;
+  return prisma.product.findUniqueOrThrow({
+    where: { id },
+    include: getPublicProductInclude(),
+  });
 }
 
 // =====================================================
@@ -205,6 +265,15 @@ export async function createProduct(
     );
   }
 
+  // Read fees and duration from the system settings.
+  const advertisementFee = await getNumericSetting(
+    "marketplace.advertisement_fee"
+  );
+
+  const listingDurationDays = await getNumericSetting(
+    "marketplace.listing_duration_days"
+  );
+
   const uploadedImages = await uploadProductImages(files);
 
   try {
@@ -232,7 +301,9 @@ export async function createProduct(
 
         advertisementPayments: {
           create: {
-            amount: ADVERTISEMENT_FEE,
+            amount: new Prisma.Decimal(
+              advertisementFee
+            ),
             currency: "KES",
             method: AdvertisementPaymentMethod.MPESA_STK,
             status: AdvertisementPaymentStatus.PENDING,
@@ -251,12 +322,12 @@ export async function createProduct(
     return {
       product,
       advertisementFee: {
-        amount: "50.00",
+        amount: advertisementFee.toFixed(2),
         currency: "KES",
-        durationDays: LISTING_DURATION_DAYS,
+        durationDays: listingDurationDays,
         paymentStatus: "PENDING",
         message:
-          "Product created. Complete the advertisement payment before it can be published.",
+          "Product created. Complete the payment to publish your listing.",
       },
     };
   } catch (error) {
@@ -276,17 +347,18 @@ export async function listMyProducts(
   sellerId: string,
   query: ListProductsQuery
 ) {
-  const page = query.page ?? 1;
-  const limit = query.limit ?? 12;
+  const { page, limit, skip, take } =
+    getValidatedPagination(query);
 
   const where: Prisma.ProductWhereInput = {
     sellerId,
   };
 
-  const [products, total] = await prisma.$transaction([
+  const [products, total] = await Promise.all([
     prisma.product.findMany({
       where,
-      ...getPagination(page, limit),
+      skip,
+      take,
       orderBy: { createdAt: "desc" },
       include: {
         images: {
@@ -419,7 +491,9 @@ export async function updateProduct(
 
     if (uploadedImages.length > 0) {
       await removeCloudinaryImages(
-        existingProduct.images.map((image) => image.publicId)
+        existingProduct.images.map(
+          (image) => image.publicId
+        )
       );
     }
 
@@ -467,3 +541,4 @@ export async function deleteProduct(
     message: "Product deleted successfully.",
   };
 }
+

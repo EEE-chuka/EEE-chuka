@@ -1,0 +1,77 @@
+
+import { prisma } from "../../lib/prisma";
+import { AppError } from "../../utils/AppError";
+
+import {
+  processDarajaCallback as processMarketplaceDarajaCallback,
+} from "../marketplace/marketplace-payment.service";
+
+import {
+  processInquiryDarajaCallback,
+} from "../inquiries/inquiry-payment.service";
+
+export async function processDarajaCallbackByCheckout(
+  payload: unknown,
+) {
+  const body = payload as {
+    Body?: {
+      stkCallback?: {
+        CheckoutRequestID?: string;
+      };
+    };
+  };
+
+  const checkoutRequestId =
+    body?.Body?.stkCallback?.CheckoutRequestID;
+
+  if (
+    typeof checkoutRequestId !== "string" ||
+    !checkoutRequestId.trim()
+  ) {
+    throw new AppError(
+      "Invalid Daraja callback payload.",
+      400,
+      "INVALID_DARAJA_CALLBACK",
+    );
+  }
+
+  const [marketplacePayment, inquiryPayment] = await Promise.all([
+    prisma.advertisementPayment.findUnique({
+      where: { checkoutRequestId },
+      select: { id: true },
+    }),
+    prisma.inquiryPayment.findUnique({
+      where: { checkoutRequestId },
+      select: { id: true },
+    }),
+  ]);
+
+  if (marketplacePayment && inquiryPayment) {
+    throw new AppError(
+      "The checkout request matches multiple payment records.",
+      409,
+      "AMBIGUOUS_CHECKOUT_REQUEST",
+    );
+  }
+
+  if (marketplacePayment) {
+    return processMarketplaceDarajaCallback(
+      payload as Parameters<
+        typeof processMarketplaceDarajaCallback
+      >[0],
+    );
+  }
+
+  if (inquiryPayment) {
+    return processInquiryDarajaCallback(
+      payload as Parameters<
+        typeof processInquiryDarajaCallback
+      >[0],
+    );
+  }
+
+  return {
+    accepted: false,
+    message: "Unknown checkout request.",
+  };
+}
