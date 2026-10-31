@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -12,10 +13,18 @@ type ProductImage = {
 type Product = {
   id: string;
   name: string;
-  description: string;
+  description: string | null;
   price: number | string;
   category: string;
+  status?: string;
   images?: ProductImage[];
+};
+
+type Pagination = {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
 };
 
 type ProductsResponse = {
@@ -23,12 +32,9 @@ type ProductsResponse = {
   data:
     | Product[]
     | {
-        items: Product[];
-        pagination?: {
-          page: number;
-          totalPages: number;
-          total: number;
-        };
+        products?: Product[];
+        items?: Product[];
+        pagination?: Pagination;
       };
 };
 
@@ -54,6 +60,19 @@ function formatPrice(price: number | string) {
     currency: "KES",
     maximumFractionDigits: 2,
   }).format(amount);
+}
+
+function extractProducts(data: ProductsResponse["data"]): Product[] {
+  const products = Array.isArray(data)
+    ? data
+    : data.products ?? data.items ?? [];
+
+  // Only display published products on the public marketplace.
+  return products.filter(
+    (product) =>
+      !product.status ||
+      product.status.toUpperCase() === "PUBLISHED"
+  );
 }
 
 export default function MarketplaceHomePage() {
@@ -82,17 +101,20 @@ export default function MarketplaceHomePage() {
       }
 
       const response = await apiClient<ProductsResponse>(
-        `/marketplace/products?${params.toString()}`,
+        `/marketplace/products?${params.toString()}`
       );
 
-      const data = response.data;
+      if (!response.success) {
+        throw new Error("The marketplace returned an unsuccessful response.");
+      }
 
-      setProducts(Array.isArray(data) ? data : (data.items ?? []));
+      setProducts(extractProducts(response.data));
     } catch (err) {
+      setProducts([]);
       setError(
         err instanceof Error
           ? err.message
-          : "We couldn't load products. Please try again.",
+          : "We couldn't load products. Please try again."
       );
     } finally {
       setLoading(false);
@@ -179,6 +201,7 @@ export default function MarketplaceHomePage() {
                     Browse products and services.
                   </p>
                 </div>
+
                 <div className="rounded-2xl bg-[#F5EFE6] p-5">
                   <span className="text-2xl">02</span>
                   <p className="mt-3 font-extrabold">Connect</p>
@@ -294,7 +317,6 @@ export default function MarketplaceHomePage() {
             ))}
           </div>
         ) : error ? (
-          /* Error state */
           <div
             role="alert"
             className="mt-8 rounded-3xl border-2 border-red-200 bg-white p-7 sm:p-10"
@@ -315,12 +337,13 @@ export default function MarketplaceHomePage() {
             </button>
           </div>
         ) : products.length === 0 ? (
-          /* Empty state */
           <div className="mt-8 rounded-3xl border-2 border-dashed border-[#DCCDBD] bg-white/80 px-6 py-16 text-center sm:py-20">
             <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-[#FFF0E5] text-3xl font-black text-[#FF6115]">
               M.
             </div>
-            <h3 className="mt-5 text-2xl font-black">Nothing here just yet.</h3>
+            <h3 className="mt-5 text-2xl font-black">
+              Nothing here just yet.
+            </h3>
             <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-[#716357]">
               {search || category
                 ? "Try a different search or category to see what is available."
@@ -352,7 +375,7 @@ export default function MarketplaceHomePage() {
           <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {products.map((product) => {
               const image = [...(product.images ?? [])].sort(
-                (a, b) => (a.position ?? 0) - (b.position ?? 0),
+                (a, b) => (a.position ?? 0) - (b.position ?? 0)
               )[0];
 
               return (
@@ -403,7 +426,7 @@ export default function MarketplaceHomePage() {
                       </h3>
 
                       <p className="mt-2 line-clamp-2 min-h-10 text-sm leading-5 text-[#716357]">
-                        {product.description}
+                        {product.description || "No description provided."}
                       </p>
 
                       <div className="mt-5 flex items-end justify-between gap-3 border-t border-[#F0E8DC] pt-4">

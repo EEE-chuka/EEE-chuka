@@ -566,7 +566,7 @@ export default function NewProductPage() {
               listing.
             </p>
             <Link
-              href="/login"
+              href="/auth/login"
               className="mt-5 inline-flex items-center justify-center rounded-xl bg-[#FF6115] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#E94F08]"
             >
               Log in to your account →
