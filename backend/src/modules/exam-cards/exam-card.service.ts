@@ -198,6 +198,7 @@ export async function getExamCardById(
  * Access to the class itself is handled by
  * requireClassExamCardAccess middleware.
  */
+
 export async function getClassExamCards(
   classListId: string
 ) {
@@ -215,7 +216,7 @@ export async function getClassExamCards(
     );
   }
 
-  return prisma.examCard.findMany({
+  const examCards = await prisma.examCard.findMany({
     where: {
       classListId,
     },
@@ -235,7 +236,18 @@ export async function getClassExamCards(
       uploadedAt: "asc",
     },
   });
+
+  return examCards.map((examCard) => ({
+    ...examCard,
+    student: {
+      ...examCard.student,
+      name: examCard.student.eligibleStudent.name,
+      registrationNumber:
+        examCard.student.eligibleStudent.registrationNumber,
+    },
+  }));
 }
+
 
 /**
  * Generate a short-lived secure download URL for an exam card.
