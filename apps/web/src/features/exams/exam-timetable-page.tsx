@@ -1,8 +1,8 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getClassExamTimetable, getTodayExams } from "./api";
+import { useAuth } from "@/features/auth/auth-context";
 import type {
   ExamEntry,
   ExamEntryStatus,
@@ -30,6 +30,8 @@ const EXAM_STATUSES: ExamEntryStatus[] = [
 export default function ExamTimetablePage({
   classListId,
 }: ExamTimetablePageProps) {
+  const { user } = useAuth();
+  const isClassRep = user?.organizationRoles?.includes("CLASS_REP") ?? false;
   const [view, setView] = useState<ExamTimetableView>("today");
   const [exams, setExams] = useState<ExamEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -46,13 +48,26 @@ export default function ExamTimetablePage({
     try {
       let data: ExamEntry[];
 
-      if (view === "today") {
+      if (isClassRep) {
+        if (!classListId) {
+          throw new Error(
+            "Your assigned academic class could not be determined.",
+          );
+        }
+
+        // Class Rep sees examinations belonging to the entire class.
+        data = await getClassExamTimetable(classListId);
+
+        // Filter today's examinations locally.
+        if (view === "today") {
+          data = data.filter((exam) => exam.examDate === getLocalDateString());
+        }
+      } else if (view === "today") {
+        // Preserve the existing student-specific Today view.
         data = await getTodayExams();
       } else {
         if (!classListId) {
-          setExams([]);
-          setError("Your academic class could not be determined yet.");
-          return;
+          throw new Error("Your academic class could not be determined yet.");
         }
 
         data = await getClassExamTimetable(classListId);
@@ -65,11 +80,12 @@ export default function ExamTimetablePage({
           ? err.message
           : "Failed to load your exam timetable.",
       );
+
       setExams([]);
     } finally {
       setLoading(false);
     }
-  }, [view, classListId]);
+  }, [view, classListId, isClassRep]);
 
   useEffect(() => {
     void loadExams();
@@ -94,8 +110,7 @@ export default function ExamTimetablePage({
         exam.unit?.name?.toLowerCase().includes(query) ||
         exam.venue.toLowerCase().includes(query);
 
-      const matchesType =
-        typeFilter === "all" || exam.examType === typeFilter;
+      const matchesType = typeFilter === "all" || exam.examType === typeFilter;
 
       const matchesStatus =
         statusFilter === "all" || exam.status === statusFilter;
@@ -114,8 +129,7 @@ export default function ExamTimetablePage({
 
   const upcomingCount = exams.filter(
     (exam) =>
-      exam.examDate >= getLocalDateString() &&
-      exam.status !== "CANCELLED",
+      exam.examDate >= getLocalDateString() && exam.status !== "CANCELLED",
   ).length;
 
   function changeView(nextView: ExamTimetableView) {
@@ -257,7 +271,10 @@ export default function ExamTimetablePage({
           {loading ? (
             <LoadingState />
           ) : error ? (
-            <ErrorState message={error} onRetry={() => setReloadKey((v) => v + 1)} />
+            <ErrorState
+              message={error}
+              onRetry={() => setReloadKey((v) => v + 1)}
+            />
           ) : filteredExams.length === 0 ? (
             <EmptyState
               view={view}
@@ -272,7 +289,9 @@ export default function ExamTimetablePage({
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-lg font-bold text-[#172033]">
-                  {view === "today" ? "Today's examinations" : "All examinations"}
+                  {view === "today"
+                    ? "Today's examinations"
+                    : "All examinations"}
                 </h2>
                 <span className="text-sm text-slate-500">
                   {filteredExams.length} results
@@ -306,7 +325,9 @@ function ExamCard({ exam }: { exam: ExamEntry }) {
   const styles = getExamStatusStyles(exam.status);
 
   return (
-    <article className={`rounded-2xl border bg-white p-5 shadow-sm md:p-6 ${styles.border}`}>
+    <article
+      className={`rounded-2xl border bg-white p-5 shadow-sm md:p-6 ${styles.border}`}
+    >
       <div className="flex flex-col gap-5 md:flex-row md:items-center">
         <div className="w-full md:w-32 md:shrink-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-[#172033]/45">
@@ -333,7 +354,9 @@ function ExamCard({ exam }: { exam: ExamEntry }) {
           </h2>
 
           <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm text-[#172033]/65">
-            <span>{exam.startTime} – {exam.endTime}</span>
+            <span>
+              {exam.startTime} – {exam.endTime}
+            </span>
             <span>{exam.venue}</span>
           </div>
 
@@ -366,7 +389,9 @@ function ExamStatusBadge({ status }: { status: ExamEntryStatus }) {
   const styles = getExamStatusStyles(status);
 
   return (
-    <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${styles.badge}`}>
+    <span
+      className={`rounded-full px-2.5 py-1 text-xs font-bold ${styles.badge}`}
+    >
       {formatExamStatus(status)}
     </span>
   );

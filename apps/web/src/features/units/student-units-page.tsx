@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { getMyUnits } from "@/features/units/api";
+import { getMyUnits, getClassUnits } from "@/features/units/api";
+import { getMyClass } from "@/features/class-rep/api";
 import type { Unit } from "@/features/units/api";
 import { useAuth } from "@/features/auth/auth-context";
 
@@ -16,25 +17,36 @@ export default function StudentUnitsPage() {
   const [yearFilter, setYearFilter] = useState("all");
   const [semesterFilter, setSemesterFilter] = useState("all");
 
+  const isClassRep = user?.organizationRoles?.includes("CLASS_REP") ?? false;
+
   const loadUnits = useCallback(async () => {
     setLoading(true);
     setError("");
 
     try {
-      const myUnits = await getMyUnits();
-      setUnits(myUnits);
+      if (isClassRep) {
+        const assignedClass = await getMyClass();
+
+        if (!assignedClass?.id) {
+          throw new Error("Your assigned academic class could not be found.");
+        }
+
+        const classUnits = await getClassUnits(assignedClass.id);
+        setUnits(classUnits);
+      } else {
+        const myUnits = await getMyUnits();
+        setUnits(myUnits);
+      }
     } catch (err) {
       console.error("Student units: failed to load units:", err);
 
       setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to load your academic units.",
+        err instanceof Error ? err.message : "Unable to load academic units.",
       );
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isClassRep]);
 
   useEffect(() => {
     if (authLoading) return;
