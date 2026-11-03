@@ -8,6 +8,13 @@ export interface ExamCard {
   status: ExamCardStatus;
   uploadedAt: string;
   classListId?: string;
+
+  student?: {
+    id?: string;
+    name?: string;
+    registrationNumber?: string;
+  };
+
   classList?: {
     id: string;
     programme?: { name: string };
@@ -31,6 +38,20 @@ export async function getMyExamCards(): Promise<ExamCard[]> {
 
   if (!response.success || !Array.isArray(response.data)) {
     throw new Error("Unable to load your exam cards.");
+  }
+
+  return response.data;
+}
+
+export async function getClassExamCards(
+  classListId: string,
+): Promise<ExamCard[]> {
+  const response = await apiClient<ApiResponse<ExamCard[]>>(
+    `/exam-cards/class/${encodeURIComponent(classListId)}`,
+  );
+
+  if (!response.success || !Array.isArray(response.data)) {
+    throw new Error("Unable to load class exam cards.");
   }
 
   return response.data;

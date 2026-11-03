@@ -1,4 +1,9 @@
 
+export type ExamType =
+  | "CAT"
+  | "END_SEMESTER"
+  | "SUPPLEMENTARY";
+
 export type ExamEntryStatus =
   | "SCHEDULED"
   | "CANCELLED"
@@ -15,6 +20,7 @@ export interface ExamEntry {
   id: string;
   classListId: string;
   unitId: string;
+  examType: ExamType;
   examDate: string;
   startTime: string;
   endTime: string;
@@ -27,6 +33,7 @@ export interface ExamEntry {
 export interface CreateExamEntryInput {
   classListId: string;
   unitId: string;
+  examType: ExamType;
   examDate: string;
   startTime: string;
   endTime: string;
@@ -35,12 +42,13 @@ export interface CreateExamEntryInput {
 
 export interface UpdateExamEntryInput {
   unitId?: string;
+  examType?: ExamType;
   examDate?: string;
   startTime?: string;
   endTime?: string;
   venue?: string;
   status?: ExamEntryStatus;
-  statusNote?: string;
+  statusNote?: string | null;
 }
 
 export interface ApiResponse<T> {
