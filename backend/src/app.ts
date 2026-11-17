@@ -13,9 +13,11 @@ import marketplaceRoutes from "./modules/marketplace/marketplace.routes";
 import settingsRoutes from "./modules/settings/settings.routes";
 import inquiriesRoutes from "./modules/inquiries/inquiries.routes";
 import unitsRoutes from "./modules/units/units.routes";
-
+import homepageRoutes from "./modules/homepage/homepage.routes";
 import { notFoundMiddleware } from "./middleware/not-found.middleware";
 import { errorMiddleware } from "./middleware/error.middleware";
+import superAdminDashboardRoutes from "./modules/super-admin/dashboard.routes";
+import classAssistantRoutes from "./modules/auth/class-assistant.routes";
 
 const app = express();
 
@@ -84,8 +86,10 @@ app.use("/api/timetable", timetableRoutes);
 app.use("/api/marketplace", marketplaceRoutes);
 app.use("/api/settings", settingsRoutes);
 app.use("/api/inquiries", inquiriesRoutes);
+app.use("/api/homepage", homepageRoutes);
 app.use("/api/units", unitsRoutes);
-
+app.use("/api/super-admin/dashboard", superAdminDashboardRoutes);
+app.use("/api/classes", classAssistantRoutes);
 // -------------------------
 // 404
 // -------------------------

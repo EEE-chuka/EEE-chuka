@@ -1,3 +1,4 @@
+
 import { Response } from "express";
 
 import {
@@ -62,7 +63,10 @@ export async function getClassExamCardsController(
 ) {
   const classListId = getParam(req, "classListId");
 
-  const examCards = await getClassExamCards(classListId);
+  const examCards = await getClassExamCards(
+    req.user!,
+    classListId
+  );
 
   res.status(200).json({
     success: true,
@@ -77,7 +81,7 @@ export async function getExamCardDownloadUrlController(
   const examCardId = getParam(req, "id");
 
   const result = await getExamCardDownloadUrl(
-    req.user!.id,
+    req.user!,
     examCardId
   );
 

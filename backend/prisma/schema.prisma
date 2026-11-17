@@ -1,4 +1,3 @@
-
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -95,6 +94,17 @@ enum DayOfWeek {
   SUNDAY
 }
 
+enum ClassAssistantPermission {
+  VIEW_CLASS
+  MANAGE_STUDENTS
+  MANAGE_UNITS
+  MANAGE_TIMETABLE
+  MANAGE_EXAMS
+  MANAGE_RESOURCES
+  VIEW_EXAM_CARDS
+  MANAGE_ASSISTANTS
+}
+
 // ============================================================
 // MARKETPLACE ENUMS
 // ============================================================
@@ -160,21 +170,24 @@ model User {
   platformRole PlatformRole @default(USER)
 
   studentProfile   StudentProfile?
-  // Product inquiries created by this user.
   productInquiries ProductInquiry[] @relation("InquiryBuyer")
+  inquiryPayments  InquiryPayment[] @relation("InquiryPaymentSeller")
+  inquiryUnlocks   InquiryUnlock[]  @relation("InquiryUnlockSeller")
 
-  // Payments made to unlock inquiry contacts.
-  inquiryPayments InquiryPayment[] @relation("InquiryPaymentSeller")
-
-  // Inquiry contacts unlocked by this user.
-  inquiryUnlocks        InquiryUnlock[]       @relation("InquiryUnlockSeller")
   // Each representative may be assigned to at most one class.
   representedClass      ClassList?
   systemSettingsUpdated SystemSetting[]       @relation("SystemSettingUpdatedBy")
   systemSettingChanges  SystemSettingChange[] @relation("SystemSettingChangedBy")
-  organizationRoles     UserOrganizationRole[]
-  uploadedResources     AcademicResource[]
-  products              Product[]
+
+  // Class assistant appointments.
+  classAssistantAssignments ClassAssistant[]
+
+  // Assistant appointments made by this user.
+  appointedClassAssistants ClassAssistant[] @relation("ClassAssistantAppointedBy")
+
+  organizationRoles UserOrganizationRole[]
+  uploadedResources AcademicResource[]
+  products          Product[]
 
   // Eligibility-removal audit relations.
   eligibilityRemovalRequestsMade     EligibilityRemovalRequest[] @relation("EligibilityRemovalRequestedBy")
@@ -285,6 +298,9 @@ model ClassList {
   timetableEntries TimetableEntry[]
   examEntries      ExamEntry[]
 
+  // Multiple assistants can be appointed to one class.
+  assistants ClassAssistant[]
+
   // Each class list owns its own year/semester unit catalogue.
   units Unit[]
 
@@ -295,6 +311,36 @@ model ClassList {
   @@index([programmeId])
   @@index([academicYearId])
   @@index([status])
+}
+
+model ClassAssistant {
+  id String @id @default(cuid())
+
+  // The class this assistant manages.
+  classListId String
+  classList   ClassList @relation(fields: [classListId], references: [id], onDelete: Cascade)
+
+  // The appointed student.
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Permissions granted by the main Class Rep or Super Admin.
+  permissions ClassAssistantPermission[] @default([])
+
+  // Appointment tracking.
+  appointedById String
+  appointedBy   User   @relation("ClassAssistantAppointedBy", fields: [appointedById], references: [id], onDelete: Restrict)
+
+  appointedAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Revocation history.
+  revokedAt DateTime?
+  isActive  Boolean   @default(true)
+
+  @@index([classListId, isActive])
+  @@index([appointedById])
+  @@index([isActive])
 }
 
 // ============================================================
@@ -475,6 +521,7 @@ model ExamEntry {
 
   unitId String
   unit   Unit   @relation(fields: [unitId], references: [id], onDelete: Restrict)
+
   examType ExamType @default(END_SEMESTER)
   examDate DateTime
 
@@ -517,22 +564,37 @@ model AcademicResource {
 
   semester Int
 
+  // ORIGINAL FILE
+  // Cloudinary stores and delivers the original resource.
+
   originalFileName String?
   originalPublicId String?
   originalUrl      String?
+  originalFileSize Int?
+  mimeType         String?
+
+  // ADDITIONAL RESOURCE DATA
+  // Used by the image OCR functionality.
 
   extractedText String?
 
-  published    Boolean @default(false)
+  // PUBLICATION
+  published Boolean @default(false)
+
+  // RESOURCE OWNERSHIP
+
   uploadedById String
-  uploadedBy   User    @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  uploadedBy   User   @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // INDEXES
+
   @@index([unitId])
   @@index([academicYearId])
   @@index([resourceType])
+  @@index([published])
 }
 
 // ============================================================
@@ -769,4 +831,43 @@ model InquiryUnlock {
 
   @@unique([inquiryId, sellerId])
   @@index([sellerId, createdAt])
+}
+
+// ============================================================
+// HOMEPAGE HERO SLIDE
+// ============================================================
+
+model HeroSlide {
+  id String @id @default(cuid())
+
+  // Content
+  title       String
+  description String?
+  altText     String?
+
+  // Cloudinary image
+  imageUrl String
+  publicId String  @unique
+  format   String?
+  width    Int?
+  height   Int?
+  bytes    Int?
+
+  // Optional call-to-action
+  buttonText String?
+  linkUrl    String?
+
+  // Display management
+  sortOrder Int     @default(0)
+  isActive  Boolean @default(false)
+
+  // Optional scheduling
+  startsAt DateTime?
+  endsAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+  @@index([startsAt, endsAt])
 }

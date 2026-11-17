@@ -1,9 +1,9 @@
 import { Router } from "express";
 import { onboardStudentController, getCurrentUserController,
-    loginStudentController, registerUserController, loginUserController
+    loginStudentController, registerUserController,  updateUserEmailController, loginUserController
  } from "./auth.controller";
 import { studentOnboardingSchema, studentLoginSchema,
-    registerSchema, loginSchema
+    registerSchema, updateEmailSchema,loginSchema
  } from "./auth.validator";
 import { validate } from "../../middleware/validate.middleware";
 import { asyncHandler } from "../../utils/asyncHandler";
@@ -21,6 +21,13 @@ router.get(
   "/me",
   authMiddleware,
   asyncHandler(getCurrentUserController)
+);
+
+router.patch(
+  "/email",
+  authMiddleware,
+  validate(updateEmailSchema),
+  asyncHandler(updateUserEmailController)
 );
 router.post(
   "/student/login",

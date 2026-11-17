@@ -1,0 +1,3009 @@
+diff --git a/backend/package-lock.json b/backend/package-lock.json
+index 5a1db36..58919a0 100644
+--- a/backend/package-lock.json
++++ b/backend/package-lock.json
+@@ -13,10 +13,12 @@
+         "@prisma/client": "^7.10.0",
+         "axios": "^1.20.0",
+         "bcryptjs": "^3.0.3",
++        "bullmq": "^6.7.2",
+         "cloudinary": "^2.11.0",
+         "cors": "^2.8.6",
+         "dotenv": "^18.0.5",
+         "express": "^5.2.1",
++        "ioredis": "^6.0.0",
+         "jsonwebtoken": "^9.0.3",
+         "multer": "^2.4.0",
+         "pdf-parse": "^2.4.5",
+@@ -508,6 +510,90 @@
+         "node": ">=18"
+       }
+     },
++    "node_modules/@ioredis/commands": {
++      "version": "2.0.0",
++      "resolved": "https://registry.npmjs.org/@ioredis/commands/-/commands-2.0.0.tgz",
++      "integrity": "sha512-vrx0AE/T0h7cRZwfo1M39Cr+ZhZrkf0V8mQN75wucKCxCLD9l/VX6no3gFvrLqD1IlG/1LtzWovqEw3t0Vr9zg==",
++      "license": "MIT"
++    },
++    "node_modules/@msgpackr-extract/msgpackr-extract-darwin-arm64": {
++      "version": "3.0.7",
++      "resolved": "https://registry.npmjs.org/@msgpackr-extract/msgpackr-extract-darwin-arm64/-/msgpackr-extract-darwin-arm64-3.0.7.tgz",
++      "integrity": "sha512-2zPHLn+MuGJ6GP/5jDrwa9Jy0CI+D3Ibpvopf5SFfmc1G9gdofR4uB7YrJAAp4vodn/7iDOciyv8bgkRPLw7cA==",
++      "cpu": [
++        "arm64"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "darwin"
++      ]
++    },
++    "node_modules/@msgpackr-extract/msgpackr-extract-darwin-x64": {
++      "version": "3.0.7",
++      "resolved": "https://registry.npmjs.org/@msgpackr-extract/msgpackr-extract-darwin-x64/-/msgpackr-extract-darwin-x64-3.0.7.tgz",
++      "integrity": "sha512-of1miwFfEdgs5nythewsEoocfpbjzUf8PC996YDe3kAyv0ZJiMJs5NXlYhE6IdjxfNEPqUXj/BYBnpD8kRdfeQ==",
++      "cpu": [
++        "x64"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "darwin"
++      ]
++    },
++    "node_modules/@msgpackr-extract/msgpackr-extract-linux-arm": {
++      "version": "3.0.7",
++      "resolved": "https://registry.npmjs.org/@msgpackr-extract/msgpackr-extract-linux-arm/-/msgpackr-extract-linux-arm-3.0.7.tgz",
++      "integrity": "sha512-aDPbiEkFHs3H68705JKxJ15IT41wFdvDhba1pL8ygfdoshboL5dsXtiu76/CqhLWYneE+9hwBE+0abqNOiQ4Bw==",
++      "cpu": [
++        "arm"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "linux"
++      ]
++    },
++    "node_modules/@msgpackr-extract/msgpackr-extract-linux-arm64": {
++      "version": "3.0.7",
++      "resolved": "https://registry.npmjs.org/@msgpackr-extract/msgpackr-extract-linux-arm64/-/msgpackr-extract-linux-arm64-3.0.7.tgz",
++      "integrity": "sha512-jcRydYARTW0gX5idJhxV7m3KkRUD7KtZLYFF1ZY18HrPqpGY0TCqPUTJCwka2kVfVOwfKs3ZmlPSmQb4S6xj7w==",
++      "cpu": [
++        "arm64"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "linux"
++      ]
++    },
++    "node_modules/@msgpackr-extract/msgpackr-extract-linux-x64": {
++      "version": "3.0.7",
++      "resolved": "https://registry.npmjs.org/@msgpackr-extract/msgpackr-extract-linux-x64/-/msgpackr-extract-linux-x64-3.0.7.tgz",
++      "integrity": "sha512-A9xOmARctmUvHrBj5GGzGAigsZFnqE4kld5oprX3PyPbkVALV4jwBc17gPZrhSOvnXQc81hE9K7S2hDUCgialA==",
++      "cpu": [
++        "x64"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "linux"
++      ]
++    },
++    "node_modules/@msgpackr-extract/msgpackr-extract-win32-x64": {
++      "version": "3.0.7",
++      "resolved": "https://registry.npmjs.org/@msgpackr-extract/msgpackr-extract-win32-x64/-/msgpackr-extract-win32-x64-3.0.7.tgz",
++      "integrity": "sha512-PRBiOqK4mcR0rvm6nybO7pSOYRR2Zza0+43UK2IvbVGelzMqZViiZJmOWGuWOX678QKESO6YrHx36z43nSS6iQ==",
++      "cpu": [
++        "x64"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "win32"
++      ]
++    },
+     "node_modules/@napi-rs/canvas": {
+       "version": "0.1.80",
+       "resolved": "https://registry.npmjs.org/@napi-rs/canvas/-/canvas-0.1.80.tgz",
+@@ -1958,6 +2044,42 @@
+       "integrity": "sha512-zRpUiDwd/xk6ADqPMATG8vc9VPrkck7T07OIx0gnjmJAnHnTVXNQG3vfvWNuiZIkwu9KrKdA1iJKfsfTVxE6NA==",
+       "license": "BSD-3-Clause"
+     },
++    "node_modules/bullmq": {
++      "version": "6.7.2",
++      "resolved": "https://registry.npmjs.org/bullmq/-/bullmq-6.7.2.tgz",
++      "integrity": "sha512-JCoMvkTD9FAX8TY3qQXIkB+ybZYDpTqV09EshxwYjzn2oTdqagKUIF/GWjtYl9bahPO2DHm3sWjijFGHeIf6XQ==",
++      "license": "MIT",
++      "dependencies": {
++        "cron-parser": "5.10.3",
++        "msgpackr": "2.1.4",
++        "node-abort-controller": "3.1.1",
++        "semver": "7.8.6",
++        "tslib": "2.9.1"
++      },
++      "engines": {
++        "node": ">=14.18.0"
++      },
++      "peerDependencies": {
++        "bullmq-otel": ">=2.0.0",
++        "ioredis": ">=5.0.0",
++        "pg": ">=8.0.0",
++        "redis": ">=5.0.0"
++      },
++      "peerDependenciesMeta": {
++        "bullmq-otel": {
++          "optional": true
++        },
++        "ioredis": {
++          "optional": true
++        },
++        "pg": {
++          "optional": true
++        },
++        "redis": {
++          "optional": true
++        }
++      }
++    },
+     "node_modules/busboy": {
+       "version": "1.6.0",
+       "resolved": "https://registry.npmjs.org/busboy/-/busboy-1.6.0.tgz",
+@@ -2097,6 +2219,15 @@
+         "node": ">=9"
+       }
+     },
++    "node_modules/cluster-key-slot": {
++      "version": "1.1.1",
++      "resolved": "https://registry.npmjs.org/cluster-key-slot/-/cluster-key-slot-1.1.1.tgz",
++      "integrity": "sha512-rwHwUfXL40Chm1r08yrhU3qpUvdVlgkKNeyeGPOxnW8/SyVDvgRaed/Uz54AqWNaTCAThlj6QAs3TZcKI0xDEw==",
++      "license": "Apache-2.0",
++      "engines": {
++        "node": ">=0.10.0"
++      }
++    },
+     "node_modules/codepage": {
+       "version": "1.15.0",
+       "resolved": "https://registry.npmjs.org/codepage/-/codepage-1.15.0.tgz",
+@@ -2194,6 +2325,18 @@
+         "node": ">=0.8"
+       }
+     },
++    "node_modules/cron-parser": {
++      "version": "5.10.3",
++      "resolved": "https://registry.npmjs.org/cron-parser/-/cron-parser-5.10.3.tgz",
++      "integrity": "sha512-Fwlmlgiyoj5e7XDCy5T3ueFd3imgt714k7xjAzhkOBUrUgQxWtsjS7kWSEN3efDX34bebxBJAmPoCSisHvjlpw==",
++      "license": "MIT",
++      "dependencies": {
++        "luxon": "^3.7.2"
++      },
++      "engines": {
++        "node": ">=18"
++      }
++    },
+     "node_modules/cross-spawn": {
+       "version": "7.0.6",
+       "resolved": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz",
+@@ -2411,7 +2554,6 @@
+       "version": "2.1.0",
+       "resolved": "https://registry.npmjs.org/denque/-/denque-2.1.0.tgz",
+       "integrity": "sha512-HVQE3AAb/pxF8fQAoiqpvg9i3evqug3hoiwakOyZAwJm+6vZehbkYXZ0l4JxS+I3QxM97v5aaRNhj8v5oBhekw==",
+-      "devOptional": true,
+       "license": "Apache-2.0",
+       "engines": {
+         "node": ">=0.10"
+@@ -2433,6 +2575,16 @@
+       "devOptional": true,
+       "license": "MIT"
+     },
++    "node_modules/detect-libc": {
++      "version": "2.1.2",
++      "resolved": "https://registry.npmjs.org/detect-libc/-/detect-libc-2.1.2.tgz",
++      "integrity": "sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==",
++      "license": "Apache-2.0",
++      "optional": true,
++      "engines": {
++        "node": ">=8"
++      }
++    },
+     "node_modules/dotenv": {
+       "version": "18.0.5",
+       "resolved": "https://registry.npmjs.org/dotenv/-/dotenv-18.0.5.tgz",
+@@ -3111,6 +3263,27 @@
+         "node": ">=12"
+       }
+     },
++    "node_modules/ioredis": {
++      "version": "6.0.0",
++      "resolved": "https://registry.npmjs.org/ioredis/-/ioredis-6.0.0.tgz",
++      "integrity": "sha512-f+Dtubxfpf6KYFq7WVXJoOLn0bk4TJrMrN9SzeE+jrWrCWj7XX3fA6vkryafhADX+GMymRxgDJDOI33COkJc0w==",
++      "license": "MIT",
++      "dependencies": {
++        "@ioredis/commands": "2.0.0",
++        "cluster-key-slot": "1.1.1",
++        "debug": "4.4.3",
++        "denque": "2.1.0",
++        "redis-errors": "1.2.0",
++        "standard-as-callback": "2.1.0"
++      },
++      "engines": {
++        "node": ">=20.0.0"
++      },
++      "funding": {
++        "type": "opencollective",
++        "url": "https://opencollective.com/ioredis"
++      }
++    },
+     "node_modules/ipaddr.js": {
+       "version": "1.9.1",
+       "resolved": "https://registry.npmjs.org/ipaddr.js/-/ipaddr.js-1.9.1.tgz",
+@@ -3277,6 +3450,15 @@
+         "url": "https://github.com/sponsors/wellwelwel"
+       }
+     },
++    "node_modules/luxon": {
++      "version": "3.7.2",
++      "resolved": "https://registry.npmjs.org/luxon/-/luxon-3.7.2.tgz",
++      "integrity": "sha512-vtEhXh/gNjI9Yg1u4jX/0YVPMvxzHuGgCm6tC5kZyb08yjGWGnqAjGJvcXbqQR2P3MyMEFnRbpcdFS6PBcLqew==",
++      "license": "MIT",
++      "engines": {
++        "node": ">=12"
++      }
++    },
+     "node_modules/math-intrinsics": {
+       "version": "1.1.0",
+       "resolved": "https://registry.npmjs.org/math-intrinsics/-/math-intrinsics-1.1.0.tgz",
+@@ -3342,6 +3524,37 @@
+       "integrity": "sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==",
+       "license": "MIT"
+     },
++    "node_modules/msgpackr": {
++      "version": "2.1.4",
++      "resolved": "https://registry.npmjs.org/msgpackr/-/msgpackr-2.1.4.tgz",
++      "integrity": "sha512-TvP18sX5U3MXoHHSUZen/FagaNTEJObyb8OlnJcNbqN6Ux/oCwYJrHhCOzi31bItyW/Efz1IDnRDKQ23j4ZuvA==",
++      "license": "MIT",
++      "optionalDependencies": {
++        "msgpackr-extract": "^3.0.6"
++      }
++    },
++    "node_modules/msgpackr-extract": {
++      "version": "3.0.7",
++      "resolved": "https://registry.npmjs.org/msgpackr-extract/-/msgpackr-extract-3.0.7.tgz",
++      "integrity": "sha512-/dOQboWnkR1cjm88XyH/cGSivECGgyQu3814+bNUAq5wACQC8Ya/CViB9WApvWJ5Hya/JJQQmUeBFOZj8MLjGA==",
++      "hasInstallScript": true,
++      "license": "MIT",
++      "optional": true,
++      "dependencies": {
++        "node-gyp-build-optional-packages": "5.2.2"
++      },
++      "bin": {
++        "download-msgpackr-prebuilds": "bin/download-prebuilds.js"
++      },
++      "optionalDependencies": {
++        "@msgpackr-extract/msgpackr-extract-darwin-arm64": "3.0.7",
++        "@msgpackr-extract/msgpackr-extract-darwin-x64": "3.0.7",
++        "@msgpackr-extract/msgpackr-extract-linux-arm": "3.0.7",
++        "@msgpackr-extract/msgpackr-extract-linux-arm64": "3.0.7",
++        "@msgpackr-extract/msgpackr-extract-linux-x64": "3.0.7",
++        "@msgpackr-extract/msgpackr-extract-win32-x64": "3.0.7"
++      }
++    },
+     "node_modules/multer": {
+       "version": "2.4.0",
+       "resolved": "https://registry.npmjs.org/multer/-/multer-2.4.0.tgz",
+@@ -3466,6 +3679,12 @@
+         "url": "https://opencollective.com/express"
+       }
+     },
++    "node_modules/node-abort-controller": {
++      "version": "3.1.1",
++      "resolved": "https://registry.npmjs.org/node-abort-controller/-/node-abort-controller-3.1.1.tgz",
++      "integrity": "sha512-AGK2yQKIjRuqnc6VkX2Xj5d+QW8xZ87pa1UK6yA6ouUyuxfHuMP6umE5QK7UmTeOAymo+Zx1Fxiuw9rVx8taHQ==",
++      "license": "MIT"
++    },
+     "node_modules/node-fetch": {
+       "version": "2.7.0",
+       "resolved": "https://registry.npmjs.org/node-fetch/-/node-fetch-2.7.0.tgz",
+@@ -3486,6 +3705,21 @@
+         }
+       }
+     },
++    "node_modules/node-gyp-build-optional-packages": {
++      "version": "5.2.2",
++      "resolved": "https://registry.npmjs.org/node-gyp-build-optional-packages/-/node-gyp-build-optional-packages-5.2.2.tgz",
++      "integrity": "sha512-s+w+rBWnpTMwSFbaE0UXsRlg7hU4FjekKU4eyAih5T8nJuNZT1nNsskXpxmeqSK9UzkBl6UgRlnKc8hz8IEqOw==",
++      "license": "MIT",
++      "optional": true,
++      "dependencies": {
++        "detect-libc": "^2.0.1"
++      },
++      "bin": {
++        "node-gyp-build-optional-packages": "bin.js",
++        "node-gyp-build-optional-packages-optional": "optional.js",
++        "node-gyp-build-optional-packages-test": "build-test.js"
++      }
++    },
+     "node_modules/object-assign": {
+       "version": "4.1.1",
+       "resolved": "https://registry.npmjs.org/object-assign/-/object-assign-4.1.1.tgz",
+@@ -3979,6 +4213,15 @@
+         "url": "https://paulmillr.com/funding/"
+       }
+     },
++    "node_modules/redis-errors": {
++      "version": "1.2.0",
++      "resolved": "https://registry.npmjs.org/redis-errors/-/redis-errors-1.2.0.tgz",
++      "integrity": "sha512-1qny3OExCf0UvUV/5wpYKf2YwPcOqXzkwKKSmKHiE6ZMQs5heeE/c8eXK+PNllPvmjgAbfnsbpkGZWy8cBpn9w==",
++      "license": "MIT",
++      "engines": {
++        "node": ">=4"
++      }
++    },
+     "node_modules/regenerator-runtime": {
+       "version": "0.13.11",
+       "resolved": "https://registry.npmjs.org/regenerator-runtime/-/regenerator-runtime-0.13.11.tgz",
+@@ -4106,9 +4349,9 @@
+       "peer": true
+     },
+     "node_modules/semver": {
+-      "version": "7.8.5",
+-      "resolved": "https://registry.npmjs.org/semver/-/semver-7.8.5.tgz",
+-      "integrity": "sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==",
++      "version": "7.8.6",
++      "resolved": "https://registry.npmjs.org/semver/-/semver-7.8.6.tgz",
++      "integrity": "sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==",
+       "license": "ISC",
+       "bin": {
+         "semver": "bin/semver.js"
+@@ -4313,6 +4556,12 @@
+         "node": ">=0.8"
+       }
+     },
++    "node_modules/standard-as-callback": {
++      "version": "2.1.0",
++      "resolved": "https://registry.npmjs.org/standard-as-callback/-/standard-as-callback-2.1.0.tgz",
++      "integrity": "sha512-qoRRSyROncaz1z0mvYqIE4lCd9p2R90i6GxW3uZv5ucSu8tU7B5HXUP1gG8pVZsYNVaXjk8ClXHPttLyxAL48A==",
++      "license": "MIT"
++    },
+     "node_modules/statuses": {
+       "version": "2.0.2",
+       "resolved": "https://registry.npmjs.org/statuses/-/statuses-2.0.2.tgz",
+@@ -4376,6 +4625,12 @@
+       "integrity": "sha512-N3WMsuqV66lT30CrXNbEjx4GEwlow3v6rr4mCcv6prnfwhS01rkgyFdjPNBYd9br7LpXV1+Emh01fHnq2Gdgrw==",
+       "license": "MIT"
+     },
++    "node_modules/tslib": {
++      "version": "2.9.1",
++      "resolved": "https://registry.npmjs.org/tslib/-/tslib-2.9.1.tgz",
++      "integrity": "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==",
++      "license": "0BSD"
++    },
+     "node_modules/tsx": {
+       "version": "4.23.15",
+       "resolved": "https://registry.npmjs.org/tsx/-/tsx-4.23.15.tgz",
+diff --git a/backend/package.json b/backend/package.json
+index adba9a0..935297d 100644
+--- a/backend/package.json
++++ b/backend/package.json
+@@ -5,7 +5,8 @@
+   "main": "index.js",
+   "scripts": {
+     "dev": "tsx watch src/server.ts",
+-    "start": "tsx src/server.ts"
++    "start": "tsx src/server.ts",
++    "worker": "tsx src/worker.ts"
+   },
+   "keywords": [],
+   "author": "",
+@@ -16,10 +17,12 @@
+     "@prisma/client": "^7.10.0",
+     "axios": "^1.20.0",
+     "bcryptjs": "^3.0.3",
++    "bullmq": "^6.7.2",
+     "cloudinary": "^2.11.0",
+     "cors": "^2.8.6",
+     "dotenv": "^18.0.5",
+     "express": "^5.2.1",
++    "ioredis": "^6.0.0",
+     "jsonwebtoken": "^9.0.3",
+     "multer": "^2.4.0",
+     "pdf-parse": "^2.4.5",
+diff --git a/backend/prisma/schema.prisma b/backend/prisma/schema.prisma
+index ef628cc..ed11595 100644
+--- a/backend/prisma/schema.prisma
++++ b/backend/prisma/schema.prisma
+@@ -1,4 +1,3 @@
+-
+ generator client {
+   provider = "prisma-client"
+   output   = "../src/generated/prisma"
+@@ -68,6 +67,13 @@ enum ResourceSourceType {
+   IMAGE
+ }
+ 
++enum ResourceProcessingStatus {
++  PENDING
++  PROCESSING
++  READY
++  FAILED
++}
++
+ enum TimetableEntryStatus {
+   SCHEDULED
+   CANCELLED
+@@ -160,21 +166,18 @@ model User {
+   platformRole PlatformRole @default(USER)
+ 
+   studentProfile   StudentProfile?
+-  // Product inquiries created by this user.
+   productInquiries ProductInquiry[] @relation("InquiryBuyer")
++  inquiryPayments  InquiryPayment[] @relation("InquiryPaymentSeller")
++  inquiryUnlocks   InquiryUnlock[]  @relation("InquiryUnlockSeller")
+ 
+-  // Payments made to unlock inquiry contacts.
+-  inquiryPayments InquiryPayment[] @relation("InquiryPaymentSeller")
+-
+-  // Inquiry contacts unlocked by this user.
+-  inquiryUnlocks        InquiryUnlock[]       @relation("InquiryUnlockSeller")
+   // Each representative may be assigned to at most one class.
+   representedClass      ClassList?
+   systemSettingsUpdated SystemSetting[]       @relation("SystemSettingUpdatedBy")
+   systemSettingChanges  SystemSettingChange[] @relation("SystemSettingChangedBy")
+-  organizationRoles     UserOrganizationRole[]
+-  uploadedResources     AcademicResource[]
+-  products              Product[]
++
++  organizationRoles UserOrganizationRole[]
++  uploadedResources AcademicResource[]
++  products          Product[]
+ 
+   // Eligibility-removal audit relations.
+   eligibilityRemovalRequestsMade     EligibilityRemovalRequest[] @relation("EligibilityRemovalRequestedBy")
+@@ -336,10 +339,10 @@ model EligibilityRemovalRequest {
+   eligibleStudent   EligibleStudent @relation(fields: [eligibleStudentId], references: [id], onDelete: Restrict)
+ 
+   requestedById String
+-  requestedBy   User   @relation("EligibilityRemovalRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
++  requestedBy   User @relation("EligibilityRemovalRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+ 
+   reviewedById String?
+-  reviewedBy   User?   @relation("EligibilityRemovalReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
++  reviewedBy   User? @relation("EligibilityRemovalReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+ 
+   reason     String?
+   reviewNote String?
+@@ -422,7 +425,7 @@ model UnitEnrollment {
+   student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+ 
+   unitId String
+-  unit   Unit   @relation(fields: [unitId], references: [id], onDelete: Cascade)
++  unit   Unit @relation(fields: [unitId], references: [id], onDelete: Cascade)
+ 
+   createdAt DateTime @default(now())
+ 
+@@ -441,7 +444,7 @@ model TimetableEntry {
+   classList   ClassList @relation(fields: [classListId], references: [id], onDelete: Cascade)
+ 
+   unitId String
+-  unit   Unit   @relation(fields: [unitId], references: [id], onDelete: Restrict)
++  unit   Unit @relation(fields: [unitId], references: [id], onDelete: Restrict)
+ 
+   dayOfWeek DayOfWeek
+ 
+@@ -474,7 +477,8 @@ model ExamEntry {
+   classList   ClassList @relation(fields: [classListId], references: [id], onDelete: Cascade)
+ 
+   unitId String
+-  unit   Unit   @relation(fields: [unitId], references: [id], onDelete: Restrict)
++  unit   Unit @relation(fields: [unitId], references: [id], onDelete: Restrict)
++
+   examType ExamType @default(END_SEMESTER)
+   examDate DateTime
+ 
+@@ -510,22 +514,62 @@ model AcademicResource {
+   sourceType   ResourceSourceType
+ 
+   unitId String
+-  unit   Unit   @relation(fields: [unitId], references: [id], onDelete: Restrict)
++  unit   Unit @relation(fields: [unitId], references: [id], onDelete: Restrict)
+ 
+   academicYearId String
+   academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+ 
+   semester Int
+ 
++  // ----------------------------------------------------------
++  // ORIGINAL FILE
++  // The original upload is preserved as the source of truth.
++  // ----------------------------------------------------------
++
+   originalFileName String?
+   originalPublicId String?
+   originalUrl      String?
++  originalFileSize Int?
++  mimeType         String?
++
++  // ----------------------------------------------------------
++  // OPTIMIZED FILE
++  // Generated by the background resource-processing worker.
++  // ----------------------------------------------------------
++
++  optimizedPublicId String?
++  optimizedUrl      String?
++  optimizedFileSize Int?
++
++  // ----------------------------------------------------------
++  // RESOURCE PREVIEW
++  // ----------------------------------------------------------
++
++  thumbnailUrl String?
++  pageCount    Int?
++
++  // ----------------------------------------------------------
++  // BACKGROUND PROCESSING
++  // ----------------------------------------------------------
++
++  processingStatus ResourceProcessingStatus @default(READY)
++
++  processingAttempts Int       @default(0)
++  processingError    String?
++
++  processingStartedAt   DateTime?
++  processingCompletedAt DateTime?
++
++  // ----------------------------------------------------------
++  // ADDITIONAL RESOURCE DATA
++  // ----------------------------------------------------------
+ 
+   extractedText String?
+ 
+-  published    Boolean @default(false)
++  published Boolean @default(false)
++
+   uploadedById String
+-  uploadedBy   User    @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
++  uploadedBy   User   @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+ 
+   createdAt DateTime @default(now())
+   updatedAt DateTime @updatedAt
+@@ -533,6 +577,8 @@ model AcademicResource {
+   @@index([unitId])
+   @@index([academicYearId])
+   @@index([resourceType])
++  @@index([processingStatus])
++  @@index([published, processingStatus])
+ }
+ 
+ // ============================================================
+@@ -580,7 +626,7 @@ model Product {
+   expiresAt   DateTime?
+ 
+   sellerId String
+-  seller   User   @relation(fields: [sellerId], references: [id], onDelete: Cascade)
++  seller   User @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+ 
+   images ProductImage[]
+ 
+@@ -641,7 +687,7 @@ model AdvertisementPayment {
+   merchantRequestId  String?
+   mpesaReceiptNumber String? @unique
+ 
+-  transactionCode String?   @unique
++  transactionCode String? @unique
+   verifiedAt      DateTime?
+   verifiedById    String?
+ 
+@@ -665,7 +711,7 @@ model SystemSetting {
+   description String
+ 
+   updatedById String?
+-  updatedBy   User?   @relation("SystemSettingUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
++  updatedBy   User? @relation("SystemSettingUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+ 
+   createdAt DateTime @default(now())
+   updatedAt DateTime @updatedAt
+@@ -681,7 +727,7 @@ model SystemSettingChange {
+   reason     String?
+ 
+   changedById String?
+-  changedBy   User?   @relation("SystemSettingChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
++  changedBy   User? @relation("SystemSettingChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
+ 
+   createdAt DateTime @default(now())
+ 
+@@ -704,7 +750,7 @@ model ProductInquiry {
+   status         ProductInquiryStatus @default(OPEN)
+ 
+   buyerId String
+-  buyer   User   @relation("InquiryBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
++  buyer   User @relation("InquiryBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
+ 
+   payments InquiryPayment[]
+   unlocks  InquiryUnlock[]
+diff --git a/backend/src/modules/academics/academics.controller.ts b/backend/src/modules/academics/academics.controller.ts
+index 5865a5d..462a86e 100644
+--- a/backend/src/modules/academics/academics.controller.ts
++++ b/backend/src/modules/academics/academics.controller.ts
+@@ -1,7 +1,8 @@
+ 
+ 
+ import { Request, Response } from "express";
+-import type { AuthenticatedRequest } from "../auth/auth.types";
++import type { AuthenticatedRequest, AuthenticatedUser,
++ } from "../auth/auth.types";
+ import { AppError } from "../../utils/AppError";
+ 
+ import {
+@@ -21,12 +22,14 @@ import {
+   removeEligibleStudent,
+   reviewEligibilityRemoval,
+   updateStudentStatus,
++   getMyClassOverview,
+ } from "./academics.service";
+ 
+ import type {
+   ClassListIdParams,
+   CreateEligibleStudentInput,
+   EligibleStudentIdParams,
++  EligibleStudentsUpload,
+   RemovalRequestIdParams,
+   StudentProfileIdParams,
+   UpdateEligibleStudentInput,
+@@ -59,7 +62,21 @@ function getAuthenticatedUserId(
+ 
+   return userId;
+ }
++function getAuthenticatedUser(
++  req: AuthenticatedRequest
++): AuthenticatedUser {
++  const user = req.user;
+ 
++  if (!user) {
++    throw new AppError(
++      "Authenticated user information is missing.",
++      401,
++      "AUTHENTICATION_REQUIRED"
++    );
++  }
++
++  return user;
++}
+ /* =========================================================
+    FACULTIES
+ ========================================================= */
+@@ -186,7 +203,21 @@ export async function getMyClassController(
+     data: classList,
+   });
+ }
++export async function getMyClassOverviewController(
++  req: Request,
++  res: Response
++): Promise<void> {
++  const authenticatedUser = getAuthenticatedUser(
++    req as AuthenticatedRequest
++  );
++
++  const overview = await getMyClassOverview(authenticatedUser);
+ 
++  res.status(200).json({
++    success: true,
++    data: overview,
++  });
++}
+ export async function getClassListsController(
+   _req: Request,
+   res: Response
+@@ -240,6 +271,16 @@ export async function createEligibleStudentController(
+   });
+ }
+ 
++/**
++ * Uploads multiple eligible students.
++ *
++ * Middleware flow:
++ * 1. Multer receives the uploaded file.
++ * 2. parseEligibleStudentsFileMiddleware parses the file.
++ * 3. validateFileData validates the parsed records.
++ * 4. Validated records are stored in res.locals.fileData.
++ * 5. This controller passes the validated records to the service.
++ */
+ export async function uploadEligibleStudentsController(
+   req: Request<ClassListIdParams>,
+   res: Response
+@@ -248,15 +289,13 @@ export async function uploadEligibleStudentsController(
+     req as AuthenticatedRequest
+   );
+ 
+-  /*
+-   * Keep this property consistent with the existing
+-   * parseEligibleStudentsFileMiddleware implementation.
+-   */
+-  const uploadData = res.locals.eligibleStudentsUpload;
++  const uploadData = res.locals.fileData as
++    | EligibleStudentsUpload
++    | undefined;
+ 
+-  if (!uploadData) {
++  if (!uploadData || !Array.isArray(uploadData) || uploadData.length === 0) {
+     throw new AppError(
+-      "Parsed eligible-student upload data is missing.",
++      "Parsed eligible-student upload data is missing or invalid.",
+       400,
+       "ELIGIBLE_STUDENT_UPLOAD_DATA_MISSING"
+     );
+diff --git a/backend/src/modules/academics/academics.routes.ts b/backend/src/modules/academics/academics.routes.ts
+index 96d15b9..5aae84b 100644
+--- a/backend/src/modules/academics/academics.routes.ts
++++ b/backend/src/modules/academics/academics.routes.ts
+@@ -14,6 +14,7 @@ import {
+   getMyClassController,
+   createEligibleStudentController,
+   uploadEligibleStudentsController,
++  getMyClassOverviewController
+ } from "./academics.controller";
+ 
+ import {
+@@ -107,7 +108,12 @@ router.post(
+ // =====================================================
+ // REPRESENTATIVE DASHBOARD
+ // =====================================================
+-
++router.get(
++  "/my-class/overview",
++  authMiddleware,
++  requireClassRepresentative,
++  asyncHandler(getMyClassOverviewController)
++);
+ router.get(
+   "/my-class",
+   authMiddleware,
+diff --git a/backend/src/modules/academics/academics.service.ts b/backend/src/modules/academics/academics.service.ts
+index 2193099..3b15a82 100644
+--- a/backend/src/modules/academics/academics.service.ts
++++ b/backend/src/modules/academics/academics.service.ts
+@@ -1,7 +1,7 @@
+ 
+ import { prisma } from "../../lib/prisma";
+ import { AppError } from "../../utils/AppError";
+-
++import type { AuthenticatedUser } from "../auth/auth.types";
+ import type {
+   CreateAcademicYearInput,
+   CreateFacultyInput,
+@@ -60,21 +60,29 @@ async function getOrCreateCurrentAcademicYear() {
+ // REPRESENTATIVE VALIDATION
+ // =====================================================
+ 
++
+ async function requireClassRepresentative(userId: string) {
+   const user = await prisma.user.findUnique({
+     where: { id: userId },
+-    include: { organizationRoles: true },
++    select: {
++      id: true,
++      organizationRoles: {
++        where: {
++          role: "CLASS_REP",
++        },
++        select: {
++          id: true,
++        },
++        take: 1,
++      },
++    },
+   });
+ 
+   if (!user) {
+     throw new AppError("User not found.", 404, "USER_NOT_FOUND");
+   }
+ 
+-  const isRepresentative = user.organizationRoles.some(
+-    (item) => item.role === CLASS_REP_ROLE
+-  );
+-
+-  if (!isRepresentative) {
++  if (user.organizationRoles.length === 0) {
+     throw new AppError(
+       "You must be a class representative to perform this action.",
+       403,
+@@ -85,6 +93,7 @@ async function requireClassRepresentative(userId: string) {
+   return user;
+ }
+ 
++
+ async function requireOwnedClassList(
+   classListId: string,
+   representativeId: string
+@@ -372,6 +381,81 @@ export async function getMyClass(representativeId: string) {
+   });
+ }
+ 
++
++export async function getMyClassOverview(
++  authenticatedUser: AuthenticatedUser
++) {
++  // Reuse the roles already loaded by authMiddleware.
++  if (!authenticatedUser.organizationRoles.includes("CLASS_REP")) {
++    throw new AppError(
++      "You must be a class representative to perform this action.",
++      403,
++      "CLASS_REP_REQUIRED"
++    );
++  }
++
++  const classList = await prisma.classList.findUnique({
++    where: {
++      representativeId: authenticatedUser.id,
++    },
++    select: {
++      id: true,
++      yearOfStudy: true,
++      semester: true,
++      status: true,
++      programme: {
++        select: {
++          id: true,
++          name: true,
++          code: true,
++          faculty: {
++            select: {
++              id: true,
++              name: true,
++              code: true,
++            },
++          },
++        },
++      },
++      academicYear: {
++        select: {
++          id: true,
++          name: true,
++          startYear: true,
++          endYear: true,
++        },
++      },
++    },
++  });
++
++  if (!classList) {
++    return null;
++  }
++
++  const [eligibleStudentCount, totalStudentRecords] =
++    await Promise.all([
++      prisma.eligibleStudent.count({
++        where: {
++          classListId: classList.id,
++          eligibilityStatus: "ELIGIBLE",
++        },
++      }),
++
++      prisma.eligibleStudent.count({
++        where: {
++          classListId: classList.id,
++        },
++      }),
++    ]);
++
++  return {
++    ...classList,
++    eligibleStudentCount,
++    totalStudentRecords,
++  };
++}
++
++
+ // =====================================================
+ // ELIGIBLE STUDENTS
+ // =====================================================
+diff --git a/backend/src/modules/auth/auth.middleware.ts b/backend/src/modules/auth/auth.middleware.ts
+index a18e2e6..1a956dd 100644
+--- a/backend/src/modules/auth/auth.middleware.ts
++++ b/backend/src/modules/auth/auth.middleware.ts
+@@ -1,8 +1,10 @@
++
+ import { NextFunction, Request, Response } from "express";
+ import { verifyToken } from "../../lib/jwt";
+ import { prisma } from "../../lib/prisma";
+ import { AppError } from "../../utils/AppError";
+ import type { AuthenticatedRequest } from "./auth.types";
++
+ export async function authMiddleware(
+   req: Request,
+   _res: Response,
+@@ -43,8 +45,14 @@ export async function authMiddleware(
+       where: {
+         id: payload.userId,
+       },
+-      include: {
+-        organizationRoles: true,
++      select: {
++        id: true,
++        platformRole: true,
++        organizationRoles: {
++          select: {
++            role: true,
++          },
++        },
+       },
+     });
+ 
+@@ -66,8 +74,8 @@ export async function authMiddleware(
+       ),
+     };
+ 
+-    next();
++    return next();
+   } catch (error) {
+-    next(error);
++    return next(error);
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/backend/src/modules/auth/auth.service.ts b/backend/src/modules/auth/auth.service.ts
+index 9bd9010..9d2e020 100644
+--- a/backend/src/modules/auth/auth.service.ts
++++ b/backend/src/modules/auth/auth.service.ts
+@@ -7,13 +7,13 @@ import {
+ } from "../../lib/password";
+ 
+ interface StudentOnboardingInput {
+-  name: string;
+   registrationNumber: string;
++  password: string;
+ }
+ 
+ interface StudentLoginInput {
+-  name: string;
+   registrationNumber: string;
++  password: string;
+ }
+ 
+ interface RegisterUserInput {
+@@ -38,10 +38,19 @@ interface LoginUserInput {
+  * ├── organizationRole: STUDENT
+  * └── StudentProfile
+  */
++/**
++ * Student onboarding
++ *
++ * Students register using:
++ * - Registration number
++ * - Password
++ *
++ * Students must exist in the approved eligibility list.
++ */
+ export async function onboardStudent(
+   data: StudentOnboardingInput
+ ) {
+-  const { name, registrationNumber } = data;
++  const { registrationNumber, password } = data;
+ 
+   // 1. Find the student in the eligibility list
+   const eligibleStudent =
+@@ -59,7 +68,9 @@ export async function onboardStudent(
+       },
+     });
+ 
+-  // 2. Student is not eligible
++    
++
++  // 2. Verify eligibility
+   if (!eligibleStudent) {
+     throw new AppError(
+       "Student is not on an approved eligibility list.",
+@@ -68,19 +79,15 @@ export async function onboardStudent(
+     );
+   }
+ 
+-  // 3. Verify the name
+-  if (
+-    eligibleStudent.name.trim().toLowerCase() !==
+-    name.trim().toLowerCase()
+-  ) {
+-    throw new AppError(
+-      "The name does not match the registered student.",
+-      400,
+-      "STUDENT_NAME_MISMATCH"
+-    );
+-  }
++  if (eligibleStudent.eligibilityStatus !== "ELIGIBLE") {
++  throw new AppError(
++    "This student is not currently eligible for registration.",
++    403,
++    "STUDENT_NOT_ELIGIBLE"
++  );
++}
+ 
+-  // 4. Prevent duplicate account creation
++  // 3. Prevent duplicate account creation
+   if (eligibleStudent.studentProfile) {
+     throw new AppError(
+       "This student has already created an account.",
+@@ -89,23 +96,24 @@ export async function onboardStudent(
+     );
+   }
+ 
++  // 4. Hash the password
++  const passwordHash = await hashPassword(password);
++
+   // 5. Create User + StudentProfile + STUDENT role atomically
+   const user = await prisma.$transaction(async (tx) => {
+     return tx.user.create({
+       data: {
+         name: eligibleStudent.name,
++        passwordHash,
+ 
+-        // Platform-level authority
+         platformRole: "USER",
+ 
+-        // Organizational roles
+         organizationRoles: {
+           create: {
+             role: "STUDENT",
+           },
+         },
+ 
+-        // Student profile
+         studentProfile: {
+           create: {
+             eligibleStudentId: eligibleStudent.id,
+@@ -133,7 +141,7 @@ export async function onboardStudent(
+     });
+   });
+ 
+-  // 6. Generate JWT after transaction succeeds
++  // 6. Generate JWT after successful transaction
+   const token = generateToken(user.id);
+ 
+   return {
+@@ -144,9 +152,11 @@ export async function onboardStudent(
+       name: user.name,
+       email: user.email,
+       platformRole: user.platformRole,
++
+       organizationRoles: user.organizationRoles.map(
+         (organizationRole) => organizationRole.role
+       ),
++
+       studentProfile: user.studentProfile,
+     },
+   };
+@@ -213,9 +223,17 @@ export async function getCurrentUser(userId: string) {
+  *
+  * The student must already have a StudentProfile.
+  */
++/**
++ * Student login
++ *
++ * Students authenticate using:
++ * - Registration number
++ * - Password
++ */
+ export async function loginStudent(
+   data: StudentLoginInput
+ ) {
++  // 1. Find the eligible student and their profile
+   const eligibleStudent =
+     await prisma.eligibleStudent.findUnique({
+       where: {
+@@ -229,26 +247,13 @@ export async function loginStudent(
+ 
+   if (!eligibleStudent) {
+     throw new AppError(
+-      "Student is not eligible for registration.",
+-      401,
+-      "STUDENT_NOT_ELIGIBLE"
+-    );
+-  }
+-
+-  // Verify name
+-  const namesMatch =
+-    eligibleStudent.name.trim().toLowerCase() ===
+-    data.name.trim().toLowerCase();
+-
+-  if (!namesMatch) {
+-    throw new AppError(
+-      "Name does not match the registered student.",
++      "Invalid registration number or password.",
+       401,
+-      "STUDENT_NAME_MISMATCH"
++      "INVALID_CREDENTIALS"
+     );
+   }
+ 
+-  // Student must have completed onboarding
++  // 2. Student must have completed onboarding
+   if (!eligibleStudent.studentProfile) {
+     throw new AppError(
+       "Student account has not been created yet. Please complete onboarding first.",
+@@ -257,7 +262,7 @@ export async function loginStudent(
+     );
+   }
+ 
+-  // Find associated User
++  // 3. Find associated User
+   const user = await prisma.user.findUnique({
+     where: {
+       id: eligibleStudent.studentProfile.userId,
+@@ -283,14 +288,29 @@ export async function loginStudent(
+     },
+   });
+ 
+-  if (!user) {
++  if (!user || !user.passwordHash) {
+     throw new AppError(
+-      "Student account not found.",
++      "Your account does not have a password yet. Please contact the administrator.",
+       401,
+-      "STUDENT_ACCOUNT_NOT_FOUND"
++      "STUDENT_PASSWORD_NOT_SET"
++    );
++  }
++
++  // 4. Verify password
++  const passwordMatches = await comparePassword(
++    data.password,
++    user.passwordHash
++  );
++
++  if (!passwordMatches) {
++    throw new AppError(
++      "Invalid registration number or password.",
++      401,
++      "INVALID_CREDENTIALS"
+     );
+   }
+ 
++  // 5. Generate JWT
+   const token = generateToken(user.id);
+ 
+   return {
+diff --git a/backend/src/modules/auth/auth.validator.ts b/backend/src/modules/auth/auth.validator.ts
+index e7829c2..be65f52 100644
+--- a/backend/src/modules/auth/auth.validator.ts
++++ b/backend/src/modules/auth/auth.validator.ts
+@@ -1,37 +1,32 @@
++
+ import { z } from "zod";
+ 
+ export const studentOnboardingSchema = z.object({
+-  name: z
++  registrationNumber: z
+     .string()
+     .trim()
+-    .min(2, "Name must be at least 2 characters long")
+-    .max(100, "Name must not exceed 100 characters"),
++    .min(1, "Registration number is required")
++    .max(50, "Registration number must not exceed 50 characters"),
+ 
+-  registrationNumber: z
++  password: z
+     .string()
+-    .trim()
+-    .toUpperCase()
+-    .regex(
+-      /^EB24\/\d+\/\d{2}$/,
+-      "Registration number must follow the format EB24/number/year"
+-    ),
++    .min(8, "Password must be at least 8 characters long")
++    .max(100, "Password must not exceed 100 characters"),
+ });
++
+ export const studentLoginSchema = z.object({
+-  name: z
++  registrationNumber: z
+     .string()
+     .trim()
+-    .min(2, "Name must be at least 2 characters long")
+-    .max(100, "Name must not exceed 100 characters"),
++    .min(1, "Registration number is required")
++    .max(50, "Registration number must not exceed 50 characters"),
+ 
+-  registrationNumber: z
++  password: z
+     .string()
+-    .trim()
+-    .toUpperCase()
+-    .regex(
+-      /^EB24\/\d+\/\d{2}$/,
+-      "Registration number must follow the format EB24/number/year"
+-    ),
++    .min(1, "Password is required")
++    .max(100, "Password must not exceed 100 characters"),
+ });
++
+ export const registerSchema = z.object({
+   name: z
+     .string()
+@@ -50,6 +45,7 @@ export const registerSchema = z.object({
+     .min(8, "Password must be at least 8 characters long")
+     .max(100, "Password must not exceed 100 characters"),
+ });
++
+ export const loginSchema = z.object({
+   email: z
+     .string()
+@@ -61,4 +57,4 @@ export const loginSchema = z.object({
+     .string()
+     .min(1, "Password is required")
+     .max(100, "Password must not exceed 100 characters"),
+-});
+\ No newline at end of file
++});
+diff --git a/backend/src/modules/resources/resource-ocr.service.ts b/backend/src/modules/resources/resource-ocr.service.ts
+index 9179b50..eb4ba65 100644
+--- a/backend/src/modules/resources/resource-ocr.service.ts
++++ b/backend/src/modules/resources/resource-ocr.service.ts
+@@ -1,3 +1,4 @@
++
+ import { createWorker } from "tesseract.js";
+ 
+ import { prisma } from "../../lib/prisma";
+@@ -5,7 +6,41 @@ import { AppError } from "../../utils/AppError";
+ 
+ import { ResourceSourceType } from "../../generated/prisma/client";
+ 
+-export async function processResourceOcr(resourceId: string) {
++import {
++  assertResourceAccess,
++  type ResourceActor,
++} from "./resource.service";
++
++/**
++ * ============================================================
++ * PROCESS RESOURCE OCR
++ * ============================================================
++ *
++ * ADMIN / SUPER_ADMIN:
++ * - Can process resources from any class.
++ *
++ * CLASS_REP:
++ * - Can process resources belonging only to their
++ *   assigned class.
++ *
++ * OCR output is saved as extracted digital text.
++ * The resource remains unpublished until reviewed.
++ */
++
++export async function processResourceOcr(
++  resourceId: string,
++  actor: ResourceActor
++) {
++  // ----------------------------------------------------------
++  // Verify authorization and class ownership
++  // ----------------------------------------------------------
++
++  await assertResourceAccess(resourceId, actor);
++
++  // ----------------------------------------------------------
++  // Retrieve resource
++  // ----------------------------------------------------------
++
+   const resource = await prisma.academicResource.findUnique({
+     where: {
+       id: resourceId,
+@@ -20,7 +55,10 @@ export async function processResourceOcr(resourceId: string) {
+     );
+   }
+ 
+-  // OCR only makes sense for uploaded images/scans.
++  // ----------------------------------------------------------
++  // Validate resource type
++  // ----------------------------------------------------------
++
+   if (resource.sourceType !== ResourceSourceType.IMAGE) {
+     throw new AppError(
+       "OCR can only be performed on image resources.",
+@@ -29,7 +67,10 @@ export async function processResourceOcr(resourceId: string) {
+     );
+   }
+ 
+-  // The original image must still exist because it is the OCR source.
++  // ----------------------------------------------------------
++  // Validate original image availability
++  // ----------------------------------------------------------
++
+   if (!resource.originalUrl) {
+     throw new AppError(
+       "Original resource file is not available.",
+@@ -38,10 +79,16 @@ export async function processResourceOcr(resourceId: string) {
+     );
+   }
+ 
++  // ----------------------------------------------------------
++  // Perform OCR
++  // ----------------------------------------------------------
++
+   const worker = await createWorker("eng");
+ 
+   try {
+-    const result = await worker.recognize(resource.originalUrl);
++    const result = await worker.recognize(
++      resource.originalUrl
++    );
+ 
+     const extractedText = result.data.text.trim();
+ 
+@@ -53,19 +100,19 @@ export async function processResourceOcr(resourceId: string) {
+       );
+     }
+ 
+-    /*
+-     * OCR output is saved as the digital version.
+-     *
+-     * We deliberately set published = false because
+-     * the administrator must review/correct the OCR result
+-     * before students can see it.
+-     */
++    // --------------------------------------------------------
++    // Save extracted text
++    // --------------------------------------------------------
++
+     const updatedResource = await prisma.academicResource.update({
+       where: {
+         id: resourceId,
+       },
++
+       data: {
+         extractedText,
++
++        // OCR output must be reviewed before publication.
+         published: false,
+       },
+     });
+@@ -74,4 +121,4 @@ export async function processResourceOcr(resourceId: string) {
+   } finally {
+     await worker.terminate();
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/backend/src/modules/resources/resource.controller.ts b/backend/src/modules/resources/resource.controller.ts
+index fc4f027..7bcceee 100644
+--- a/backend/src/modules/resources/resource.controller.ts
++++ b/backend/src/modules/resources/resource.controller.ts
+@@ -1,3 +1,4 @@
++
+ import { Response } from "express";
+ 
+ import type { AuthenticatedRequest } from "../auth/auth.types";
+@@ -21,13 +22,29 @@ import { processResourceOcr } from "./resource-ocr.service";
+ 
+ /**
+  * ============================================================
+- * CREATE RESOURCE
++ * AUTHORIZATION CONTEXT
+  * ============================================================
+  *
+- * HTTP responsibility:
+- * - Read request data
+- * - Call service
+- * - Return HTTP response
++ * Pass the authenticated user's identity and roles
++ * to the service layer for ownership enforcement.
++ */
++
++function getResourceActor(req: AuthenticatedRequest) {
++  if (!req.user) {
++    throw new Error("Authenticated user is missing.");
++  }
++
++  return {
++    userId: req.user.id,
++    platformRole: req.user.platformRole,
++    organizationRoles: req.user.organizationRoles,
++  };
++}
++
++/**
++ * ============================================================
++ * CREATE RESOURCE
++ * ============================================================
+  */
+ 
+ export async function createResourceController(
+@@ -35,7 +52,7 @@ export async function createResourceController(
+   res: Response
+ ) {
+   const resource = await createResource({
+-    userId: req.user!.id,
++    ...getResourceActor(req),
+ 
+     title: req.body.title,
+     description: req.body.description,
+@@ -59,7 +76,7 @@ export async function createResourceController(
+ 
+ /**
+  * ============================================================
+- * ADMIN - GET ALL RESOURCES
++ * ADMIN / CLASS REP - GET RESOURCES
+  * ============================================================
+  */
+ 
+@@ -67,22 +84,25 @@ export async function getResourcesController(
+   req: AuthenticatedRequest,
+   res: Response
+ ) {
+-  const resources = await getResources({
+-    unitId:
+-      typeof req.query.unitId === "string"
+-        ? req.query.unitId
+-        : undefined,
+-
+-    resourceType:
+-      typeof req.query.resourceType === "string"
+-        ? (req.query.resourceType as any)
+-        : undefined,
+-
+-    published:
+-      typeof req.query.published === "string"
+-        ? req.query.published === "true"
+-        : undefined,
+-  });
++  const resources = await getResources(
++    {
++      unitId:
++        typeof req.query.unitId === "string"
++          ? req.query.unitId
++          : undefined,
++
++      resourceType:
++        typeof req.query.resourceType === "string"
++          ? (req.query.resourceType as any)
++          : undefined,
++
++      published:
++        typeof req.query.published === "string"
++          ? req.query.published === "true"
++          : undefined,
++    },
++    getResourceActor(req)
++  );
+ 
+   res.status(200).json({
+     success: true,
+@@ -92,7 +112,7 @@ export async function getResourcesController(
+ 
+ /**
+  * ============================================================
+- * ADMIN - GET RESOURCE BY ID
++ * ADMIN / CLASS REP - GET RESOURCE BY ID
+  * ============================================================
+  */
+ 
+@@ -102,7 +122,10 @@ export async function getResourceByIdController(
+ ) {
+   const resourceId = getParam(req, "id");
+ 
+-  const resource = await getResourceById(resourceId);
++  const resource = await getResourceById(
++    resourceId,
++    getResourceActor(req)
++  );
+ 
+   res.status(200).json({
+     success: true,
+@@ -114,8 +137,6 @@ export async function getResourceByIdController(
+  * ============================================================
+  * STUDENT - GET PUBLISHED RESOURCES
+  * ============================================================
+- *
+- * Only student-safe digital data is returned by the service.
+  */
+ 
+ export async function getPublishedResourcesController(
+@@ -164,7 +185,7 @@ export async function getPublishedResourceByIdController(
+ 
+ /**
+  * ============================================================
+- * ADMIN - PUBLISH RESOURCE
++ * ADMIN / CLASS REP - PUBLISH RESOURCE
+  * ============================================================
+  */
+ 
+@@ -174,7 +195,10 @@ export async function publishResourceController(
+ ) {
+   const resourceId = getParam(req, "id");
+ 
+-  const resource = await publishResource(resourceId);
++  const resource = await publishResource(
++    resourceId,
++    getResourceActor(req)
++  );
+ 
+   res.status(200).json({
+     success: true,
+@@ -185,7 +209,7 @@ export async function publishResourceController(
+ 
+ /**
+  * ============================================================
+- * ADMIN - UNPUBLISH RESOURCE
++ * ADMIN / CLASS REP - UNPUBLISH RESOURCE
+  * ============================================================
+  */
+ 
+@@ -195,7 +219,10 @@ export async function unpublishResourceController(
+ ) {
+   const resourceId = getParam(req, "id");
+ 
+-  const resource = await unpublishResource(resourceId);
++  const resource = await unpublishResource(
++    resourceId,
++    getResourceActor(req)
++  );
+ 
+   res.status(200).json({
+     success: true,
+@@ -206,7 +233,7 @@ export async function unpublishResourceController(
+ 
+ /**
+  * ============================================================
+- * ADMIN - PROCESS OCR
++ * ADMIN / CLASS REP - PROCESS OCR
+  * ============================================================
+  */
+ 
+@@ -216,19 +243,21 @@ export async function processResourceOcrController(
+ ) {
+   const resourceId = getParam(req, "id");
+ 
+-  const resource = await processResourceOcr(resourceId);
++  const resource = await processResourceOcr(
++    resourceId,
++    getResourceActor(req)
++  );
+ 
+   res.status(200).json({
+     success: true,
+-    message:
+-      "Resource OCR processing completed successfully.",
++    message: "Resource OCR processing completed successfully.",
+     data: resource,
+   });
+ }
+ 
+ /**
+  * ============================================================
+- * ADMIN - UPDATE OCR / DIGITAL TEXT
++ * ADMIN / CLASS REP - UPDATE OCR TEXT
+  * ============================================================
+  */
+ 
+@@ -240,24 +269,21 @@ export async function updateResourceTextController(
+ 
+   const resource = await updateResourceText(
+     resourceId,
+-    req.body.extractedText
++    req.body.extractedText,
++    getResourceActor(req)
+   );
+ 
+   res.status(200).json({
+     success: true,
+-    message:
+-      "Resource digital text updated successfully.",
++    message: "Resource digital text updated successfully.",
+     data: resource,
+   });
+ }
+ 
+ /**
+  * ============================================================
+- * ADMIN - DELETE ORIGINAL SOURCE
++ * ADMIN / CLASS REP - DELETE ORIGINAL SOURCE
+  * ============================================================
+- *
+- * Deletes the original uploaded file while keeping
+- * the AcademicResource record and digital version.
+  */
+ 
+ export async function deleteResourceOriginalController(
+@@ -267,23 +293,21 @@ export async function deleteResourceOriginalController(
+   const resourceId = getParam(req, "id");
+ 
+   const resource = await deleteResourceOriginal(
+-    resourceId
++    resourceId,
++    getResourceActor(req)
+   );
+ 
+   res.status(200).json({
+     success: true,
+-    message:
+-      "Original resource file deleted successfully.",
++    message: "Original resource file deleted successfully.",
+     data: resource,
+   });
+ }
+ 
+ /**
+  * ============================================================
+- * ADMIN - DELETE ENTIRE RESOURCE
++ * ADMIN / CLASS REP - DELETE ENTIRE RESOURCE
+  * ============================================================
+- *
+- * Deletes the original storage file and the database record.
+  */
+ 
+ export async function deleteResourceController(
+@@ -292,10 +316,13 @@ export async function deleteResourceController(
+ ) {
+   const resourceId = getParam(req, "id");
+ 
+-  await deleteResource(resourceId);
++  await deleteResource(
++    resourceId,
++    getResourceActor(req)
++  );
+ 
+   res.status(200).json({
+     success: true,
+     message: "Academic resource deleted successfully.",
+   });
+-}
+\ No newline at end of file
++}
+diff --git a/backend/src/modules/resources/resource.routes.ts b/backend/src/modules/resources/resource.routes.ts
+index f937c40..fb046dc 100644
+--- a/backend/src/modules/resources/resource.routes.ts
++++ b/backend/src/modules/resources/resource.routes.ts
+@@ -1,3 +1,4 @@
++
+ import { Router } from "express";
+ 
+ import {
+@@ -16,7 +17,7 @@ import {
+ 
+ import { authMiddleware } from "../auth/auth.middleware";
+ 
+-import { requirePlatformRole } from "../../middleware/authorization.middleware";
++import { requireAnyRole } from "../../middleware/authorization.middleware";
+ 
+ import { resourceUpload } from "../../middleware/resource-upload.middleware";
+ import { requireResourceFile } from "../../middleware/require-resource-file.middleware";
+@@ -35,17 +36,36 @@ const router = Router();
+ 
+ /**
+  * ============================================================
+- * ADMIN - CREATE RESOURCE
++ * RESOURCE MANAGEMENT AUTHORIZATION
+  * ============================================================
+  *
+- * Supports:
+- * - DIGITAL PDF
+- * - IMAGE
++ * ADMIN:
++ * - Full resource management access.
++ *
++ * SUPER_ADMIN:
++ * - Automatically permitted by requireAnyRole.
++ *
++ * CLASS_REP:
++ * - Permitted at route level.
++ * - Class ownership is enforced inside resource.service.ts.
+  */
++
++const requireResourceManagementRole = requireAnyRole({
++  platformRoles: ["ADMIN"],
++  organizationRoles: ["CLASS_REP"],
++});
++
++/**
++ * ============================================================
++ * CREATE RESOURCE
++ * ADMIN / CLASS_REP
++ * ============================================================
++ */
++
+ router.post(
+   "/",
+   authMiddleware,
+-  requirePlatformRole("ADMIN"),
++  requireResourceManagementRole,
+   resourceUpload.single("file"),
+   requireResourceFile,
+   validate(createResourceSchema),
+@@ -54,17 +74,18 @@ router.post(
+ 
+ /**
+  * ============================================================
+- * ADMIN - GET ALL RESOURCES
++ * GET ALL MANAGED RESOURCES
++ * ADMIN / CLASS_REP
+  * ============================================================
+  *
+- * Returns:
+- * - Published resources
+- * - Unpublished resources
++ * Admins see all resources.
++ * Class Reps see only their assigned class's resources.
+  */
++
+ router.get(
+   "/",
+   authMiddleware,
+-  requirePlatformRole("ADMIN"),
++  requireResourceManagementRole,
+   asyncHandler(getResourcesController)
+ );
+ 
+@@ -72,9 +93,8 @@ router.get(
+  * ============================================================
+  * STUDENT - GET PUBLISHED RESOURCES
+  * ============================================================
+- *
+- * Only student-safe digital data is returned.
+  */
++
+ router.get(
+   "/published",
+   authMiddleware,
+@@ -86,6 +106,7 @@ router.get(
+  * STUDENT - GET ONE PUBLISHED RESOURCE
+  * ============================================================
+  */
++
+ router.get(
+   "/published/:id",
+   authMiddleware,
+@@ -95,46 +116,45 @@ router.get(
+ 
+ /**
+  * ============================================================
+- * ADMIN - GET RESOURCE BY ID
++ * GET RESOURCE BY ID
++ * ADMIN / CLASS_REP
+  * ============================================================
+- *
+- * Admin can see the complete resource including
+- * original file information.
+  */
++
+ router.get(
+   "/:id",
+   authMiddleware,
+-  requirePlatformRole("ADMIN"),
++  requireResourceManagementRole,
+   validate(resourceIdParamsSchema, "params"),
+   asyncHandler(getResourceByIdController)
+ );
+ 
+ /**
+  * ============================================================
+- * ADMIN - PROCESS OCR
++ * PROCESS OCR
++ * ADMIN / CLASS_REP
+  * ============================================================
+- *
+- * Only IMAGE resources can be processed.
+  */
++
+ router.post(
+   "/:id/ocr",
+   authMiddleware,
+-  requirePlatformRole("ADMIN"),
++  requireResourceManagementRole,
+   validate(resourceIdParamsSchema, "params"),
+   asyncHandler(processResourceOcrController)
+ );
+ 
+ /**
+  * ============================================================
+- * ADMIN - UPDATE OCR / DIGITAL TEXT
++ * UPDATE EXTRACTED TEXT
++ * ADMIN / CLASS_REP
+  * ============================================================
+- *
+- * Allows an admin to correct OCR output before publishing.
+  */
++
+ router.patch(
+   "/:id/text",
+   authMiddleware,
+-  requirePlatformRole("ADMIN"),
++  requireResourceManagementRole,
+   validate(resourceIdParamsSchema, "params"),
+   validate(updateResourceTextSchema),
+   asyncHandler(updateResourceTextController)
+@@ -142,58 +162,62 @@ router.patch(
+ 
+ /**
+  * ============================================================
+- * ADMIN - PUBLISH RESOURCE
++ * PUBLISH RESOURCE
++ * ADMIN / CLASS_REP
+  * ============================================================
+  */
++
+ router.patch(
+   "/:id/publish",
+   authMiddleware,
+-  requirePlatformRole("ADMIN"),
++  requireResourceManagementRole,
+   validate(resourceIdParamsSchema, "params"),
+   asyncHandler(publishResourceController)
+ );
+ 
+ /**
+  * ============================================================
+- * ADMIN - UNPUBLISH RESOURCE
++ * UNPUBLISH RESOURCE
++ * ADMIN / CLASS_REP
+  * ============================================================
+  */
++
+ router.patch(
+   "/:id/unpublish",
+   authMiddleware,
+-  requirePlatformRole("ADMIN"),
++  requireResourceManagementRole,
+   validate(resourceIdParamsSchema, "params"),
+   asyncHandler(unpublishResourceController)
+ );
+ 
+ /**
+  * ============================================================
+- * ADMIN - DELETE ORIGINAL SOURCE
++ * DELETE ORIGINAL IMAGE
++ * ADMIN / CLASS_REP
+  * ============================================================
+- *
+- * Keeps the AcademicResource and digital version.
+  */
++
+ router.delete(
+   "/:id/original",
+   authMiddleware,
+-  requirePlatformRole("ADMIN"),
++  requireResourceManagementRole,
+   validate(resourceIdParamsSchema, "params"),
+   asyncHandler(deleteResourceOriginalController)
+ );
+ 
+ /**
+  * ============================================================
+- * ADMIN - DELETE ENTIRE RESOURCE
++ * DELETE ENTIRE RESOURCE
++ * ADMIN / CLASS_REP
+  * ============================================================
+- *
+- * Deletes both the original source and database record.
+  */
++
+ router.delete(
+   "/:id",
+   authMiddleware,
+-  requirePlatformRole("ADMIN"),
++  requireResourceManagementRole,
+   validate(resourceIdParamsSchema, "params"),
+   asyncHandler(deleteResourceController)
+ );
+ 
+-export default router;
+\ No newline at end of file
++export default router;
+diff --git a/backend/src/modules/resources/resource.service.ts b/backend/src/modules/resources/resource.service.ts
+index ebc5578..621a36b 100644
+--- a/backend/src/modules/resources/resource.service.ts
++++ b/backend/src/modules/resources/resource.service.ts
+@@ -1,13 +1,30 @@
++
+ import cloudinary from "../../lib/cloudinary";
+ import { prisma } from "../../lib/prisma";
+ import { AppError } from "../../utils/AppError";
++
+ import {
+   ResourceSourceType,
+   ResourceType,
++  ResourceProcessingStatus,
+ } from "../../generated/prisma/client";
++import { enqueueResourceProcessing } from "../../queues/resource-processing.queue";
++// ============================================================
++// TYPES
++// ============================================================
+ 
+-interface CreateResourceInput {
++export interface ResourceActor {
+   userId: string;
++  platformRole: "USER" | "ADMIN" | "SUPER_ADMIN";
++  organizationRoles: (
++    | "STUDENT"
++    | "CLASS_REP"
++    | "CLUB_LEADER"
++    | "TREASURER"
++  )[];
++}
++
++interface CreateResourceInput extends ResourceActor {
+   title: string;
+   description?: string;
+   resourceType: ResourceType;
+@@ -18,14 +35,119 @@ interface CreateResourceInput {
+   file: Express.Multer.File;
+ }
+ 
++interface ResourceFilters {
++  unitId?: string;
++  resourceType?: ResourceType;
++  published?: boolean;
++}
++
++// ============================================================
++// AUTHORIZATION HELPERS
++// ============================================================
++
++/**
++ * ADMIN and SUPER_ADMIN have unrestricted resource access.
++ *
++ * CLASS_REP can manage resources belonging only to
++ * their assigned class.
++ */
++function isAdministrator(actor: ResourceActor): boolean {
++  return (
++    actor.platformRole === "ADMIN" ||
++    actor.platformRole === "SUPER_ADMIN"
++  );
++}
++
++function isClassRepresentative(actor: ResourceActor): boolean {
++  return (
++    actor.platformRole !== "ADMIN" &&
++    actor.platformRole !== "SUPER_ADMIN" &&
++    actor.organizationRoles.includes("CLASS_REP")
++  );
++}
++
++/**
++ * Ensure that the authenticated user is allowed
++ * to manage academic resources.
++ */
++function assertCanManageResources(actor: ResourceActor) {
++  if (
++    !isAdministrator(actor) &&
++    !isClassRepresentative(actor)
++  ) {
++    throw new AppError(
++      "You do not have permission to manage academic resources.",
++      403,
++      "RESOURCE_MANAGEMENT_FORBIDDEN"
++    );
++  }
++}
++
+ /**
+- * ============================================================
+- * CREATE RESOURCE
+- * ============================================================
++ * Build the resource ownership filter for Class Reps.
++ *
++ * Ownership relationship:
++ *
++ * User -> ClassList -> Unit -> AcademicResource
+  */
++function getResourceOwnershipFilter(actor: ResourceActor) {
++  if (!isClassRepresentative(actor)) {
++    return {};
++  }
++
++  return {
++    unit: {
++      is: {
++        classList: {
++          is: {
++            representativeId: actor.userId,
++          },
++        },
++      },
++    },
++  };
++}
++
++/**
++ * Verify that a resource exists and belongs to the
++ * authenticated representative's assigned class.
++ *
++ * Returning 404 for resources belonging to other classes
++ * prevents representatives from discovering their existence.
++ */
++export async function assertResourceAccess(
++  resourceId: string,
++  actor: ResourceActor
++) {
++  assertCanManageResources(actor);
++
++  const resource = await prisma.academicResource.findFirst({
++    where: {
++      id: resourceId,
++      ...getResourceOwnershipFilter(actor),
++    },
++    select: {
++      id: true,
++    },
++  });
++
++  if (!resource) {
++    throw new AppError(
++      "Resource not found.",
++      404,
++      "RESOURCE_NOT_FOUND"
++    );
++  }
++}
++
++// ============================================================
++// CREATE RESOURCE
++// ============================================================
+ 
+ export async function createResource({
+   userId,
++  platformRole,
++  organizationRoles,
+   title,
+   description,
+   resourceType,
+@@ -35,8 +157,32 @@ export async function createResource({
+   semester,
+   file,
+ }: CreateResourceInput) {
++  const actor: ResourceActor = {
++    userId,
++    platformRole,
++    organizationRoles,
++  };
++
++  assertCanManageResources(actor);
++
++  // ----------------------------------------------------------
++  // Verify unit and its class ownership
++  // ----------------------------------------------------------
++
+   const unit = await prisma.unit.findUnique({
+-    where: { id: unitId },
++    where: {
++      id: unitId,
++    },
++    include: {
++      classList: {
++        select: {
++          id: true,
++          representativeId: true,
++          academicYearId: true,
++          semester: true,
++        },
++      },
++    },
+   });
+ 
+   if (!unit) {
+@@ -47,8 +193,42 @@ export async function createResource({
+     );
+   }
+ 
++  // A Class Rep cannot upload resources to another class.
++  if (
++    isClassRepresentative(actor) &&
++    unit.classList.representativeId !== userId
++  ) {
++    throw new AppError(
++      "You can only upload resources for your assigned class.",
++      403,
++      "RESOURCE_CLASS_ACCESS_FORBIDDEN"
++    );
++  }
++
++  // ----------------------------------------------------------
++  // Validate academic year and semester
++  // ----------------------------------------------------------
++
++  if (unit.classList.academicYearId !== academicYearId) {
++    throw new AppError(
++      "The selected academic year does not belong to this unit's class.",
++      400,
++      "RESOURCE_ACADEMIC_YEAR_MISMATCH"
++    );
++  }
++
++  if (unit.classList.semester !== semester) {
++    throw new AppError(
++      "The selected semester does not match this unit's class.",
++      400,
++      "RESOURCE_SEMESTER_MISMATCH"
++    );
++  }
++
+   const academicYear = await prisma.academicYear.findUnique({
+-    where: { id: academicYearId },
++    where: {
++      id: academicYearId,
++    },
+   });
+ 
+   if (!academicYear) {
+@@ -59,9 +239,10 @@ export async function createResource({
+     );
+   }
+ 
+-  /*
+-   * DIGITAL resources currently use PDF files.
+-   */
++  // ----------------------------------------------------------
++  // Validate uploaded file
++  // ----------------------------------------------------------
++
+   if (
+     sourceType === ResourceSourceType.DIGITAL &&
+     file.mimetype !== "application/pdf"
+@@ -73,9 +254,6 @@ export async function createResource({
+     );
+   }
+ 
+-  /*
+-   * IMAGE resources must actually be images.
+-   */
+   if (
+     sourceType === ResourceSourceType.IMAGE &&
+     !file.mimetype.startsWith("image/")
+@@ -87,11 +265,19 @@ export async function createResource({
+     );
+   }
+ 
++  // ----------------------------------------------------------
++  // Upload original file to Cloudinary
++  // ----------------------------------------------------------
++
+   const uploadResult = await uploadResourceToCloudinary(
+     file,
+     sourceType
+   );
+ 
++  // ----------------------------------------------------------
++  // Create database record
++  // ----------------------------------------------------------
++
+   const resource = await prisma.academicResource.create({
+     data: {
+       title,
+@@ -108,12 +294,17 @@ export async function createResource({
+       originalPublicId: uploadResult.public_id,
+       originalUrl: uploadResult.secure_url,
+ 
++      originalFileSize: file.size,
++      mimeType: file.mimetype,
++
++      processingStatus:
++        sourceType === ResourceSourceType.DIGITAL
++          ? ResourceProcessingStatus.PENDING
++          : ResourceProcessingStatus.READY,
++
+       uploadedById: userId,
+ 
+-      /*
+-       * Every newly uploaded resource requires
+-       * admin review before students can see it.
+-       */
++      // Resources require review before publication.
+       published: false,
+     },
+ 
+@@ -123,14 +314,43 @@ export async function createResource({
+     },
+   });
+ 
++  // ----------------------------------------------------------
++  // Queue PDF processing
++  // ----------------------------------------------------------
++
++  if (sourceType === ResourceSourceType.DIGITAL) {
++    try {
++      await enqueueResourceProcessing(resource.id);
++
++      console.log(
++        `[Resource Queue] Resource ${resource.id} successfully queued.`
++      );
++    } catch (error) {
++      const message =
++        error instanceof Error
++          ? error.message
++          : "Failed to enqueue resource processing.";
++
++      console.error(
++        `[Resource Queue] Failed to enqueue ${resource.id}:`,
++        message
++      );
++
++      // Keep the resource PENDING.
++      // A temporary Redis failure does not mean PDF processing failed.
++    }
++  }
++
++  // ----------------------------------------------------------
++  // Return created resource
++  // ----------------------------------------------------------
++
+   return resource;
+ }
+ 
+-/**
+- * ============================================================
+- * CLOUDINARY UPLOAD
+- * ============================================================
+- */
++// ============================================================
++// CLOUDINARY UPLOAD
++// ============================================================
+ 
+ function uploadResourceToCloudinary(
+   file: Express.Multer.File,
+@@ -179,34 +399,42 @@ function uploadResourceToCloudinary(
+   });
+ }
+ 
++// ============================================================
++// GET ALL MANAGED RESOURCES
++// ============================================================
++
+ /**
+- * ============================================================
+- * ADMIN - GET ALL RESOURCES
+- * ============================================================
++ * ADMIN:
++ * Returns resources across all classes.
++ *
++ * CLASS_REP:
++ * Returns resources belonging only to their assigned class.
+  *
+- * Admins can see both published and unpublished resources.
++ * Both can see published and unpublished resources.
+  */
++export async function getResources(
++  options: ResourceFilters,
++  actor: ResourceActor
++) {
++  assertCanManageResources(actor);
+ 
+-export async function getResources(options?: {
+-  unitId?: string;
+-  resourceType?: ResourceType;
+-  published?: boolean;
+-}) {
+   return prisma.academicResource.findMany({
+     where: {
+-      ...(options?.unitId
++      ...getResourceOwnershipFilter(actor),
++
++      ...(options.unitId
+         ? {
+             unitId: options.unitId,
+           }
+         : {}),
+ 
+-      ...(options?.resourceType
++      ...(options.resourceType
+         ? {
+             resourceType: options.resourceType,
+           }
+         : {}),
+ 
+-      ...(options?.published !== undefined
++      ...(options.published !== undefined
+         ? {
+             published: options.published,
+           }
+@@ -224,18 +452,16 @@ export async function getResources(options?: {
+   });
+ }
+ 
+-/**
+- * ============================================================
+- * ADMIN - GET RESOURCE BY ID
+- * ============================================================
+- *
+- * Admins can see the complete resource, including
+- * the original file information and extracted text.
+- */
++// ============================================================
++// GET RESOURCE BY ID - MANAGEMENT
++// ============================================================
+ 
+ export async function getResourceById(
+-  resourceId: string
++  resourceId: string,
++  actor: ResourceActor
+ ) {
++  await assertResourceAccess(resourceId, actor);
++
+   const resource = await prisma.academicResource.findUnique({
+     where: {
+       id: resourceId,
+@@ -258,21 +484,20 @@ export async function getResourceById(
+   return resource;
+ }
+ 
++// ============================================================
++// STUDENT - GET PUBLISHED RESOURCES
++// ============================================================
++
+ /**
+- * ============================================================
+- * STUDENT - GET PUBLISHED RESOURCES
+- * ============================================================
++ * Students only receive published resources.
+  *
+- * IMPORTANT:
+- * Students never receive:
++ * IMAGE resources:
++ * - Return extracted digital text.
++ * - Never return original image URLs or public IDs.
+  *
+- * - originalPublicId
+- * - originalUrl
+- * - originalFileName
+- *
+- * for IMAGE resources.
++ * DIGITAL resources:
++ * - Return the student-facing PDF URL.
+  */
+-
+ export async function getPublishedResources(options?: {
+   unitId?: string;
+   resourceType?: ResourceType;
+@@ -307,11 +532,9 @@ export async function getPublishedResources(options?: {
+   return resources.map(toStudentResource);
+ }
+ 
+-/**
+- * ============================================================
+- * STUDENT - GET ONE PUBLISHED RESOURCE
+- * ============================================================
+- */
++// ============================================================
++// STUDENT - GET ONE PUBLISHED RESOURCE
++// ============================================================
+ 
+ export async function getPublishedResourceById(
+   resourceId: string
+@@ -339,19 +562,9 @@ export async function getPublishedResourceById(
+   return toStudentResource(resource);
+ }
+ 
+-/**
+- * ============================================================
+- * STUDENT RESOURCE TRANSFORMATION
+- * ============================================================
+- *
+- * DIGITAL:
+- * Student receives the digital PDF URL.
+- *
+- * IMAGE:
+- * Student receives ONLY the extracted digital text.
+- *
+- * The original image is never returned.
+- */
++// ============================================================
++// STUDENT RESOURCE TRANSFORMATION
++// ============================================================
+ 
+ function toStudentResource(resource: {
+   id: string;
+@@ -406,10 +619,7 @@ function toStudentResource(resource: {
+     academicYear: resource.academicYear,
+     semester: resource.semester,
+ 
+-    /*
+-     * For DIGITAL resources the uploaded PDF itself
+-     * is the student-facing digital resource.
+-     */
++    // DIGITAL resources use their uploaded PDF.
+     digitalUrl: resource.originalUrl,
+     fileName: resource.originalFileName,
+ 
+@@ -420,15 +630,25 @@ function toStudentResource(resource: {
+   };
+ }
+ 
+-/**
+- * ============================================================
+- * PUBLISH RESOURCE
+- * ============================================================
+- */
++// ============================================================
++// PUBLISH RESOURCE
++// ============================================================
++
+ 
+ export async function publishResource(
+-  resourceId: string
++  resourceId: string,
++  actor: ResourceActor
+ ) {
++  // ----------------------------------------------------------
++  // Verify resource access
++  // ----------------------------------------------------------
++
++  await assertResourceAccess(resourceId, actor);
++
++  // ----------------------------------------------------------
++  // Fetch resource
++  // ----------------------------------------------------------
++
+   const resource = await prisma.academicResource.findUnique({
+     where: {
+       id: resourceId,
+@@ -443,10 +663,23 @@ export async function publishResource(
+     );
+   }
+ 
+-  /*
+-   * IMAGE resources cannot be published until OCR
+-   * has produced digital text.
+-   */
++  // ----------------------------------------------------------
++  // Validate processing status
++  // ----------------------------------------------------------
++
++  // DIGITAL resources must finish PDF processing first.
++  if (
++    resource.sourceType === ResourceSourceType.DIGITAL &&
++    resource.processingStatus !== ResourceProcessingStatus.READY
++  ) {
++    throw new AppError(
++      "This PDF resource is still being processed or has failed processing. It cannot be published yet.",
++      400,
++      "RESOURCE_NOT_READY_FOR_PUBLICATION"
++    );
++  }
++
++  // IMAGE resources require reviewed OCR text.
+   if (resource.sourceType === ResourceSourceType.IMAGE) {
+     if (!resource.extractedText?.trim()) {
+       throw new AppError(
+@@ -457,6 +690,10 @@ export async function publishResource(
+     }
+   }
+ 
++  // ----------------------------------------------------------
++  // Publish resource
++  // ----------------------------------------------------------
++
+   return prisma.academicResource.update({
+     where: {
+       id: resourceId,
+@@ -468,28 +705,16 @@ export async function publishResource(
+   });
+ }
+ 
+-/**
+- * ============================================================
+- * UNPUBLISH RESOURCE
+- * ============================================================
+- */
++
++// ============================================================
++// UNPUBLISH RESOURCE
++// ============================================================
+ 
+ export async function unpublishResource(
+-  resourceId: string
++  resourceId: string,
++  actor: ResourceActor
+ ) {
+-  const resource = await prisma.academicResource.findUnique({
+-    where: {
+-      id: resourceId,
+-    },
+-  });
+-
+-  if (!resource) {
+-    throw new AppError(
+-      "Resource not found.",
+-      404,
+-      "RESOURCE_NOT_FOUND"
+-    );
+-  }
++  await assertResourceAccess(resourceId, actor);
+ 
+   return prisma.academicResource.update({
+     where: {
+@@ -502,16 +727,17 @@ export async function unpublishResource(
+   });
+ }
+ 
+-/**
+- * ============================================================
+- * UPDATE OCR / DIGITAL TEXT
+- * ============================================================
+- */
++// ============================================================
++// UPDATE OCR / DIGITAL TEXT
++// ============================================================
+ 
+ export async function updateResourceText(
+   resourceId: string,
+-  extractedText: string
++  extractedText: string,
++  actor: ResourceActor
+ ) {
++  await assertResourceAccess(resourceId, actor);
++
+   const resource = await prisma.academicResource.findUnique({
+     where: {
+       id: resourceId,
+@@ -550,27 +776,22 @@ export async function updateResourceText(
+     data: {
+       extractedText: extractedText.trim(),
+ 
+-      /*
+-       * Any modification requires another admin review
+-       * before the resource becomes visible.
+-       */
++      // Changes require another review before publication.
+       published: false,
+     },
+   });
+ }
+ 
+-/**
+- * ============================================================
+- * DELETE ORIGINAL SOURCE ONLY
+- * ============================================================
+- *
+- * The AcademicResource database record remains.
+- *
+- * This is useful after an IMAGE resource has been
+- * successfully converted into its digital version.
+- */
++// ============================================================
++// DELETE ORIGINAL SOURCE ONLY
++// ============================================================
++
++export async function deleteResourceOriginal(
++  resourceId: string,
++  actor: ResourceActor
++) {
++  await assertResourceAccess(resourceId, actor);
+ 
+-export async function deleteResourceOriginal(resourceId: string) {
+   const resource = await prisma.academicResource.findUnique({
+     where: {
+       id: resourceId,
+@@ -585,10 +806,7 @@ export async function deleteResourceOriginal(resourceId: string) {
+     );
+   }
+ 
+-  // For DIGITAL resources, the original PDF is the
+-  // student-facing digital resource itself.
+-  //
+-  // Deleting it would make the published resource unusable.
++  // The original PDF is the student-facing digital file.
+   if (resource.sourceType === ResourceSourceType.DIGITAL) {
+     throw new AppError(
+       "The original file of a digital resource cannot be deleted because it is the student-facing digital version.",
+@@ -597,7 +815,6 @@ export async function deleteResourceOriginal(resourceId: string) {
+     );
+   }
+ 
+-  // At this point the resource must be an IMAGE resource.
+   if (!resource.originalPublicId) {
+     throw new AppError(
+       "Original file does not exist.",
+@@ -629,6 +846,7 @@ export async function deleteResourceOriginal(resourceId: string) {
+     where: {
+       id: resourceId,
+     },
++
+     data: {
+       originalFileName: null,
+       originalPublicId: null,
+@@ -637,20 +855,16 @@ export async function deleteResourceOriginal(resourceId: string) {
+   });
+ }
+ 
+-/**
+- * ============================================================
+- * DELETE ENTIRE RESOURCE
+- * ============================================================
+- *
+- * Deletes:
+- *
+- * 1. Original Cloudinary file
+- * 2. AcademicResource database record
+- */
++// ============================================================
++// DELETE ENTIRE RESOURCE
++// ============================================================
+ 
+ export async function deleteResource(
+-  resourceId: string
++  resourceId: string,
++  actor: ResourceActor
+ ) {
++  await assertResourceAccess(resourceId, actor);
++
+   const resource = await prisma.academicResource.findUnique({
+     where: {
+       id: resourceId,
+@@ -665,6 +879,7 @@ export async function deleteResource(
+     );
+   }
+ 
++  // Delete the Cloudinary file first, if one exists.
+   if (resource.originalPublicId) {
+     const destroyResult = await cloudinary.uploader.destroy(
+       resource.originalPublicId,
+@@ -695,4 +910,4 @@ export async function deleteResource(
+       id: resourceId,
+     },
+   });
+-}
+\ No newline at end of file
++}
+diff --git a/backend/src/modules/timetable/timetable.controller.ts b/backend/src/modules/timetable/timetable.controller.ts
+index e35b960..ceeb35d 100644
+--- a/backend/src/modules/timetable/timetable.controller.ts
++++ b/backend/src/modules/timetable/timetable.controller.ts
+@@ -48,7 +48,7 @@ export async function getClassTimetableController(
+   const classListId = getParam(req, "classListId");
+ 
+   const timetable = await getClassTimetable(
+-    req.user!.id,
++    req.user!,
+     classListId,
+   );
+ 
+@@ -171,7 +171,7 @@ export async function getClassExamTimetableController(
+   const classListId = getParam(req, "classListId");
+ 
+   const timetable = await getClassExamTimetable(
+-    req.user!.id,
++    req.user!,
+     classListId,
+   );
+ 
+diff --git a/backend/src/modules/timetable/timetable.service.ts b/backend/src/modules/timetable/timetable.service.ts
+index 2d6cabf..b61caf1 100644
+--- a/backend/src/modules/timetable/timetable.service.ts
++++ b/backend/src/modules/timetable/timetable.service.ts
+@@ -12,7 +12,7 @@ import {
+   UpdateExamEntryInput,
+   UpdateTimetableEntryInput,
+ } from "./timetable.types";
+-
++import type { AuthenticatedUser } from "../auth/auth.types";
+ // ============================================================
+ // DAY AND TIME HELPERS
+ // ============================================================
+@@ -112,6 +112,76 @@ async function isSuperAdmin(userId: string): Promise<boolean> {
+   return user?.platformRole === PlatformRole.SUPER_ADMIN;
+ }
+ 
++
++async function authorizeClassScheduleAccess(
++  authenticatedUser: AuthenticatedUser,
++  classListId: string,
++  deniedMessage: string,
++  deniedCode: string,
++) {
++  const userId = authenticatedUser.id;
++
++  if (!userId) {
++    throw new AppError(
++      "Authenticated user ID is missing.",
++      401,
++      "AUTHENTICATION_REQUIRED",
++    );
++  }
++
++  const isAdmin =
++    authenticatedUser.platformRole === "SUPER_ADMIN";
++
++  const [student, classList] = await Promise.all([
++    prisma.studentProfile.findUnique({
++      where: {
++        userId: userId,
++      },
++      select: {
++        eligibleStudent: {
++          select: {
++            classListId: true,
++          },
++        },
++      },
++    }),
++
++    prisma.classList.findUnique({
++      where: {
++        id: classListId,
++      },
++      select: {
++        id: true,
++        representativeId: true,
++      },
++    }),
++  ]);
++
++  if (!classList) {
++    throw new AppError(
++      "Class list not found.",
++      404,
++      "CLASS_LIST_NOT_FOUND",
++    );
++  }
++
++  const isClassRep =
++    classList.representativeId === userId;
++
++  const isStudent =
++    student?.eligibleStudent.classListId === classListId;
++
++  if (!isAdmin && !isClassRep && !isStudent) {
++    throw new AppError(
++      deniedMessage,
++      403,
++      deniedCode,
++    );
++  }
++
++  return classList;
++}
++
+ async function verifyClassRepresentative(
+   userId: string,
+   classListId: string,
+@@ -217,51 +287,17 @@ export async function createTimetableEntry(
+ // GET FULL CLASS TIMETABLE
+ // ============================================================
+ 
++
+ export async function getClassTimetable(
+-  userId: string,
++  authenticatedUser: AuthenticatedUser,
+   classListId: string,
+ ) {
+-  const student = await prisma.studentProfile.findUnique({
+-    where: { userId },
+-    select: {
+-      eligibleStudent: {
+-        select: {
+-          classListId: true,
+-        },
+-      },
+-    },
+-  });
+-
+-  const classList = await prisma.classList.findUnique({
+-    where: { id: classListId },
+-    select: {
+-      id: true,
+-      representativeId: true,
+-    },
+-  });
+-
+-  if (!classList) {
+-    throw new AppError(
+-      "Class list not found.",
+-      404,
+-      "CLASS_LIST_NOT_FOUND",
+-    );
+-  }
+-
+-  const isClassRep = classList.representativeId === userId;
+-
+-  const isStudent =
+-    student?.eligibleStudent.classListId === classListId;
+-
+-  const isAdmin = await isSuperAdmin(userId);
+-
+-  if (!isAdmin && !isClassRep && !isStudent) {
+-    throw new AppError(
+-      "You do not have access to this class timetable.",
+-      403,
+-      "TIMETABLE_ACCESS_DENIED",
+-    );
+-  }
++  await authorizeClassScheduleAccess(
++    authenticatedUser,
++    classListId,
++    "You do not have access to this class timetable.",
++    "TIMETABLE_ACCESS_DENIED",
++  );
+ 
+   const entries = await prisma.timetableEntry.findMany({
+     where: { classListId },
+@@ -286,6 +322,7 @@ export async function getClassTimetable(
+   }));
+ }
+ 
++
+ // ============================================================
+ // GET TODAY'S PERSONAL TIMETABLE
+ // ============================================================
+@@ -673,52 +710,17 @@ function getExamDisplayStatus(entry: {
+ // GET FULL CLASS EXAM TIMETABLE
+ // ============================================================
+ 
++
+ export async function getClassExamTimetable(
+-  userId: string,
++  authenticatedUser: AuthenticatedUser,
+   classListId: string,
+ ) {
+-  const student = await prisma.studentProfile.findUnique({
+-    where: { userId },
+-    select: {
+-      eligibleStudent: {
+-        select: {
+-          classListId: true,
+-        },
+-      },
+-    },
+-  });
+-
+-  const classList = await prisma.classList.findUnique({
+-    where: { id: classListId },
+-    select: {
+-      id: true,
+-      representativeId: true,
+-    },
+-  });
+-
+-  if (!classList) {
+-    throw new AppError(
+-      "Class list not found.",
+-      404,
+-      "CLASS_LIST_NOT_FOUND",
+-    );
+-  }
+-
+-  const isClassRep =
+-    classList.representativeId === userId;
+-
+-  const isStudent =
+-    student?.eligibleStudent.classListId === classListId;
+-
+-  const isAdmin = await isSuperAdmin(userId);
+-
+-  if (!isAdmin && !isClassRep && !isStudent) {
+-    throw new AppError(
+-      "You do not have access to this exam timetable.",
+-      403,
+-      "EXAM_TIMETABLE_ACCESS_DENIED",
+-    );
+-  }
++  await authorizeClassScheduleAccess(
++    authenticatedUser,
++    classListId,
++    "You do not have access to this exam timetable.",
++    "EXAM_TIMETABLE_ACCESS_DENIED",
++  );
+ 
+   const entries = await prisma.examEntry.findMany({
+     where: { classListId },
+@@ -743,6 +745,7 @@ export async function getClassExamTimetable(
+   }));
+ }
+ 
++
+ // ============================================================
+ // GET TODAY'S PERSONAL EXAMS
+ // ============================================================
+diff --git a/backend/src/server.ts b/backend/src/server.ts
+index d53b2b2..b6b9184 100644
+--- a/backend/src/server.ts
++++ b/backend/src/server.ts
+@@ -1,11 +1,31 @@
+ 
++
+ import "dotenv/config";
++
+ import app from "./app";
+ import { prisma } from "./lib/prisma";
+-import { ensureDefaultSettings } from "./modules/settings/settings.service";
++
++import {
++  ensureDefaultSettings,
++} from "./modules/settings/settings.service";
++
++import {
++  startResourceProcessingWorker,
++  closeResourceProcessingWorker,
++} from "./workers/resource-processing.worker";
++
++import {
++  closeResourceProcessingQueue,
++} from "./queues/resource-processing.queue";
+ 
+ const PORT = Number(process.env.PORT) || 5000;
+ 
++const ENABLE_RESOURCE_WORKER =
++  process.env.ENABLE_RESOURCE_WORKER === "true";
++
++let server: ReturnType<typeof app.listen> | null = null;
++let shuttingDown = false;
++
+ async function startServer() {
+   try {
+     await prisma.$connect();
+@@ -16,16 +36,77 @@ async function startServer() {
+ 
+     console.log("Default system settings initialized");
+ 
+-    app.listen(PORT, "0.0.0.0", () => {
+-      console.log(`Engineering Hub API running on port ${PORT}`);
++    // Start BullMQ only when explicitly enabled.
++    if (ENABLE_RESOURCE_WORKER) {
++      await startResourceProcessingWorker();
++
++      console.log("PDF background processing enabled.");
++    } else {
++      console.log("PDF background processing disabled.");
++    }
++
++    server = app.listen(PORT, "0.0.0.0", () => {
++      console.log(
++        `Engineering Hub API running on port ${PORT}`
++      );
+     });
++
+   } catch (error) {
+-    console.error("Failed to initialize the server:", error);
++    console.error(
++      "Failed to initialize the server:",
++      error
++    );
++
++    await closeResourceProcessingWorker().catch(
++      () => undefined
++    );
++
++    await closeResourceProcessingQueue().catch(
++      () => undefined
++    );
++
++    await prisma.$disconnect().catch(
++      () => undefined
++    );
++
++    process.exit(1);
++  }
++}
++
++async function shutdown(signal: string) {
++  if (shuttingDown) return;
++
++  shuttingDown = true;
++
++  console.log(`Received ${signal}. Shutting down API...`);
++
++  try {
++    if (server) {
++      await new Promise<void>((resolve, reject) => {
++        server!.close((error) => {
++          if (error) reject(error);
++          else resolve();
++        });
++      });
++    }
++
++    await closeResourceProcessingWorker();
++
++    await closeResourceProcessingQueue();
++
++    await prisma.$disconnect();
+ 
+-    await prisma.$disconnect().catch(() => undefined);
++    console.log("Engineering Hub API shut down successfully.");
+ 
++    process.exit(0);
++
++  } catch (error) {
++    console.error("API shutdown error:", error);
+     process.exit(1);
+   }
+ }
+ 
++process.on("SIGTERM", () => void shutdown("SIGTERM"));
++process.on("SIGINT", () => void shutdown("SIGINT"));
++
+ void startServer();

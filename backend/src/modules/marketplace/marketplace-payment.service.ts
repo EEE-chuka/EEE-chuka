@@ -331,15 +331,13 @@ export async function processDarajaCallback(
 // GET ADVERTISEMENT PAYMENT STATUS
 // =====================================================
 
+
 export async function getAdvertisementPaymentStatus(
   productId: string,
   sellerId: string
 ) {
   const product = await prisma.product.findFirst({
-    where: {
-      id: productId,
-      sellerId,
-    },
+    where: { id: productId, sellerId },
     select: {
       id: true,
       status: true,
@@ -355,6 +353,7 @@ export async function getAdvertisementPaymentStatus(
           status: true,
           method: true,
           phoneNumber: true,
+          checkoutRequestId: true,
           paidAt: true,
           createdAt: true,
         },
@@ -366,11 +365,68 @@ export async function getAdvertisementPaymentStatus(
     throw new AppError("Product not found.", 404);
   }
 
+  let payment = product.advertisementPayments[0] ?? null;
+
+  // Only query Daraja when a pending request has had time to complete.
+  const canQueryDaraja =
+    payment?.status === AdvertisementPaymentStatus.PENDING &&
+    Boolean(payment.checkoutRequestId) &&
+    Date.now() - payment.createdAt.getTime() >= 90_000;
+
+  if (canQueryDaraja && payment?.checkoutRequestId) {
+    try {
+      const queryResult = await queryStkPush(payment.checkoutRequestId);
+
+      const resultCode = Number(queryResult.ResultCode);
+
+      // A non-zero result means the transaction was not completed.
+      // Do not change the database for an inconclusive query response.
+      if (
+        queryResult.ResponseCode === "0" &&
+        queryResult.ResultCode !== undefined &&
+        Number.isFinite(resultCode) &&
+        resultCode !== 0
+      ) {
+        await prisma.advertisementPayment.updateMany({
+          where: {
+            id: payment.id,
+            status: AdvertisementPaymentStatus.PENDING,
+          },
+          data: {
+            status: AdvertisementPaymentStatus.FAILED,
+          },
+        });
+
+        payment = {
+          ...payment,
+          status: AdvertisementPaymentStatus.FAILED,
+        };
+      }
+    } catch (error) {
+      // A failed Daraja query must not incorrectly change payment status.
+      console.error(
+        "[Marketplace Payment] Daraja status query failed:",
+        error
+      );
+    }
+  }
+
   return {
     productId: product.id,
     productStatus: product.status,
     publishedAt: product.publishedAt,
     expiresAt: product.expiresAt,
-    payment: product.advertisementPayments[0] ?? null,
+    payment: payment
+      ? {
+          id: payment.id,
+          amount: payment.amount,
+          currency: payment.currency,
+          status: payment.status,
+          method: payment.method,
+          phoneNumber: payment.phoneNumber,
+          paidAt: payment.paidAt,
+          createdAt: payment.createdAt,
+        }
+      : null,
   };
 }

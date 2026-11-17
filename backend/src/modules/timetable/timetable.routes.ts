@@ -1,3 +1,4 @@
+
 import { Router } from "express";
 
 import {
@@ -17,10 +18,6 @@ import {
 } from "./timetable.controller";
 
 import { authMiddleware } from "../auth/auth.middleware";
-
-import {
-  requireOrganizationRole,
-} from "../../middleware/authorization.middleware";
 
 import { validate } from "../../middleware/validate.middleware";
 
@@ -42,43 +39,30 @@ const router = Router();
 // CLASS TIMETABLE
 // ============================================================
 
-// ------------------------------------------------------------
-// TODAY
-// ------------------------------------------------------------
-
+// TODAY'S PERSONAL TIMETABLE
 router.get(
   "/today",
   authMiddleware,
   asyncHandler(getTodayTimetableController),
 );
 
-// ------------------------------------------------------------
 // FULL CLASS TIMETABLE
-// ------------------------------------------------------------
-
 router.get(
   "/class/:classListId",
   authMiddleware,
   asyncHandler(getClassTimetableController),
 );
 
-// ------------------------------------------------------------
 // CREATE TIMETABLE ENTRY
-// CLASS REPRESENTATIVE ONLY
-// ------------------------------------------------------------
-
+// Authorization is enforced in the service using MANAGE_TIMETABLE.
 router.post(
   "/",
   authMiddleware,
-  requireOrganizationRole("CLASS_REP"),
   validate(createTimetableEntrySchema),
   asyncHandler(createTimetableEntryController),
 );
 
-// ------------------------------------------------------------
 // GET SINGLE TIMETABLE ENTRY
-// ------------------------------------------------------------
-
 router.get(
   "/:id",
   authMiddleware,
@@ -86,29 +70,21 @@ router.get(
   asyncHandler(getTimetableEntryController),
 );
 
-// ------------------------------------------------------------
 // UPDATE TIMETABLE ENTRY
-// CLASS REPRESENTATIVE ONLY
-// ------------------------------------------------------------
-
+// Authorization is enforced in the service using MANAGE_TIMETABLE.
 router.patch(
   "/:id",
   authMiddleware,
-  requireOrganizationRole("CLASS_REP"),
   validate(timetableEntryIdParamsSchema, "params"),
   validate(updateTimetableEntrySchema),
   asyncHandler(updateTimetableEntryController),
 );
 
-// ------------------------------------------------------------
 // DELETE TIMETABLE ENTRY
-// CLASS REPRESENTATIVE ONLY
-// ------------------------------------------------------------
-
+// Authorization is enforced in the service using MANAGE_TIMETABLE.
 router.delete(
   "/:id",
   authMiddleware,
-  requireOrganizationRole("CLASS_REP"),
   validate(timetableEntryIdParamsSchema, "params"),
   asyncHandler(deleteTimetableEntryController),
 );
@@ -117,43 +93,30 @@ router.delete(
 // EXAM TIMETABLE
 // ============================================================
 
-// ------------------------------------------------------------
-// TODAY'S EXAMS
-// ------------------------------------------------------------
-
+// TODAY'S PERSONAL EXAMS
 router.get(
   "/exams/today",
   authMiddleware,
   asyncHandler(getTodayExamsController),
 );
 
-// ------------------------------------------------------------
-// FULL EXAM TIMETABLE
-// ------------------------------------------------------------
-
+// FULL CLASS EXAM TIMETABLE
 router.get(
   "/exams/class/:classListId",
   authMiddleware,
   asyncHandler(getClassExamTimetableController),
 );
 
-// ------------------------------------------------------------
 // CREATE EXAM ENTRY
-// CLASS REPRESENTATIVE ONLY
-// ------------------------------------------------------------
-
+// Authorization is enforced in the service using MANAGE_EXAMS.
 router.post(
   "/exams",
   authMiddleware,
-  requireOrganizationRole("CLASS_REP"),
   validate(createExamEntrySchema),
   asyncHandler(createExamEntryController),
 );
 
-// ------------------------------------------------------------
 // GET SINGLE EXAM ENTRY
-// ------------------------------------------------------------
-
 router.get(
   "/exams/:id",
   authMiddleware,
@@ -161,29 +124,21 @@ router.get(
   asyncHandler(getExamEntryController),
 );
 
-// ------------------------------------------------------------
 // UPDATE EXAM ENTRY
-// CLASS REPRESENTATIVE ONLY
-// ------------------------------------------------------------
-
+// Authorization is enforced in the service using MANAGE_EXAMS.
 router.patch(
   "/exams/:id",
   authMiddleware,
-  requireOrganizationRole("CLASS_REP"),
   validate(examEntryIdParamsSchema, "params"),
   validate(updateExamEntrySchema),
   asyncHandler(updateExamEntryController),
 );
 
-// ------------------------------------------------------------
 // DELETE EXAM ENTRY
-// CLASS REPRESENTATIVE ONLY
-// ------------------------------------------------------------
-
+// Authorization is enforced in the service using MANAGE_EXAMS.
 router.delete(
   "/exams/:id",
   authMiddleware,
-  requireOrganizationRole("CLASS_REP"),
   validate(examEntryIdParamsSchema, "params"),
   asyncHandler(deleteExamEntryController),
 );

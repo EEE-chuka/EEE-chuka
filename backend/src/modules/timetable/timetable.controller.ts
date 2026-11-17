@@ -1,3 +1,4 @@
+
 import { Response } from "express";
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { getParam } from "../../utils/getParam";
@@ -18,7 +19,7 @@ import {
 } from "./timetable.service";
 
 // ============================================================
-// CREATE
+// CREATE TIMETABLE ENTRY
 // ============================================================
 
 export async function createTimetableEntryController(
@@ -26,7 +27,7 @@ export async function createTimetableEntryController(
   res: Response,
 ) {
   const entry = await createTimetableEntry(
-    req.user!.id,
+    req.user!,
     req.body,
   );
 
@@ -48,7 +49,7 @@ export async function getClassTimetableController(
   const classListId = getParam(req, "classListId");
 
   const timetable = await getClassTimetable(
-    req.user!.id,
+    req.user!,
     classListId,
   );
 
@@ -59,7 +60,7 @@ export async function getClassTimetableController(
 }
 
 // ============================================================
-// GET TODAY'S TIMETABLE
+// GET TODAY'S PERSONAL TIMETABLE
 // ============================================================
 
 export async function getTodayTimetableController(
@@ -77,7 +78,7 @@ export async function getTodayTimetableController(
 }
 
 // ============================================================
-// GET SINGLE ENTRY
+// GET SINGLE TIMETABLE ENTRY
 // ============================================================
 
 export async function getTimetableEntryController(
@@ -87,7 +88,7 @@ export async function getTimetableEntryController(
   const entryId = getParam(req, "id");
 
   const entry = await getTimetableEntry(
-    req.user!.id,
+    req.user!,
     entryId,
   );
 
@@ -98,7 +99,7 @@ export async function getTimetableEntryController(
 }
 
 // ============================================================
-// UPDATE
+// UPDATE TIMETABLE ENTRY
 // ============================================================
 
 export async function updateTimetableEntryController(
@@ -108,7 +109,7 @@ export async function updateTimetableEntryController(
   const entryId = getParam(req, "id");
 
   const entry = await updateTimetableEntry(
-    req.user!.id,
+    req.user!,
     entryId,
     req.body,
   );
@@ -121,7 +122,7 @@ export async function updateTimetableEntryController(
 }
 
 // ============================================================
-// DELETE
+// DELETE TIMETABLE ENTRY
 // ============================================================
 
 export async function deleteTimetableEntryController(
@@ -131,7 +132,7 @@ export async function deleteTimetableEntryController(
   const entryId = getParam(req, "id");
 
   await deleteTimetableEntry(
-    req.user!.id,
+    req.user!,
     entryId,
   );
 
@@ -140,8 +141,9 @@ export async function deleteTimetableEntryController(
     message: "Timetable entry deleted successfully.",
   });
 }
+
 // ============================================================
-// CREATE EXAM
+// CREATE EXAM ENTRY
 // ============================================================
 
 export async function createExamEntryController(
@@ -149,7 +151,7 @@ export async function createExamEntryController(
   res: Response,
 ) {
   const entry = await createExamEntry(
-    req.user!.id,
+    req.user!,
     req.body,
   );
 
@@ -161,7 +163,7 @@ export async function createExamEntryController(
 }
 
 // ============================================================
-// GET FULL EXAM TIMETABLE
+// GET FULL CLASS EXAM TIMETABLE
 // ============================================================
 
 export async function getClassExamTimetableController(
@@ -171,7 +173,7 @@ export async function getClassExamTimetableController(
   const classListId = getParam(req, "classListId");
 
   const timetable = await getClassExamTimetable(
-    req.user!.id,
+    req.user!,
     classListId,
   );
 
@@ -182,7 +184,7 @@ export async function getClassExamTimetableController(
 }
 
 // ============================================================
-// GET TODAY'S EXAMS
+// GET TODAY'S PERSONAL EXAMS
 // ============================================================
 
 export async function getTodayExamsController(
@@ -200,7 +202,7 @@ export async function getTodayExamsController(
 }
 
 // ============================================================
-// GET SINGLE EXAM
+// GET SINGLE EXAM ENTRY
 // ============================================================
 
 export async function getExamEntryController(
@@ -210,7 +212,7 @@ export async function getExamEntryController(
   const entryId = getParam(req, "id");
 
   const entry = await getExamEntry(
-    req.user!.id,
+    req.user!,
     entryId,
   );
 
@@ -221,7 +223,7 @@ export async function getExamEntryController(
 }
 
 // ============================================================
-// UPDATE EXAM
+// UPDATE EXAM ENTRY
 // ============================================================
 
 export async function updateExamEntryController(
@@ -231,7 +233,7 @@ export async function updateExamEntryController(
   const entryId = getParam(req, "id");
 
   const entry = await updateExamEntry(
-    req.user!.id,
+    req.user!,
     entryId,
     req.body,
   );
@@ -244,7 +246,7 @@ export async function updateExamEntryController(
 }
 
 // ============================================================
-// DELETE EXAM
+// DELETE EXAM ENTRY
 // ============================================================
 
 export async function deleteExamEntryController(
@@ -254,7 +256,7 @@ export async function deleteExamEntryController(
   const entryId = getParam(req, "id");
 
   await deleteExamEntry(
-    req.user!.id,
+    req.user!,
     entryId,
   );
 

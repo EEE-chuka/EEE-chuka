@@ -1,13 +1,31 @@
+
+import type { AuthenticatedUser } from "../auth/auth.types";
+import { loadClassAccessContext } from "../auth/class-access.service";
 import cloudinary from "../../lib/cloudinary";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
+
 import {
   ResourceSourceType,
   ResourceType,
 } from "../../generated/prisma/client";
 
-interface CreateResourceInput {
+// ============================================================
+// TYPES
+// ============================================================
+
+export interface ResourceActor {
   userId: string;
+  platformRole: "USER" | "ADMIN" | "SUPER_ADMIN";
+  organizationRoles: (
+    | "STUDENT"
+    | "CLASS_REP"
+    | "CLUB_LEADER"
+    | "TREASURER"
+  )[];
+}
+
+interface CreateResourceInput extends ResourceActor {
   title: string;
   description?: string;
   resourceType: ResourceType;
@@ -18,14 +36,134 @@ interface CreateResourceInput {
   file: Express.Multer.File;
 }
 
+interface ResourceFilters {
+  unitId?: string;
+  resourceType?: ResourceType;
+  published?: boolean;
+}
+
+// ============================================================
+// AUTHORIZATION HELPERS
+// ============================================================
+function isAdministrator(actor: ResourceActor): boolean {
+  return (
+    actor.platformRole === "ADMIN" ||
+    actor.platformRole === "SUPER_ADMIN"
+  );
+}
+
+function toAuthenticatedUser(
+  actor: ResourceActor
+): AuthenticatedUser {
+  return {
+    id: actor.userId,
+    platformRole: actor.platformRole,
+    organizationRoles: actor.organizationRoles,
+  };
+}
 /**
- * ============================================================
- * CREATE RESOURCE
- * ============================================================
+ * ADMIN and SUPER_ADMIN have unrestricted resource access.
+ *
+ * CLASS_REP can manage resources belonging only to
+ * their assigned class.
+// ============================================================
+// AUTHORIZATION HELPERS
+// ============================================================
+
+function isAdministrator(actor: ResourceActor): boolean {
+  return (
+    actor.platformRole === "ADMIN" ||
+    actor.platformRole === "SUPER_ADMIN"
+  );
+}
+
+function toAuthenticatedUser(
+  actor: ResourceActor
+): AuthenticatedUser {
+  return {
+    id: actor.userId,
+    platformRole: actor.platformRole,
+    organizationRoles: actor.organizationRoles,
+  };
+}
+
+/**
+ * Verify that the actor can manage resources belonging
+ * to the specified class.
+ *
+ * ADMIN and SUPER_ADMIN retain unrestricted access.
+ * Main Class Reps have full access to their own class.
+ * Assistants require MANAGE_RESOURCES.
  */
+async function assertCanManageClassResources(
+  actor: ResourceActor,
+  classListId: string
+) {
+  if (isAdministrator(actor)) {
+    return;
+  }
+
+  const access = await loadClassAccessContext(
+    toAuthenticatedUser(actor),
+    classListId
+  );
+
+  if (
+    !access.isMainRepresentative &&
+    !access.permissions.includes("MANAGE_RESOURCES")
+  ) {
+    throw new AppError(
+      "You do not have permission to manage resources for this class.",
+      403,
+      "RESOURCE_MANAGEMENT_FORBIDDEN"
+    );
+  }
+}
+
+/**
+ * Verify that a resource belongs to a class the actor
+ * is authorized to manage.
+ */
+export async function assertResourceAccess(
+  resourceId: string,
+  actor: ResourceActor
+) {
+  const resource = await prisma.academicResource.findUnique({
+    where: {
+      id: resourceId,
+    },
+    select: {
+      id: true,
+      unit: {
+        select: {
+          classListId: true,
+        },
+      },
+    },
+  });
+
+  if (!resource) {
+    throw new AppError(
+      "Resource not found.",
+      404,
+      "RESOURCE_NOT_FOUND"
+    );
+  }
+
+  await assertCanManageClassResources(
+    actor,
+    resource.unit.classListId
+  );
+}
+
+// ============================================================
+// CREATE RESOURCE
+// ============================================================
 
 export async function createResource({
   userId,
+  platformRole,
+  organizationRoles,
   title,
   description,
   resourceType,
@@ -35,8 +173,32 @@ export async function createResource({
   semester,
   file,
 }: CreateResourceInput) {
+  const actor: ResourceActor = {
+    userId,
+    platformRole,
+    organizationRoles,
+  };
+
+  
+
+  // ----------------------------------------------------------
+  // Verify unit and its class ownership
+  // ----------------------------------------------------------
+
   const unit = await prisma.unit.findUnique({
-    where: { id: unitId },
+    where: {
+      id: unitId,
+    },
+    include: {
+      classList: {
+        select: {
+          id: true,
+          representativeId: true,
+          academicYearId: true,
+          semester: true,
+        },
+      },
+    },
   });
 
   if (!unit) {
@@ -47,8 +209,38 @@ export async function createResource({
     );
   }
 
+  await assertCanManageClassResources(
+  actor,
+  unit.classList.id
+);
+
+  // A Class Rep cannot upload resources to another class.
+  
+
+  // ----------------------------------------------------------
+  // Validate academic year and semester
+  // ----------------------------------------------------------
+
+  if (unit.classList.academicYearId !== academicYearId) {
+    throw new AppError(
+      "The selected academic year does not belong to this unit's class.",
+      400,
+      "RESOURCE_ACADEMIC_YEAR_MISMATCH"
+    );
+  }
+
+  if (unit.classList.semester !== semester) {
+    throw new AppError(
+      "The selected semester does not match this unit's class.",
+      400,
+      "RESOURCE_SEMESTER_MISMATCH"
+    );
+  }
+
   const academicYear = await prisma.academicYear.findUnique({
-    where: { id: academicYearId },
+    where: {
+      id: academicYearId,
+    },
   });
 
   if (!academicYear) {
@@ -59,9 +251,10 @@ export async function createResource({
     );
   }
 
-  /*
-   * DIGITAL resources currently use PDF files.
-   */
+  // ----------------------------------------------------------
+  // Validate uploaded file
+  // ----------------------------------------------------------
+
   if (
     sourceType === ResourceSourceType.DIGITAL &&
     file.mimetype !== "application/pdf"
@@ -73,9 +266,6 @@ export async function createResource({
     );
   }
 
-  /*
-   * IMAGE resources must actually be images.
-   */
   if (
     sourceType === ResourceSourceType.IMAGE &&
     !file.mimetype.startsWith("image/")
@@ -87,10 +277,18 @@ export async function createResource({
     );
   }
 
+  // ----------------------------------------------------------
+  // Upload original file to Cloudinary
+  // ----------------------------------------------------------
+
   const uploadResult = await uploadResourceToCloudinary(
     file,
     sourceType
   );
+
+  // ----------------------------------------------------------
+  // Create database record
+  // ----------------------------------------------------------
 
   const resource = await prisma.academicResource.create({
     data: {
@@ -108,12 +306,12 @@ export async function createResource({
       originalPublicId: uploadResult.public_id,
       originalUrl: uploadResult.secure_url,
 
+      originalFileSize: file.size,
+      mimeType: file.mimetype,
+
       uploadedById: userId,
 
-      /*
-       * Every newly uploaded resource requires
-       * admin review before students can see it.
-       */
+      // Resources require review before publication.
       published: false,
     },
 
@@ -126,11 +324,10 @@ export async function createResource({
   return resource;
 }
 
-/**
- * ============================================================
- * CLOUDINARY UPLOAD
- * ============================================================
- */
+// ============================================================
+// CLOUDINARY UPLOAD
+// ============================================================
+
 
 function uploadResourceToCloudinary(
   file: Express.Multer.File,
@@ -147,11 +344,9 @@ function uploadResourceToCloudinary(
 
     const stream = cloudinary.uploader.upload_stream(
       {
-        resource_type:
-          sourceType === ResourceSourceType.IMAGE
-            ? "image"
-            : "raw",
-
+        // Both PDFs and images use Cloudinary's image resource type.
+        // This allows PDFs to be delivered through PDF-compatible URLs.
+        resource_type: "image",
         folder,
       },
 
@@ -179,37 +374,36 @@ function uploadResourceToCloudinary(
   });
 }
 
+
+// ============================================================
+// GET ALL MANAGED RESOURCES
+// ============================================================
+
 /**
- * ============================================================
- * ADMIN - GET ALL RESOURCES
- * ============================================================
+ * ADMIN:
+ * Returns resources across all classes.
  *
- * Admins can see both published and unpublished resources.
+ * CLASS_REP:
+ * Returns resources belonging only to their assigned class.
+ *
+ * Both can see published and unpublished resources.
  */
-
-export async function getResources(options?: {
-  unitId?: string;
-  resourceType?: ResourceType;
-  published?: boolean;
-}) {
-  return prisma.academicResource.findMany({
+export async function getResources(
+  options: ResourceFilters,
+  actor: ResourceActor
+) {
+  const resources = await prisma.academicResource.findMany({
     where: {
-      ...(options?.unitId
-        ? {
-            unitId: options.unitId,
-          }
+      ...(options.unitId
+        ? { unitId: options.unitId }
         : {}),
 
-      ...(options?.resourceType
-        ? {
-            resourceType: options.resourceType,
-          }
+      ...(options.resourceType
+        ? { resourceType: options.resourceType }
         : {}),
 
-      ...(options?.published !== undefined
-        ? {
-            published: options.published,
-          }
+      ...(options.published !== undefined
+        ? { published: options.published }
         : {}),
     },
 
@@ -222,20 +416,59 @@ export async function getResources(options?: {
       createdAt: "desc",
     },
   });
+
+  // Administrators can see resources across all classes.
+  if (isAdministrator(actor)) {
+    return resources;
+  }
+
+  // Filter resources according to class-specific permissions.
+  const accessibleClassIds = new Set<string>();
+
+  const classListIds = [
+    ...new Set(
+      resources.map((resource) => resource.unit.classListId)
+    ),
+  ];
+
+  for (const classListId of classListIds) {
+    try {
+      await assertCanManageClassResources(
+        actor,
+        classListId
+      );
+
+      accessibleClassIds.add(classListId);
+    } catch (error) {
+      if (
+        error instanceof AppError &&
+        (
+          error.statusCode === 403 ||
+          error.statusCode === 404
+        )
+      ) {
+        continue;
+      }
+
+      throw error;
+    }
+  }
+
+  return resources.filter((resource) =>
+    accessibleClassIds.has(resource.unit.classListId)
+  );
 }
 
-/**
- * ============================================================
- * ADMIN - GET RESOURCE BY ID
- * ============================================================
- *
- * Admins can see the complete resource, including
- * the original file information and extracted text.
- */
+// ============================================================
+// GET RESOURCE BY ID - MANAGEMENT
+// ============================================================
 
 export async function getResourceById(
-  resourceId: string
+  resourceId: string,
+  actor: ResourceActor
 ) {
+  await assertResourceAccess(resourceId, actor);
+
   const resource = await prisma.academicResource.findUnique({
     where: {
       id: resourceId,
@@ -258,28 +491,121 @@ export async function getResourceById(
   return resource;
 }
 
-/**
- * ============================================================
- * STUDENT - GET PUBLISHED RESOURCES
- * ============================================================
- *
- * IMPORTANT:
- * Students never receive:
- *
- * - originalPublicId
- * - originalUrl
- * - originalFileName
- *
- * for IMAGE resources.
- */
 
-export async function getPublishedResources(options?: {
-  unitId?: string;
-  resourceType?: ResourceType;
-}) {
+// ============================================================
+// STUDENT RESOURCE AUTHORIZATION
+// ============================================================
+
+/**
+ * Resolve the authenticated student's approved class list.
+ *
+ * Required conditions:
+ * - Student profile must be ACTIVE.
+ * - Eligible student record must be ELIGIBLE.
+ * - Class list must be APPROVED.
+ */
+async function getStudentClassListId(
+  userId: string
+): Promise<string> {
+  const studentProfile = await prisma.studentProfile.findUnique({
+    where: {
+      userId,
+    },
+
+    select: {
+      status: true,
+
+      eligibleStudent: {
+        select: {
+          eligibilityStatus: true,
+
+          classList: {
+            select: {
+              id: true,
+              status: true,
+            },
+          },
+        },
+      },
+    },
+  });
+
+  if (!studentProfile) {
+    throw new AppError(
+      "Student profile not found.",
+      403,
+      "STUDENT_PROFILE_REQUIRED"
+    );
+  }
+
+  if (studentProfile.status !== "ACTIVE") {
+    throw new AppError(
+      "Your student account is not active.",
+      403,
+      "STUDENT_ACCOUNT_INACTIVE"
+    );
+  }
+
+  if (
+    studentProfile.eligibleStudent.eligibilityStatus !==
+    "ELIGIBLE"
+  ) {
+    throw new AppError(
+      "Your student eligibility is not active.",
+      403,
+      "STUDENT_NOT_ELIGIBLE"
+    );
+  }
+
+  const classList =
+    studentProfile.eligibleStudent.classList;
+
+  if (classList.status !== "APPROVED") {
+    throw new AppError(
+      "Your class list has not been approved.",
+      403,
+      "STUDENT_CLASS_NOT_APPROVED"
+    );
+  }
+
+  return classList.id;
+}
+
+// ============================================================
+// STUDENT - GET PUBLISHED RESOURCES
+// ============================================================
+
+/**
+ * Returns published resources belonging only to
+ * the authenticated student's approved class.
+ *
+ * IMAGE resources:
+ * - Return extracted OCR text only.
+ * - Never expose the original Cloudinary URL.
+ * - Never expose the original Cloudinary public ID.
+ *
+ * DIGITAL resources:
+ * - Return the direct Cloudinary PDF URL.
+ * - The browser loads the PDF directly from Cloudinary.
+ */
+export async function getPublishedResources(
+  userId: string,
+  options?: {
+    unitId?: string;
+    resourceType?: ResourceType;
+  }
+) {
+  const classListId = await getStudentClassListId(userId);
+
   const resources = await prisma.academicResource.findMany({
     where: {
       published: true,
+
+      unit: {
+        is: {
+          classListId,
+        },
+      },
 
       ...(options?.unitId
         ? {
@@ -307,19 +633,26 @@ export async function getPublishedResources(options?: {
   return resources.map(toStudentResource);
 }
 
-/**
- * ============================================================
- * STUDENT - GET ONE PUBLISHED RESOURCE
- * ============================================================
- */
+// ============================================================
+// STUDENT - GET ONE PUBLISHED RESOURCE
+// ============================================================
 
 export async function getPublishedResourceById(
-  resourceId: string
+  resourceId: string,
+  userId: string
 ) {
+  const classListId = await getStudentClassListId(userId);
+
   const resource = await prisma.academicResource.findFirst({
     where: {
       id: resourceId,
       published: true,
+
+      unit: {
+        is: {
+          classListId,
+        },
+      },
     },
 
     include: {
@@ -339,19 +672,9 @@ export async function getPublishedResourceById(
   return toStudentResource(resource);
 }
 
-/**
- * ============================================================
- * STUDENT RESOURCE TRANSFORMATION
- * ============================================================
- *
- * DIGITAL:
- * Student receives the digital PDF URL.
- *
- * IMAGE:
- * Student receives ONLY the extracted digital text.
- *
- * The original image is never returned.
- */
+// ============================================================
+// STUDENT RESOURCE TRANSFORMATION
+// ============================================================
 
 function toStudentResource(resource: {
   id: string;
@@ -372,6 +695,7 @@ function toStudentResource(resource: {
   unit: unknown;
   academicYear: unknown;
 }) {
+  // IMAGE resources expose OCR text only.
   if (resource.sourceType === ResourceSourceType.IMAGE) {
     return {
       id: resource.id,
@@ -394,6 +718,7 @@ function toStudentResource(resource: {
     };
   }
 
+  // DIGITAL resources expose the direct Cloudinary PDF URL.
   return {
     id: resource.id,
     title: resource.title,
@@ -406,10 +731,6 @@ function toStudentResource(resource: {
     academicYear: resource.academicYear,
     semester: resource.semester,
 
-    /*
-     * For DIGITAL resources the uploaded PDF itself
-     * is the student-facing digital resource.
-     */
     digitalUrl: resource.originalUrl,
     fileName: resource.originalFileName,
 
@@ -420,15 +741,25 @@ function toStudentResource(resource: {
   };
 }
 
-/**
- * ============================================================
- * PUBLISH RESOURCE
- * ============================================================
- */
+
+// ============================================================
+// PUBLISH RESOURCE
+// ============================================================
 
 export async function publishResource(
-  resourceId: string
+  resourceId: string,
+  actor: ResourceActor
 ) {
+  // ----------------------------------------------------------
+  // Verify resource access
+  // ----------------------------------------------------------
+
+  await assertResourceAccess(resourceId, actor);
+
+  // ----------------------------------------------------------
+  // Fetch resource
+  // ----------------------------------------------------------
+
   const resource = await prisma.academicResource.findUnique({
     where: {
       id: resourceId,
@@ -443,10 +774,7 @@ export async function publishResource(
     );
   }
 
-  /*
-   * IMAGE resources cannot be published until OCR
-   * has produced digital text.
-   */
+  // IMAGE resources require reviewed OCR text.
   if (resource.sourceType === ResourceSourceType.IMAGE) {
     if (!resource.extractedText?.trim()) {
       throw new AppError(
@@ -456,6 +784,10 @@ export async function publishResource(
       );
     }
   }
+
+  // ----------------------------------------------------------
+  // Publish resource
+  // ----------------------------------------------------------
 
   return prisma.academicResource.update({
     where: {
@@ -468,28 +800,15 @@ export async function publishResource(
   });
 }
 
-/**
- * ============================================================
- * UNPUBLISH RESOURCE
- * ============================================================
- */
+// ============================================================
+// UNPUBLISH RESOURCE
+// ============================================================
 
 export async function unpublishResource(
-  resourceId: string
+  resourceId: string,
+  actor: ResourceActor
 ) {
-  const resource = await prisma.academicResource.findUnique({
-    where: {
-      id: resourceId,
-    },
-  });
-
-  if (!resource) {
-    throw new AppError(
-      "Resource not found.",
-      404,
-      "RESOURCE_NOT_FOUND"
-    );
-  }
+  await assertResourceAccess(resourceId, actor);
 
   return prisma.academicResource.update({
     where: {
@@ -502,16 +821,17 @@ export async function unpublishResource(
   });
 }
 
-/**
- * ============================================================
- * UPDATE OCR / DIGITAL TEXT
- * ============================================================
- */
+// ============================================================
+// UPDATE OCR / DIGITAL TEXT
+// ============================================================
 
 export async function updateResourceText(
   resourceId: string,
-  extractedText: string
+  extractedText: string,
+  actor: ResourceActor
 ) {
+  await assertResourceAccess(resourceId, actor);
+
   const resource = await prisma.academicResource.findUnique({
     where: {
       id: resourceId,
@@ -550,27 +870,22 @@ export async function updateResourceText(
     data: {
       extractedText: extractedText.trim(),
 
-      /*
-       * Any modification requires another admin review
-       * before the resource becomes visible.
-       */
+      // Changes require another review before publication.
       published: false,
     },
   });
 }
 
-/**
- * ============================================================
- * DELETE ORIGINAL SOURCE ONLY
- * ============================================================
- *
- * The AcademicResource database record remains.
- *
- * This is useful after an IMAGE resource has been
- * successfully converted into its digital version.
- */
+// ============================================================
+// DELETE ORIGINAL SOURCE ONLY
+// ============================================================
 
-export async function deleteResourceOriginal(resourceId: string) {
+export async function deleteResourceOriginal(
+  resourceId: string,
+  actor: ResourceActor
+) {
+  await assertResourceAccess(resourceId, actor);
+
   const resource = await prisma.academicResource.findUnique({
     where: {
       id: resourceId,
@@ -585,10 +900,7 @@ export async function deleteResourceOriginal(resourceId: string) {
     );
   }
 
-  // For DIGITAL resources, the original PDF is the
-  // student-facing digital resource itself.
-  //
-  // Deleting it would make the published resource unusable.
+  // The original PDF is the student-facing digital file.
   if (resource.sourceType === ResourceSourceType.DIGITAL) {
     throw new AppError(
       "The original file of a digital resource cannot be deleted because it is the student-facing digital version.",
@@ -597,7 +909,6 @@ export async function deleteResourceOriginal(resourceId: string) {
     );
   }
 
-  // At this point the resource must be an IMAGE resource.
   if (!resource.originalPublicId) {
     throw new AppError(
       "Original file does not exist.",
@@ -629,6 +940,7 @@ export async function deleteResourceOriginal(resourceId: string) {
     where: {
       id: resourceId,
     },
+
     data: {
       originalFileName: null,
       originalPublicId: null,
@@ -637,20 +949,17 @@ export async function deleteResourceOriginal(resourceId: string) {
   });
 }
 
-/**
- * ============================================================
- * DELETE ENTIRE RESOURCE
- * ============================================================
- *
- * Deletes:
- *
- * 1. Original Cloudinary file
- * 2. AcademicResource database record
- */
+// ============================================================
+// DELETE ENTIRE RESOURCE
+// ============================================================
+
 
 export async function deleteResource(
-  resourceId: string
+  resourceId: string,
+  actor: ResourceActor
 ) {
+  await assertResourceAccess(resourceId, actor);
+
   const resource = await prisma.academicResource.findUnique({
     where: {
       id: resourceId,
@@ -666,17 +975,27 @@ export async function deleteResource(
   }
 
   if (resource.originalPublicId) {
-    const destroyResult = await cloudinary.uploader.destroy(
+    let destroyResult = await cloudinary.uploader.destroy(
       resource.originalPublicId,
       {
-        resource_type:
-          resource.sourceType === ResourceSourceType.IMAGE
-            ? "image"
-            : "raw",
-
+        resource_type: "image",
         type: "upload",
       }
     );
+
+    // Fall back to raw for PDFs uploaded before the change.
+    if (
+      destroyResult.result === "not found" &&
+      resource.sourceType === ResourceSourceType.DIGITAL
+    ) {
+      destroyResult = await cloudinary.uploader.destroy(
+        resource.originalPublicId,
+        {
+          resource_type: "raw",
+          type: "upload",
+        }
+      );
+    }
 
     if (
       destroyResult.result !== "ok" &&
@@ -696,3 +1015,4 @@ export async function deleteResource(
     },
   });
 }
+

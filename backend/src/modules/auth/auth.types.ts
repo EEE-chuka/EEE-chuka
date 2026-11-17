@@ -1,4 +1,6 @@
+
 import { Request } from "express";
+import type { ClassAssistantPermission } from "../../generated/prisma/client";
 
 export type PlatformRole =
   | "USER"
@@ -17,6 +19,15 @@ export interface AuthenticatedUser {
   organizationRoles: OrganizationRole[];
 }
 
+export interface ClassAccessContext {
+  classListId: string;
+  isSuperAdmin: boolean;
+  isMainRepresentative: boolean;
+  isAssistant: boolean;
+  permissions: ClassAssistantPermission[];
+}
+
 export interface AuthenticatedRequest extends Request {
   user?: AuthenticatedUser;
+  classAccess?: ClassAccessContext;
 }

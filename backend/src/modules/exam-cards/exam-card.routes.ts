@@ -1,3 +1,4 @@
+
 import { Router } from "express";
 
 import {
@@ -13,7 +14,6 @@ import { requireOrganizationRole } from "../../middleware/authorization.middlewa
 import { examCardUpload } from "../../middleware/exam-card-upload.middlware";
 import { requireUploadedFile } from "../../middleware/require-file.middleware";
 import { validate } from "../../middleware/validate.middleware";
-import { requireClassExamCardAccess } from "../../middleware/class-exam-card.middleware";
 
 import {
   examCardIdParamsSchema,
@@ -24,6 +24,7 @@ import { asyncHandler } from "../../utils/asyncHandler";
 
 const router = Router();
 
+// STUDENT — UPLOAD OWN EXAM CARD
 router.post(
   "/",
   authMiddleware,
@@ -33,6 +34,7 @@ router.post(
   asyncHandler(uploadExamCardController)
 );
 
+// STUDENT — GET ALL OWN EXAM CARDS
 router.get(
   "/my",
   authMiddleware,
@@ -40,14 +42,15 @@ router.get(
   asyncHandler(getMyExamCardsController)
 );
 
+// CLASS REP, AUTHORIZED ASSISTANT OR SUPER_ADMIN — GET CLASS EXAM CARDS
 router.get(
   "/class/:classListId",
   authMiddleware,
   validate(examCardClassListParamsSchema, "params"),
-  requireClassExamCardAccess,
   asyncHandler(getClassExamCardsController)
 );
 
+// STUDENT OWNER, AUTHORIZED CLASS ASSISTANT, CLASS REP OR SUPER_ADMIN — DOWNLOAD
 router.get(
   "/:id/download",
   authMiddleware,
@@ -55,7 +58,7 @@ router.get(
   asyncHandler(getExamCardDownloadUrlController)
 );
 
-// STUDENT — GET ONE OF MY EXAM CARDS
+// STUDENT — GET ONE OF THEIR OWN EXAM CARDS
 router.get(
   "/:id",
   authMiddleware,

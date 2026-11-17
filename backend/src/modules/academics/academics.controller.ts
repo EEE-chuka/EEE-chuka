@@ -1,7 +1,9 @@
 
-
 import { Request, Response } from "express";
-import type { AuthenticatedRequest } from "../auth/auth.types";
+import type {
+  AuthenticatedRequest,
+  AuthenticatedUser,
+} from "../auth/auth.types";
 import { AppError } from "../../utils/AppError";
 
 import {
@@ -21,16 +23,17 @@ import {
   removeEligibleStudent,
   reviewEligibilityRemoval,
   updateStudentStatus,
+  getMyClassOverview,
 } from "./academics.service";
 
 import type {
   ClassListIdParams,
   CreateEligibleStudentInput,
   EligibleStudentIdParams,
+  EligibleStudentsUpload,
   RemovalRequestIdParams,
   StudentProfileIdParams,
   UpdateEligibleStudentInput,
-  RequestEligibilityRemovalInput,
   ReviewEligibilityRemovalInput,
   UpdateStudentStatusInput,
 } from "./academics.validator";
@@ -41,7 +44,7 @@ import type {
  * Authentication contract:
  * - authMiddleware attaches the authenticated user to req.user.
  * - Authorization middleware checks req.user.
- * - Controllers pass the user ID to services.
+ * - Controllers pass authenticated user information to services.
  * - Services enforce business rules and access permissions.
  */
 function getAuthenticatedUserId(
@@ -58,6 +61,22 @@ function getAuthenticatedUserId(
   }
 
   return userId;
+}
+
+function getAuthenticatedUser(
+  req: AuthenticatedRequest
+): AuthenticatedUser {
+  const user = req.user;
+
+  if (!user) {
+    throw new AppError(
+      "Authenticated user information is missing.",
+      401,
+      "AUTHENTICATION_REQUIRED"
+    );
+  }
+
+  return user;
 }
 
 /* =========================================================
@@ -175,15 +194,31 @@ export async function getMyClassController(
   req: Request,
   res: Response
 ): Promise<void> {
-  const representativeId = getAuthenticatedUserId(
+  const authenticatedUser = getAuthenticatedUser(
     req as AuthenticatedRequest
   );
 
-  const classList = await getMyClass(representativeId);
+  const classList = await getMyClass(authenticatedUser);
 
   res.status(200).json({
     success: true,
     data: classList,
+  });
+}
+
+export async function getMyClassOverviewController(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const authenticatedUser = getAuthenticatedUser(
+    req as AuthenticatedRequest
+  );
+
+  const overview = await getMyClassOverview(authenticatedUser);
+
+  res.status(200).json({
+    success: true,
+    data: overview,
   });
 }
 
@@ -199,11 +234,29 @@ export async function getClassListsController(
   });
 }
 
+/**
+ * Retrieves a specific class list.
+ *
+ * The authenticated user is passed to the service, where access
+ * permissions are enforced before eligible student records are returned.
+ *
+ * Access rules:
+ * - ADMIN and SUPER_ADMIN can view any class list.
+ * - Main CLASS_REP can view their own class list.
+ * - Assistants with VIEW_CLASS can view their assigned class.
+ */
 export async function getClassListByIdController(
   req: Request<ClassListIdParams>,
   res: Response
 ): Promise<void> {
-  const classList = await getClassListById(req.params.id);
+  const authenticatedUser = getAuthenticatedUser(
+    req as AuthenticatedRequest
+  );
+
+  const classList = await getClassListById(
+    req.params.id,
+    authenticatedUser
+  );
 
   res.status(200).json({
     success: true,
@@ -223,13 +276,13 @@ export async function createEligibleStudentController(
   >,
   res: Response
 ): Promise<void> {
-  const representativeId = getAuthenticatedUserId(
+  const authenticatedUser = getAuthenticatedUser(
     req as AuthenticatedRequest
   );
 
   const student = await createEligibleStudent(
     req.params.id,
-    representativeId,
+    authenticatedUser,
     req.body
   );
 
@@ -240,6 +293,18 @@ export async function createEligibleStudentController(
   });
 }
 
+/**
+ * Uploads multiple eligible students.
+ *
+ * Middleware flow:
+ * 1. Multer receives the uploaded file.
+ * 2. parseEligibleStudentsFileMiddleware parses the file.
+ * 3. validateFileData validates the parsed records.
+ * 4. Validated records are stored in res.locals.fileData.
+ * 5. This controller passes the validated records to the service.
+ *
+ * Only the main Class Rep is allowed to upload the official class list.
+ */
 export async function uploadEligibleStudentsController(
   req: Request<ClassListIdParams>,
   res: Response
@@ -248,15 +313,17 @@ export async function uploadEligibleStudentsController(
     req as AuthenticatedRequest
   );
 
-  /*
-   * Keep this property consistent with the existing
-   * parseEligibleStudentsFileMiddleware implementation.
-   */
-  const uploadData = res.locals.eligibleStudentsUpload;
+  const uploadData = res.locals.fileData as
+    | EligibleStudentsUpload
+    | undefined;
 
-  if (!uploadData) {
+  if (
+    !uploadData ||
+    !Array.isArray(uploadData) ||
+    uploadData.length === 0
+  ) {
     throw new AppError(
-      "Parsed eligible-student upload data is missing.",
+      "Parsed eligible-student upload data is missing or invalid.",
       400,
       "ELIGIBLE_STUDENT_UPLOAD_DATA_MISSING"
     );
@@ -287,13 +354,13 @@ export async function updateEligibleStudentController(
   >,
   res: Response
 ): Promise<void> {
-  const representativeId = getAuthenticatedUserId(
+  const authenticatedUser = getAuthenticatedUser(
     req as AuthenticatedRequest
   );
 
   const student = await updateEligibleStudent(
     req.params.id,
-    representativeId,
+    authenticatedUser,
     req.body
   );
 
@@ -309,21 +376,16 @@ export async function updateEligibleStudentController(
 ========================================================= */
 
 export async function removeEligibleStudentController(
-  req: Request<
-    EligibleStudentIdParams,
-    any,
-    RequestEligibilityRemovalInput
-  >,
+  req: Request<EligibleStudentIdParams>,
   res: Response
 ): Promise<void> {
-  const representativeId = getAuthenticatedUserId(
+  const authenticatedUser = getAuthenticatedUser(
     req as AuthenticatedRequest
   );
 
   const result = await removeEligibleStudent(
     req.params.id,
-    representativeId,
-    req.body
+    authenticatedUser
   );
 
   res.status(200).json({
@@ -390,3 +452,5 @@ export async function updateStudentStatusController(
     data: student,
   });
 }
+
+

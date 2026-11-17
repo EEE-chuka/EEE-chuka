@@ -1,12 +1,45 @@
+
 import { prisma } from "../../lib/prisma";
 import cloudinary from "../../lib/cloudinary";
 import { AppError } from "../../utils/AppError";
-import { ExamCardStatus } from "../../generated/prisma/client";
+import {
+  ExamCardStatus,
+} from "../../generated/prisma/client";
 import type { UploadApiResponse } from "cloudinary";
+import type { AuthenticatedUser } from "../auth/auth.types";
+import { loadClassAccessContext } from "../auth/class-access.service";
 
 interface UploadExamCardInput {
   userId: string;
   file: Express.Multer.File;
+}
+
+/**
+ * Ensure the authenticated user has permission to view
+ * exam cards belonging to a class.
+ */
+async function requireExamCardViewPermission(
+  user: AuthenticatedUser,
+  classListId: string
+) {
+  const access = await loadClassAccessContext(
+    user,
+    classListId
+  );
+
+  if (
+    !access.isSuperAdmin &&
+    !access.isMainRepresentative &&
+    !access.permissions.includes("VIEW_EXAM_CARDS")
+  ) {
+    throw new AppError(
+      "You do not have permission to view exam cards for this class.",
+      403,
+      "EXAM_CARD_ACCESS_DENIED"
+    );
+  }
+
+  return access;
 }
 
 /**
@@ -195,26 +228,14 @@ export async function getExamCardById(
 /**
  * Get all exam cards submitted for a class.
  *
- * Access to the class itself is handled by
- * requireClassExamCardAccess middleware.
+ * Access is controlled by the VIEW_EXAM_CARDS permission.
+ * Main Class Reps and Super Admins have full access.
  */
-
 export async function getClassExamCards(
+  user: AuthenticatedUser,
   classListId: string
 ) {
-  const classList = await prisma.classList.findUnique({
-    where: {
-      id: classListId,
-    },
-  });
-
-  if (!classList) {
-    throw new AppError(
-      "Class list not found.",
-      404,
-      "CLASS_LIST_NOT_FOUND"
-    );
-  }
+  await requireExamCardViewPermission(user, classListId);
 
   const examCards = await prisma.examCard.findMany({
     where: {
@@ -248,17 +269,17 @@ export async function getClassExamCards(
   }));
 }
 
-
 /**
  * Generate a short-lived secure download URL for an exam card.
  *
  * Allowed users:
  * - The student who owns the exam card
- * - The class representative of that class
+ * - Main Class Rep
+ * - Assistant with VIEW_EXAM_CARDS
  * - SUPER_ADMIN
  */
 export async function getExamCardDownloadUrl(
-  userId: string,
+  user: AuthenticatedUser,
   examCardId: string
 ) {
   const examCard = await prisma.examCard.findUnique({
@@ -273,7 +294,7 @@ export async function getExamCardDownloadUrl(
       },
       classList: {
         select: {
-          representativeId: true,
+          id: true,
         },
       },
     },
@@ -287,33 +308,12 @@ export async function getExamCardDownloadUrl(
     );
   }
 
-  const isOwner =
-    examCard.student.userId === userId;
+  const isOwner = examCard.student.userId === user.id;
 
-  const isClassRepresentative =
-    examCard.classList.representativeId === userId;
-
-  const user = await prisma.user.findUnique({
-    where: {
-      id: userId,
-    },
-    select: {
-      platformRole: true,
-    },
-  });
-
-  const isSuperAdmin =
-    user?.platformRole === "SUPER_ADMIN";
-
-  if (
-    !isOwner &&
-    !isClassRepresentative &&
-    !isSuperAdmin
-  ) {
-    throw new AppError(
-      "You do not have permission to download this exam card.",
-      403,
-      "EXAM_CARD_DOWNLOAD_DENIED"
+  if (!isOwner) {
+    await requireExamCardViewPermission(
+      user,
+      examCard.classList.id
     );
   }
 

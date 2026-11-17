@@ -1,8 +1,10 @@
+
 import { NextFunction, Request, Response } from "express";
 import { verifyToken } from "../../lib/jwt";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
 import type { AuthenticatedRequest } from "./auth.types";
+
 export async function authMiddleware(
   req: Request,
   _res: Response,
@@ -43,8 +45,14 @@ export async function authMiddleware(
       where: {
         id: payload.userId,
       },
-      include: {
-        organizationRoles: true,
+      select: {
+        id: true,
+        platformRole: true,
+        organizationRoles: {
+          select: {
+            role: true,
+          },
+        },
       },
     });
 
@@ -66,8 +74,8 @@ export async function authMiddleware(
       ),
     };
 
-    next();
+    return next();
   } catch (error) {
-    next(error);
+    return next(error);
   }
 }

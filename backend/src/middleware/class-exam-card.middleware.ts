@@ -1,3 +1,4 @@
+
 import { NextFunction, Request, Response } from "express";
 
 import { prisma } from "../lib/prisma";
@@ -27,10 +28,15 @@ export async function requireClassExamCardAccess(
     ) {
       return next();
     }
+    
+    // Support both string and array-valued route parameters.
+    const rawClassListId = req.params.classListId;
 
-    const classListId = req.params.classListId;
+    const classListId = Array.isArray(rawClassListId)
+      ? rawClassListId[0]
+      : rawClassListId;
 
-    if (Array.isArray(classListId) || !classListId) {
+    if (!classListId) {
       throw new AppError(
         "Class list ID is required.",
         400,
@@ -80,8 +86,8 @@ export async function requireClassExamCardAccess(
       );
     }
 
-    next();
+    return next();
   } catch (error) {
-    next(error);
+    return next(error);
   }
 }

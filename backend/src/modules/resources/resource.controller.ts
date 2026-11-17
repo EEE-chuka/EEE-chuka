@@ -1,7 +1,9 @@
+
 import { Response } from "express";
 
-import type { AuthenticatedRequest } from "../auth/auth.types";
+import { AuthenticatedRequest } from "../auth/auth.types";
 
+import { AppError } from "../../utils/AppError";
 import { getParam } from "../../utils/getParam";
 
 import {
@@ -15,74 +17,104 @@ import {
   updateResourceText,
   deleteResourceOriginal,
   deleteResource,
+  ResourceActor,
 } from "./resource.service";
-
 import { processResourceOcr } from "./resource-ocr.service";
+// ============================================================
+// AUTHENTICATION HELPERS
+// ============================================================
 
-/**
- * ============================================================
- * CREATE RESOURCE
- * ============================================================
- *
- * HTTP responsibility:
- * - Read request data
- * - Call service
- * - Return HTTP response
- */
+function getAuthenticatedUserId(
+  req: AuthenticatedRequest
+): string {
+  if (!req.user?.id) {
+    throw new AppError(
+      "Authentication is required.",
+      401,
+      "UNAUTHENTICATED"
+    );
+  }
+
+  return req.user.id;
+}
+
+function getResourceActor(
+  req: AuthenticatedRequest
+): ResourceActor {
+  if (!req.user) {
+    throw new AppError(
+      "Authentication is required.",
+      401,
+      "UNAUTHENTICATED"
+    );
+  }
+
+  return {
+    userId: req.user.id,
+    platformRole: req.user.platformRole,
+    organizationRoles: req.user.organizationRoles,
+  };
+}
+
+// ============================================================
+// CREATE RESOURCE
+// ============================================================
 
 export async function createResourceController(
   req: AuthenticatedRequest,
   res: Response
 ) {
+  const actor = getResourceActor(req);
+
+  if (!req.file) {
+    throw new AppError(
+      "Resource file is required.",
+      400,
+      "RESOURCE_FILE_REQUIRED"
+    );
+  }
+
   const resource = await createResource({
-    userId: req.user!.id,
-
-    title: req.body.title,
-    description: req.body.description,
-
-    resourceType: req.body.resourceType,
-    sourceType: req.body.sourceType,
-
-    unitId: req.body.unitId,
-    academicYearId: req.body.academicYearId,
-    semester: req.body.semester,
-
-    file: req.file!,
+    ...actor,
+    ...req.body,
+    file: req.file,
   });
 
   res.status(201).json({
     success: true,
-    message: "Academic resource uploaded successfully.",
     data: resource,
   });
 }
 
-/**
- * ============================================================
- * ADMIN - GET ALL RESOURCES
- * ============================================================
- */
+// ============================================================
+// GET ALL MANAGED RESOURCES
+// ============================================================
 
 export async function getResourcesController(
   req: AuthenticatedRequest,
   res: Response
 ) {
-  const resources = await getResources({
-    unitId:
-      typeof req.query.unitId === "string"
-        ? req.query.unitId
-        : undefined,
+  const actor = getResourceActor(req);
 
-    resourceType:
-      typeof req.query.resourceType === "string"
-        ? (req.query.resourceType as any)
-        : undefined,
+  const resources = await getResources(
+    {
+      unitId:
+        typeof req.query.unitId === "string"
+          ? req.query.unitId
+          : undefined,
 
-    published:
-      typeof req.query.published === "string"
-        ? req.query.published === "true"
-        : undefined,
-  });
+      resourceType:
+        typeof req.query.resourceType === "string"
+          ? (req.query.resourceType as any)
+          : undefined,
+
+      published:
+        typeof req.query.published === "string"
+          ? req.query.published === "true"
+          : undefined,
+    },
+    actor
+  );
 
   res.status(200).json({
     success: true,
@@ -90,19 +122,21 @@ export async function getResourcesController(
   });
 }
 
-/**
- * ============================================================
- * ADMIN - GET RESOURCE BY ID
- * ============================================================
- */
+// ============================================================
+// GET RESOURCE BY ID - MANAGEMENT
+// ============================================================
 
 export async function getResourceByIdController(
   req: AuthenticatedRequest,
   res: Response
 ) {
+  const actor = getResourceActor(req);
   const resourceId = getParam(req, "id");
 
-  const resource = await getResourceById(resourceId);
+  const resource = await getResourceById(
+    resourceId,
+    actor
+  );
 
   res.status(200).json({
     success: true,
@@ -110,29 +144,30 @@ export async function getResourceByIdController(
   });
 }
 
-/**
- * ============================================================
- * STUDENT - GET PUBLISHED RESOURCES
- * ============================================================
- *
- * Only student-safe digital data is returned by the service.
- */
+// ============================================================
+// STUDENT - GET PUBLISHED RESOURCES
+// ============================================================
 
 export async function getPublishedResourcesController(
   req: AuthenticatedRequest,
   res: Response
 ) {
-  const resources = await getPublishedResources({
-    unitId:
-      typeof req.query.unitId === "string"
-        ? req.query.unitId
-        : undefined,
+  const userId = getAuthenticatedUserId(req);
 
-    resourceType:
-      typeof req.query.resourceType === "string"
-        ? (req.query.resourceType as any)
-        : undefined,
-  });
+  const resources = await getPublishedResources(
+    userId,
+    {
+      unitId:
+        typeof req.query.unitId === "string"
+          ? req.query.unitId
+          : undefined,
+
+      resourceType:
+        typeof req.query.resourceType === "string"
+          ? (req.query.resourceType as any)
+          : undefined,
+    }
+  );
 
   res.status(200).json({
     success: true,
@@ -140,20 +175,20 @@ export async function getPublishedResourcesController(
   });
 }
 
-/**
- * ============================================================
- * STUDENT - GET ONE PUBLISHED RESOURCE
- * ============================================================
- */
+// ============================================================
+// STUDENT - GET ONE PUBLISHED RESOURCE
+// ============================================================
 
 export async function getPublishedResourceByIdController(
   req: AuthenticatedRequest,
   res: Response
 ) {
+  const userId = getAuthenticatedUserId(req);
   const resourceId = getParam(req, "id");
 
   const resource = await getPublishedResourceById(
-    resourceId
+    resourceId,
+    userId
   );
 
   res.status(200).json({
@@ -162,140 +197,133 @@ export async function getPublishedResourceByIdController(
   });
 }
 
-/**
- * ============================================================
- * ADMIN - PUBLISH RESOURCE
- * ============================================================
- */
-
-export async function publishResourceController(
-  req: AuthenticatedRequest,
-  res: Response
-) {
-  const resourceId = getParam(req, "id");
-
-  const resource = await publishResource(resourceId);
-
-  res.status(200).json({
-    success: true,
-    message: "Academic resource published successfully.",
-    data: resource,
-  });
-}
-
-/**
- * ============================================================
- * ADMIN - UNPUBLISH RESOURCE
- * ============================================================
- */
-
-export async function unpublishResourceController(
-  req: AuthenticatedRequest,
-  res: Response
-) {
-  const resourceId = getParam(req, "id");
-
-  const resource = await unpublishResource(resourceId);
-
-  res.status(200).json({
-    success: true,
-    message: "Academic resource unpublished successfully.",
-    data: resource,
-  });
-}
-
-/**
- * ============================================================
- * ADMIN - PROCESS OCR
- * ============================================================
- */
+// ============================================================
+// PROCESS RESOURCE OCR
+// ============================================================
 
 export async function processResourceOcrController(
   req: AuthenticatedRequest,
   res: Response
 ) {
+  const actor = getResourceActor(req);
   const resourceId = getParam(req, "id");
 
-  const resource = await processResourceOcr(resourceId);
+  const resource = await processResourceOcr(
+    resourceId,
+    actor
+  );
 
   res.status(200).json({
     success: true,
-    message:
-      "Resource OCR processing completed successfully.",
     data: resource,
   });
 }
 
-/**
- * ============================================================
- * ADMIN - UPDATE OCR / DIGITAL TEXT
- * ============================================================
- */
+// ============================================================
+// UPDATE RESOURCE TEXT
+// ============================================================
 
 export async function updateResourceTextController(
   req: AuthenticatedRequest,
   res: Response
 ) {
+  const actor = getResourceActor(req);
   const resourceId = getParam(req, "id");
 
   const resource = await updateResourceText(
     resourceId,
-    req.body.extractedText
+    req.body.extractedText,
+    actor
   );
 
   res.status(200).json({
     success: true,
-    message:
-      "Resource digital text updated successfully.",
     data: resource,
   });
 }
 
-/**
- * ============================================================
- * ADMIN - DELETE ORIGINAL SOURCE
- * ============================================================
- *
- * Deletes the original uploaded file while keeping
- * the AcademicResource record and digital version.
- */
+// ============================================================
+// PUBLISH RESOURCE
+// ============================================================
+
+export async function publishResourceController(
+  req: AuthenticatedRequest,
+  res: Response
+) {
+  const actor = getResourceActor(req);
+  const resourceId = getParam(req, "id");
+
+  const resource = await publishResource(
+    resourceId,
+    actor
+  );
+
+  res.status(200).json({
+    success: true,
+    data: resource,
+  });
+}
+
+// ============================================================
+// UNPUBLISH RESOURCE
+// ============================================================
+
+export async function unpublishResourceController(
+  req: AuthenticatedRequest,
+  res: Response
+) {
+  const actor = getResourceActor(req);
+  const resourceId = getParam(req, "id");
+
+  const resource = await unpublishResource(
+    resourceId,
+    actor
+  );
+
+  res.status(200).json({
+    success: true,
+    data: resource,
+  });
+}
+
+// ============================================================
+// DELETE ORIGINAL RESOURCE FILE
+// ============================================================
 
 export async function deleteResourceOriginalController(
   req: AuthenticatedRequest,
   res: Response
 ) {
+  const actor = getResourceActor(req);
   const resourceId = getParam(req, "id");
 
   const resource = await deleteResourceOriginal(
-    resourceId
+    resourceId,
+    actor
   );
 
   res.status(200).json({
     success: true,
-    message:
-      "Original resource file deleted successfully.",
     data: resource,
   });
 }
 
-/**
- * ============================================================
- * ADMIN - DELETE ENTIRE RESOURCE
- * ============================================================
- *
- * Deletes the original storage file and the database record.
- */
+// ============================================================
+// DELETE ENTIRE RESOURCE
+// ============================================================
 
 export async function deleteResourceController(
   req: AuthenticatedRequest,
   res: Response
 ) {
+  const actor = getResourceActor(req);
   const resourceId = getParam(req, "id");
 
-  await deleteResource(resourceId);
+  await deleteResource(resourceId, actor);
 
   res.status(200).json({
     success: true,
-    message: "Academic resource deleted successfully.",
+    message: "Resource deleted successfully.",
   });
 }
+

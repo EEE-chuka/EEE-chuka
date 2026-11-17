@@ -1,6 +1,6 @@
+
 import {
   DayOfWeek,
-  PlatformRole,
   TimetableEntryStatus,
 } from "../../generated/prisma/client";
 import { prisma } from "../../lib/prisma";
@@ -12,6 +12,8 @@ import {
   UpdateExamEntryInput,
   UpdateTimetableEntryInput,
 } from "./timetable.types";
+import type { AuthenticatedUser } from "../auth/auth.types";
+import { loadClassAccessContext } from "../auth/class-access.service";
 
 // ============================================================
 // DAY AND TIME HELPERS
@@ -88,13 +90,8 @@ function getDisplayStatus(
   const start = timeToMinutes(entry.startTime);
   const end = timeToMinutes(entry.endTime);
 
-  if (now < start) {
-    return "UPCOMING";
-  }
-
-  if (now >= start && now < end) {
-    return "ONGOING";
-  }
+  if (now < start) return "UPCOMING";
+  if (now >= start && now < end) return "ONGOING";
 
   return "COMPLETED";
 }
@@ -103,48 +100,88 @@ function getDisplayStatus(
 // AUTHORIZATION
 // ============================================================
 
-async function isSuperAdmin(userId: string): Promise<boolean> {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { platformRole: true },
-  });
-
-  return user?.platformRole === PlatformRole.SUPER_ADMIN;
-}
-
-async function verifyClassRepresentative(
-  userId: string,
+/**
+ * Allows:
+ * - Students belonging to the selected class.
+ * - Main Class Representatives.
+ * - Super Admins.
+ * - Assistants with VIEW_CLASS permission.
+ */
+async function authorizeClassScheduleAccess(
+  authenticatedUser: AuthenticatedUser,
   classListId: string,
+  deniedMessage: string,
+  deniedCode: string,
 ) {
-  const classList = await prisma.classList.findUnique({
-    where: { id: classListId },
+  const student = await prisma.studentProfile.findUnique({
+    where: {
+      userId: authenticatedUser.id,
+    },
     select: {
-      id: true,
-      representativeId: true,
+      eligibleStudent: {
+        select: {
+          classListId: true,
+        },
+      },
     },
   });
 
-  if (!classList) {
-    throw new AppError(
-      "Class list not found.",
-      404,
-      "CLASS_LIST_NOT_FOUND",
-    );
+  const isStudent =
+    student?.eligibleStudent.classListId === classListId;
+
+  if (isStudent) {
+    return;
   }
 
-  if (await isSuperAdmin(userId)) {
-    return classList;
-  }
+  const access = await loadClassAccessContext(
+    authenticatedUser,
+    classListId,
+  );
 
-  if (classList.representativeId !== userId) {
+  const canView =
+    access.isSuperAdmin ||
+    access.isMainRepresentative ||
+    access.permissions.includes("VIEW_CLASS");
+
+  if (!canView) {
     throw new AppError(
-      "You are not authorized to manage this class timetable.",
+      deniedMessage,
       403,
-      "CLASS_REPRESENTATIVE_ACCESS_DENIED",
+      deniedCode,
     );
   }
+}
 
-  return classList;
+/**
+ * Allows:
+ * - Super Admins.
+ * - Main Class Representatives.
+ * - Assistants with the required permission.
+ *
+ * Students cannot manage timetable or examination entries.
+ */
+async function requireClassManagementPermission(
+  authenticatedUser: AuthenticatedUser,
+  classListId: string,
+  permission: "MANAGE_TIMETABLE" | "MANAGE_EXAMS",
+) {
+  const access = await loadClassAccessContext(
+    authenticatedUser,
+    classListId,
+  );
+
+  const hasPermission =
+    access.isSuperAdmin ||
+    access.isMainRepresentative ||
+    access.permissions.includes(permission);
+
+  if (!hasPermission) {
+    throw new AppError(
+      `You do not have permission to ${permission === "MANAGE_TIMETABLE" ? "manage this class timetable" : "manage this class examination timetable"}.`,
+      403,
+      "CLASS_PERMISSION_DENIED",
+    );
+  }
 }
 
 // ============================================================
@@ -152,14 +189,17 @@ async function verifyClassRepresentative(
 // ============================================================
 
 export async function createTimetableEntry(
-  userId: string,
+  authenticatedUser: AuthenticatedUser,
   input: CreateTimetableEntryInput,
 ) {
   validateTimeRange(input.startTime, input.endTime);
 
-  await verifyClassRepresentative(userId, input.classListId);
+  await requireClassManagementPermission(
+    authenticatedUser,
+    input.classListId,
+    "MANAGE_TIMETABLE",
+  );
 
-  // Units now belong directly to a ClassList.
   const unit = await prisma.unit.findUnique({
     where: { id: input.unitId },
     select: {
@@ -218,50 +258,15 @@ export async function createTimetableEntry(
 // ============================================================
 
 export async function getClassTimetable(
-  userId: string,
+  authenticatedUser: AuthenticatedUser,
   classListId: string,
 ) {
-  const student = await prisma.studentProfile.findUnique({
-    where: { userId },
-    select: {
-      eligibleStudent: {
-        select: {
-          classListId: true,
-        },
-      },
-    },
-  });
-
-  const classList = await prisma.classList.findUnique({
-    where: { id: classListId },
-    select: {
-      id: true,
-      representativeId: true,
-    },
-  });
-
-  if (!classList) {
-    throw new AppError(
-      "Class list not found.",
-      404,
-      "CLASS_LIST_NOT_FOUND",
-    );
-  }
-
-  const isClassRep = classList.representativeId === userId;
-
-  const isStudent =
-    student?.eligibleStudent.classListId === classListId;
-
-  const isAdmin = await isSuperAdmin(userId);
-
-  if (!isAdmin && !isClassRep && !isStudent) {
-    throw new AppError(
-      "You do not have access to this class timetable.",
-      403,
-      "TIMETABLE_ACCESS_DENIED",
-    );
-  }
+  await authorizeClassScheduleAccess(
+    authenticatedUser,
+    classListId,
+    "You do not have access to this class timetable.",
+    "TIMETABLE_ACCESS_DENIED",
+  );
 
   const entries = await prisma.timetableEntry.findMany({
     where: { classListId },
@@ -341,7 +346,7 @@ export async function getTodayTimetable(userId: string) {
 // ============================================================
 
 export async function getTimetableEntry(
-  userId: string,
+  authenticatedUser: AuthenticatedUser,
   entryId: string,
 ) {
   const entry = await prisma.timetableEntry.findUnique({
@@ -357,7 +362,6 @@ export async function getTimetableEntry(
       classList: {
         select: {
           id: true,
-          representativeId: true,
         },
       },
     },
@@ -371,32 +375,12 @@ export async function getTimetableEntry(
     );
   }
 
-  const student = await prisma.studentProfile.findUnique({
-    where: { userId },
-    select: {
-      eligibleStudent: {
-        select: {
-          classListId: true,
-        },
-      },
-    },
-  });
-
-  const isClassRep =
-    entry.classList.representativeId === userId;
-
-  const isStudent =
-    student?.eligibleStudent.classListId === entry.classList.id;
-
-  const isAdmin = await isSuperAdmin(userId);
-
-  if (!isAdmin && !isClassRep && !isStudent) {
-    throw new AppError(
-      "You do not have access to this timetable entry.",
-      403,
-      "TIMETABLE_ACCESS_DENIED",
-    );
-  }
+  await authorizeClassScheduleAccess(
+    authenticatedUser,
+    entry.classList.id,
+    "You do not have access to this timetable entry.",
+    "TIMETABLE_ACCESS_DENIED",
+  );
 
   return {
     ...entry,
@@ -409,7 +393,7 @@ export async function getTimetableEntry(
 // ============================================================
 
 export async function updateTimetableEntry(
-  userId: string,
+  authenticatedUser: AuthenticatedUser,
   entryId: string,
   input: UpdateTimetableEntryInput,
 ) {
@@ -425,9 +409,10 @@ export async function updateTimetableEntry(
     );
   }
 
-  await verifyClassRepresentative(
-    userId,
+  await requireClassManagementPermission(
+    authenticatedUser,
     existing.classListId,
+    "MANAGE_TIMETABLE",
   );
 
   const startTime = input.startTime ?? existing.startTime;
@@ -435,7 +420,6 @@ export async function updateTimetableEntry(
 
   validateTimeRange(startTime, endTime);
 
-  // Ensure the replacement unit belongs to the same class.
   if (input.unitId) {
     const unit = await prisma.unit.findUnique({
       where: { id: input.unitId },
@@ -511,7 +495,7 @@ export async function updateTimetableEntry(
 // ============================================================
 
 export async function deleteTimetableEntry(
-  userId: string,
+  authenticatedUser: AuthenticatedUser,
   entryId: string,
 ) {
   const entry = await prisma.timetableEntry.findUnique({
@@ -526,9 +510,10 @@ export async function deleteTimetableEntry(
     );
   }
 
-  await verifyClassRepresentative(
-    userId,
+  await requireClassManagementPermission(
+    authenticatedUser,
     entry.classListId,
+    "MANAGE_TIMETABLE",
   );
 
   await prisma.timetableEntry.delete({
@@ -541,17 +526,17 @@ export async function deleteTimetableEntry(
 // ============================================================
 
 export async function createExamEntry(
-  userId: string,
+  authenticatedUser: AuthenticatedUser,
   input: CreateExamEntryInput,
 ) {
   validateTimeRange(input.startTime, input.endTime);
 
-  await verifyClassRepresentative(
-    userId,
+  await requireClassManagementPermission(
+    authenticatedUser,
     input.classListId,
+    "MANAGE_EXAMS",
   );
 
-  // Ensure the unit belongs to the class receiving the exam.
   const unit = await prisma.unit.findUnique({
     where: { id: input.unitId },
     select: {
@@ -592,6 +577,7 @@ export async function createExamEntry(
     data: {
       classListId: input.classListId,
       unitId: input.unitId,
+      examType: input.examType,
       examDate,
       startTime: input.startTime,
       endTime: input.endTime,
@@ -674,51 +660,15 @@ function getExamDisplayStatus(entry: {
 // ============================================================
 
 export async function getClassExamTimetable(
-  userId: string,
+  authenticatedUser: AuthenticatedUser,
   classListId: string,
 ) {
-  const student = await prisma.studentProfile.findUnique({
-    where: { userId },
-    select: {
-      eligibleStudent: {
-        select: {
-          classListId: true,
-        },
-      },
-    },
-  });
-
-  const classList = await prisma.classList.findUnique({
-    where: { id: classListId },
-    select: {
-      id: true,
-      representativeId: true,
-    },
-  });
-
-  if (!classList) {
-    throw new AppError(
-      "Class list not found.",
-      404,
-      "CLASS_LIST_NOT_FOUND",
-    );
-  }
-
-  const isClassRep =
-    classList.representativeId === userId;
-
-  const isStudent =
-    student?.eligibleStudent.classListId === classListId;
-
-  const isAdmin = await isSuperAdmin(userId);
-
-  if (!isAdmin && !isClassRep && !isStudent) {
-    throw new AppError(
-      "You do not have access to this exam timetable.",
-      403,
-      "EXAM_TIMETABLE_ACCESS_DENIED",
-    );
-  }
+  await authorizeClassScheduleAccess(
+    authenticatedUser,
+    classListId,
+    "You do not have access to this exam timetable.",
+    "EXAM_TIMETABLE_ACCESS_DENIED",
+  );
 
   const entries = await prisma.examEntry.findMany({
     where: { classListId },
@@ -808,7 +758,7 @@ export async function getTodayExams(userId: string) {
 // ============================================================
 
 export async function getExamEntry(
-  userId: string,
+  authenticatedUser: AuthenticatedUser,
   entryId: string,
 ) {
   const entry = await prisma.examEntry.findUnique({
@@ -824,7 +774,6 @@ export async function getExamEntry(
       classList: {
         select: {
           id: true,
-          representativeId: true,
         },
       },
     },
@@ -838,33 +787,12 @@ export async function getExamEntry(
     );
   }
 
-  const student = await prisma.studentProfile.findUnique({
-    where: { userId },
-    select: {
-      eligibleStudent: {
-        select: {
-          classListId: true,
-        },
-      },
-    },
-  });
-
-  const isClassRep =
-    entry.classList.representativeId === userId;
-
-  const isStudent =
-    student?.eligibleStudent.classListId ===
-    entry.classList.id;
-
-  const isAdmin = await isSuperAdmin(userId);
-
-  if (!isAdmin && !isClassRep && !isStudent) {
-    throw new AppError(
-      "You do not have access to this exam entry.",
-      403,
-      "EXAM_TIMETABLE_ACCESS_DENIED",
-    );
-  }
+  await authorizeClassScheduleAccess(
+    authenticatedUser,
+    entry.classList.id,
+    "You do not have access to this exam entry.",
+    "EXAM_TIMETABLE_ACCESS_DENIED",
+  );
 
   return {
     ...entry,
@@ -877,7 +805,7 @@ export async function getExamEntry(
 // ============================================================
 
 export async function updateExamEntry(
-  userId: string,
+  authenticatedUser: AuthenticatedUser,
   entryId: string,
   input: UpdateExamEntryInput,
 ) {
@@ -893,9 +821,10 @@ export async function updateExamEntry(
     );
   }
 
-  await verifyClassRepresentative(
-    userId,
+  await requireClassManagementPermission(
+    authenticatedUser,
     existing.classListId,
+    "MANAGE_EXAMS",
   );
 
   const startTime = input.startTime ?? existing.startTime;
@@ -903,7 +832,6 @@ export async function updateExamEntry(
 
   validateTimeRange(startTime, endTime);
 
-  // Ensure a replacement unit belongs to the same class.
   if (input.unitId) {
     const unit = await prisma.unit.findUnique({
       where: { id: input.unitId },
@@ -947,6 +875,9 @@ export async function updateExamEntry(
       ...(input.unitId !== undefined && {
         unitId: input.unitId,
       }),
+      ...(input.examType !== undefined && {
+        examType: input.examType,
+      }),
       ...(input.examDate !== undefined && {
         examDate,
       }),
@@ -988,7 +919,7 @@ export async function updateExamEntry(
 // ============================================================
 
 export async function deleteExamEntry(
-  userId: string,
+  authenticatedUser: AuthenticatedUser,
   entryId: string,
 ) {
   const entry = await prisma.examEntry.findUnique({
@@ -1003,9 +934,10 @@ export async function deleteExamEntry(
     );
   }
 
-  await verifyClassRepresentative(
-    userId,
+  await requireClassManagementPermission(
+    authenticatedUser,
     entry.classListId,
+    "MANAGE_EXAMS",
   );
 
   await prisma.examEntry.delete({

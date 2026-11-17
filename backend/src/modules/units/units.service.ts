@@ -1,6 +1,9 @@
 
 
-import { PlatformRole } from "../../generated/prisma/client";
+import {
+  PlatformRole,
+  ClassAssistantPermission,
+} from "../../generated/prisma/client";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
 import type {
@@ -8,9 +11,16 @@ import type {
   UpdateUnitInput,
 } from "./units.validator";
 
+/**
+ * Verifies that a user has access to a class and the required permission.
+ *
+ * Super Admin and the main Class Rep retain full access.
+ * Appointed assistants must have the specific permission requested.
+ */
 async function getAuthorizedClass(
   userId: string,
   classListId: string,
+  requiredPermission: ClassAssistantPermission,
 ) {
   const classList = await prisma.classList.findUnique({
     where: { id: classListId },
@@ -18,6 +28,17 @@ async function getAuthorizedClass(
       id: true,
       representativeId: true,
       status: true,
+      assistants: {
+        where: {
+          userId,
+          isActive: true,
+          revokedAt: null,
+        },
+        select: {
+          permissions: true,
+        },
+        take: 1,
+      },
     },
   });
 
@@ -31,7 +52,9 @@ async function getAuthorizedClass(
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { platformRole: true },
+    select: {
+      platformRole: true,
+    },
   });
 
   if (!user) {
@@ -48,23 +71,42 @@ async function getAuthorizedClass(
   const isClassRep =
     classList.representativeId === userId;
 
-  if (!isSuperAdmin && !isClassRep) {
-    throw new AppError(
-      "You are not authorized to manage units for this class.",
-      403,
-      "UNIT_MANAGEMENT_ACCESS_DENIED",
-    );
+  // Main Class Rep and Super Admin have full class access.
+  if (isSuperAdmin || isClassRep) {
+    return classList;
   }
 
-  return classList;
+  // Check whether the user is an active appointed assistant.
+  const assistant = classList.assistants[0];
+
+  if (
+    assistant &&
+    assistant.permissions.includes(requiredPermission)
+  ) {
+    return classList;
+  }
+
+  throw new AppError(
+    "You do not have permission to perform this operation for this class.",
+    403,
+    "CLASS_PERMISSION_DENIED",
+  );
 }
 
+/**
+ * Create a unit.
+ * Requires MANAGE_UNITS for appointed assistants.
+ */
 export async function createUnit(
   userId: string,
   classListId: string,
   input: CreateUnitInput,
 ) {
-  await getAuthorizedClass(userId, classListId);
+  await getAuthorizedClass(
+    userId,
+    classListId,
+    ClassAssistantPermission.MANAGE_UNITS,
+  );
 
   const existingUnit = await prisma.unit.findUnique({
     where: {
@@ -92,11 +134,19 @@ export async function createUnit(
   });
 }
 
+/**
+ * Retrieve class units.
+ * Requires VIEW_CLASS for appointed assistants.
+ */
 export async function getClassUnits(
   userId: string,
   classListId: string,
 ) {
-  await getAuthorizedClass(userId, classListId);
+  await getAuthorizedClass(
+    userId,
+    classListId,
+    ClassAssistantPermission.VIEW_CLASS,
+  );
 
   return prisma.unit.findMany({
     where: { classListId },
@@ -104,13 +154,21 @@ export async function getClassUnits(
   });
 }
 
+/**
+ * Update a unit.
+ * Requires MANAGE_UNITS for appointed assistants.
+ */
 export async function updateUnit(
   userId: string,
   classListId: string,
   unitId: string,
   input: UpdateUnitInput,
 ) {
-  await getAuthorizedClass(userId, classListId);
+  await getAuthorizedClass(
+    userId,
+    classListId,
+    ClassAssistantPermission.MANAGE_UNITS,
+  );
 
   const unit = await prisma.unit.findFirst({
     where: {
@@ -159,12 +217,20 @@ export async function updateUnit(
   });
 }
 
+/**
+ * Delete a unit.
+ * Requires MANAGE_UNITS for appointed assistants.
+ */
 export async function deleteUnit(
   userId: string,
   classListId: string,
   unitId: string,
 ) {
-  await getAuthorizedClass(userId, classListId);
+  await getAuthorizedClass(
+    userId,
+    classListId,
+    ClassAssistantPermission.MANAGE_UNITS,
+  );
 
   const unit = await prisma.unit.findFirst({
     where: {
@@ -211,6 +277,10 @@ export async function deleteUnit(
   });
 }
 
+/**
+ * Retrieve units belonging to the authenticated student's class.
+ * This is the separate student-facing endpoint.
+ */
 export async function getMyUnits(userId: string) {
   const student = await prisma.studentProfile.findUnique({
     where: { userId },

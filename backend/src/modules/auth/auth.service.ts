@@ -7,13 +7,13 @@ import {
 } from "../../lib/password";
 
 interface StudentOnboardingInput {
-  name: string;
   registrationNumber: string;
+  password: string;
 }
 
 interface StudentLoginInput {
-  name: string;
   registrationNumber: string;
+  password: string;
 }
 
 interface RegisterUserInput {
@@ -38,10 +38,19 @@ interface LoginUserInput {
  * ├── organizationRole: STUDENT
  * └── StudentProfile
  */
+/**
+ * Student onboarding
+ *
+ * Students register using:
+ * - Registration number
+ * - Password
+ *
+ * Students must exist in the approved eligibility list.
+ */
 export async function onboardStudent(
   data: StudentOnboardingInput
 ) {
-  const { name, registrationNumber } = data;
+  const { registrationNumber, password } = data;
 
   // 1. Find the student in the eligibility list
   const eligibleStudent =
@@ -59,7 +68,9 @@ export async function onboardStudent(
       },
     });
 
-  // 2. Student is not eligible
+    
+
+  // 2. Verify eligibility
   if (!eligibleStudent) {
     throw new AppError(
       "Student is not on an approved eligibility list.",
@@ -68,19 +79,15 @@ export async function onboardStudent(
     );
   }
 
-  // 3. Verify the name
-  if (
-    eligibleStudent.name.trim().toLowerCase() !==
-    name.trim().toLowerCase()
-  ) {
-    throw new AppError(
-      "The name does not match the registered student.",
-      400,
-      "STUDENT_NAME_MISMATCH"
-    );
-  }
+  if (eligibleStudent.eligibilityStatus !== "ELIGIBLE") {
+  throw new AppError(
+    "This student is not currently eligible for registration.",
+    403,
+    "STUDENT_NOT_ELIGIBLE"
+  );
+}
 
-  // 4. Prevent duplicate account creation
+  // 3. Prevent duplicate account creation
   if (eligibleStudent.studentProfile) {
     throw new AppError(
       "This student has already created an account.",
@@ -89,23 +96,24 @@ export async function onboardStudent(
     );
   }
 
+  // 4. Hash the password
+  const passwordHash = await hashPassword(password);
+
   // 5. Create User + StudentProfile + STUDENT role atomically
   const user = await prisma.$transaction(async (tx) => {
     return tx.user.create({
       data: {
         name: eligibleStudent.name,
+        passwordHash,
 
-        // Platform-level authority
         platformRole: "USER",
 
-        // Organizational roles
         organizationRoles: {
           create: {
             role: "STUDENT",
           },
         },
 
-        // Student profile
         studentProfile: {
           create: {
             eligibleStudentId: eligibleStudent.id,
@@ -133,7 +141,7 @@ export async function onboardStudent(
     });
   });
 
-  // 6. Generate JWT after transaction succeeds
+  // 6. Generate JWT after successful transaction
   const token = generateToken(user.id);
 
   return {
@@ -144,9 +152,11 @@ export async function onboardStudent(
       name: user.name,
       email: user.email,
       platformRole: user.platformRole,
+
       organizationRoles: user.organizationRoles.map(
         (organizationRole) => organizationRole.role
       ),
+
       studentProfile: user.studentProfile,
     },
   };
@@ -213,9 +223,17 @@ export async function getCurrentUser(userId: string) {
  *
  * The student must already have a StudentProfile.
  */
+/**
+ * Student login
+ *
+ * Students authenticate using:
+ * - Registration number
+ * - Password
+ */
 export async function loginStudent(
   data: StudentLoginInput
 ) {
+  // 1. Find the eligible student and their profile
   const eligibleStudent =
     await prisma.eligibleStudent.findUnique({
       where: {
@@ -229,26 +247,13 @@ export async function loginStudent(
 
   if (!eligibleStudent) {
     throw new AppError(
-      "Student is not eligible for registration.",
+      "Invalid registration number or password.",
       401,
-      "STUDENT_NOT_ELIGIBLE"
+      "INVALID_CREDENTIALS"
     );
   }
 
-  // Verify name
-  const namesMatch =
-    eligibleStudent.name.trim().toLowerCase() ===
-    data.name.trim().toLowerCase();
-
-  if (!namesMatch) {
-    throw new AppError(
-      "Name does not match the registered student.",
-      401,
-      "STUDENT_NAME_MISMATCH"
-    );
-  }
-
-  // Student must have completed onboarding
+  // 2. Student must have completed onboarding
   if (!eligibleStudent.studentProfile) {
     throw new AppError(
       "Student account has not been created yet. Please complete onboarding first.",
@@ -257,7 +262,7 @@ export async function loginStudent(
     );
   }
 
-  // Find associated User
+  // 3. Find associated User
   const user = await prisma.user.findUnique({
     where: {
       id: eligibleStudent.studentProfile.userId,
@@ -283,14 +288,29 @@ export async function loginStudent(
     },
   });
 
-  if (!user) {
+  if (!user || !user.passwordHash) {
     throw new AppError(
-      "Student account not found.",
+      "Your account does not have a password yet. Please contact the administrator.",
       401,
-      "STUDENT_ACCOUNT_NOT_FOUND"
+      "STUDENT_PASSWORD_NOT_SET"
     );
   }
 
+  // 4. Verify password
+  const passwordMatches = await comparePassword(
+    data.password,
+    user.passwordHash
+  );
+
+  if (!passwordMatches) {
+    throw new AppError(
+      "Invalid registration number or password.",
+      401,
+      "INVALID_CREDENTIALS"
+    );
+  }
+
+  // 5. Generate JWT
   const token = generateToken(user.id);
 
   return {
@@ -428,4 +448,49 @@ export async function loginUser(
       ),
     },
   };
+}
+
+/**
+ * Update the authenticated user's email address.
+ *
+ * Email verification is not required at this stage.
+ */
+export async function updateUserEmail(
+  userId: string,
+  email: string
+) {
+  const normalizedEmail = email.trim().toLowerCase();
+
+  const existingUser = await prisma.user.findUnique({
+    where: {
+      email: normalizedEmail,
+    },
+    select: {
+      id: true,
+    },
+  });
+
+  if (existingUser && existingUser.id !== userId) {
+    throw new AppError(
+      "This email address is already associated with another account.",
+      409,
+      "EMAIL_ALREADY_EXISTS"
+    );
+  }
+
+  const user = await prisma.user.update({
+    where: {
+      id: userId,
+    },
+    data: {
+      email: normalizedEmail,
+    },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+    },
+  });
+
+  return user;
 }

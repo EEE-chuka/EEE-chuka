@@ -2,6 +2,8 @@ import { Request, Response } from "express";
 import { onboardStudent, getCurrentUser, loginStudent,
     registerUser, loginUser
  } from "./auth.service";
+import { updateUserEmail } from "./auth.service";
+
 
 export async function onboardStudentController(
   req: Request,
@@ -63,5 +65,21 @@ export async function loginUserController(
     success: true,
     message: "Logged in successfully.",
     data: result,
+  });
+}
+
+export async function updateUserEmailController(
+  req: AuthenticatedRequest,
+  res: Response
+) {
+  const user = await updateUserEmail(
+    req.user!.id,
+    req.body.email
+  );
+
+  res.status(200).json({
+    success: true,
+    message: "Email address saved successfully.",
+    data: user,
   });
 }

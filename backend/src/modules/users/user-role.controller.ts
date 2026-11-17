@@ -1,6 +1,8 @@
+
 import { Request, Response } from "express";
 
 import {
+  getUsers,
   assignOrganizationRole,
   removeOrganizationRole,
   updatePlatformRole,
@@ -12,6 +14,34 @@ import type {
   OrganizationRole,
   PlatformRole,
 } from "../../generated/prisma/client";
+
+import type {
+  UserDirectoryQuery,
+} from "./user-role.validator";
+
+// ==========================================
+// GET USERS
+// ==========================================
+
+export async function getUsersController(
+  req: Request,
+  res: Response
+) {
+  const query = res.locals.validatedQuery as UserDirectoryQuery;
+
+  const result = await getUsers(query);
+
+  res.status(200).json({
+    success: true,
+    message: "Users retrieved successfully.",
+    data: result.users,
+    pagination: result.pagination,
+  });
+}
+
+// ==========================================
+// ASSIGN ORGANIZATIONAL ROLE
+// ==========================================
 
 export async function assignOrganizationRoleController(
   req: Request,
@@ -26,11 +56,14 @@ export async function assignOrganizationRoleController(
 
   res.status(201).json({
     success: true,
-    message:
-      "Organizational role assigned successfully.",
+    message: "Organizational role assigned successfully.",
     data: result,
   });
 }
+
+// ==========================================
+// REMOVE ORGANIZATIONAL ROLE
+// ==========================================
 
 export async function removeOrganizationRoleController(
   req: Request,
@@ -46,11 +79,14 @@ export async function removeOrganizationRoleController(
 
   res.status(200).json({
     success: true,
-    message:
-      "Organizational role removed successfully.",
+    message: "Organizational role removed successfully.",
     data: result,
   });
 }
+
+// ==========================================
+// UPDATE PLATFORM ROLE
+// ==========================================
 
 export async function updatePlatformRoleController(
   req: Request,

@@ -1,7 +1,7 @@
-
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
-
+import type { AuthenticatedUser } from "../auth/auth.types";
+import { loadClassAccessContext } from "../auth/class-access.service";
 import type {
   CreateAcademicYearInput,
   CreateFacultyInput,
@@ -26,6 +26,34 @@ const CLASS_REP_ROLE = "CLASS_REP";
 // Academic year: September to August.
 // Example: October 2026 -> 2026/2027.
 // =====================================================
+
+
+function assertCanViewAssignedClass(
+  classList: {
+    representativeId: string | null;
+    assistants: {
+      permissions: string[];
+    }[];
+  },
+  actor: AuthenticatedUser
+) {
+  // Main Class Rep has full access to their class.
+  if (classList.representativeId === actor.id) {
+    return;
+  }
+
+  // Assistants must have VIEW_CLASS permission.
+  const assistant = classList.assistants[0];
+
+  if (!assistant?.permissions.includes("VIEW_CLASS")) {
+    throw new AppError(
+      "You do not have permission to view this class.",
+      403,
+      "CLASS_PERMISSION_REQUIRED"
+    );
+  }
+}
+
 
 function getAcademicYearForDate(date = new Date()) {
   const year = date.getFullYear();
@@ -63,18 +91,25 @@ async function getOrCreateCurrentAcademicYear() {
 async function requireClassRepresentative(userId: string) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    include: { organizationRoles: true },
+    select: {
+      id: true,
+      organizationRoles: {
+        where: {
+          role: "CLASS_REP",
+        },
+        select: {
+          id: true,
+        },
+        take: 1,
+      },
+    },
   });
 
   if (!user) {
     throw new AppError("User not found.", 404, "USER_NOT_FOUND");
   }
 
-  const isRepresentative = user.organizationRoles.some(
-    (item) => item.role === CLASS_REP_ROLE
-  );
-
-  if (!isRepresentative) {
+  if (user.organizationRoles.length === 0) {
     throw new AppError(
       "You must be a class representative to perform this action.",
       403,
@@ -110,6 +145,28 @@ async function requireOwnedClassList(
   }
 
   return classList;
+}
+
+async function requireClassPermissionForActor(
+  actor: AuthenticatedUser,
+  classListId: string,
+  permission: "VIEW_CLASS" | "MANAGE_STUDENTS"
+) {
+  const access = await loadClassAccessContext(actor, classListId);
+
+  if (
+    access.isSuperAdmin ||
+    access.isMainRepresentative ||
+    access.permissions.includes(permission)
+  ) {
+    return access;
+  }
+
+  throw new AppError(
+    "You do not have permission to perform this action.",
+    403,
+    "CLASS_PERMISSION_REQUIRED"
+  );
 }
 
 // =====================================================
@@ -325,7 +382,16 @@ export async function getClassLists() {
   });
 }
 
-export async function getClassListById(id: string) {
+// =====================================================
+// GET CLASS LIST BY ID — AUTHORIZATION PROTECTED
+// =====================================================
+
+export async function getClassListById(
+  id: string,
+  actor: AuthenticatedUser
+) {
+  await requireClassPermissionForActor(actor, id, "VIEW_CLASS");
+
   const classList = await prisma.classList.findUnique({
     where: { id },
     include: {
@@ -336,9 +402,17 @@ export async function getClassListById(id: string) {
       representative: {
         select: { id: true, name: true },
       },
-      eligibleStudents: {
-        orderBy: { name: "asc" },
+    eligibleStudents: {
+  orderBy: { name: "asc" },
+  include: {
+    studentProfile: {
+      select: {
+        userId: true,
+        status: true,
       },
+    },
+  },
+},
     },
   });
 
@@ -353,11 +427,24 @@ export async function getClassListById(id: string) {
   return classList;
 }
 
-export async function getMyClass(representativeId: string) {
-  await requireClassRepresentative(representativeId);
-
-  return prisma.classList.findUnique({
-    where: { representativeId },
+export async function getMyClass(actor: AuthenticatedUser) {
+  const classList = await prisma.classList.findFirst({
+    where: {
+      OR: [
+        {
+          representativeId: actor.id,
+        },
+        {
+          assistants: {
+            some: {
+              userId: actor.id,
+              isActive: true,
+              revokedAt: null,
+            },
+          },
+        },
+      ],
+    },
     include: {
       programme: {
         include: { faculty: true },
@@ -368,9 +455,141 @@ export async function getMyClass(representativeId: string) {
       },
       timetableEntries: true,
       examEntries: true,
+      assistants: {
+        where: {
+          userId: actor.id,
+          isActive: true,
+          revokedAt: null,
+        },
+        select: {
+          permissions: true,
+        },
+      },
     },
   });
+
+  if (!classList) {
+    return null;
+  }
+
+  assertCanViewAssignedClass(classList, actor);
+
+  const { assistants, ...classData } = classList;
+
+  return classData;
 }
+
+
+export async function getMyClassOverview(
+  authenticatedUser: AuthenticatedUser
+) {
+  const classList = await prisma.classList.findFirst({
+    where: {
+      OR: [
+        {
+          representativeId: authenticatedUser.id,
+        },
+        {
+          assistants: {
+            some: {
+              userId: authenticatedUser.id,
+              isActive: true,
+              revokedAt: null,
+            },
+          },
+        },
+      ],
+    },
+    select: {
+      id: true,
+      representativeId: true,
+      yearOfStudy: true,
+      semester: true,
+      status: true,
+
+      programme: {
+        select: {
+          id: true,
+          name: true,
+          code: true,
+          faculty: {
+            select: {
+              id: true,
+              name: true,
+              code: true,
+            },
+          },
+        },
+      },
+
+      academicYear: {
+        select: {
+          id: true,
+          name: true,
+          startYear: true,
+          endYear: true,
+        },
+      },
+
+      assistants: {
+        where: {
+          userId: authenticatedUser.id,
+          isActive: true,
+          revokedAt: null,
+        },
+        select: {
+          permissions: true,
+        },
+      },
+    },
+  });
+
+  if (!classList) {
+    return null;
+  }
+
+  assertCanViewAssignedClass(classList, authenticatedUser);
+
+  const [eligibleStudentCount, totalStudentRecords] =
+    await Promise.all([
+      prisma.eligibleStudent.count({
+        where: {
+          classListId: classList.id,
+          eligibilityStatus: "ELIGIBLE",
+        },
+      }),
+
+      prisma.eligibleStudent.count({
+        where: {
+          classListId: classList.id,
+        },
+      }),
+    ]);
+
+  const isMainRepresentative =
+    classList.representativeId === authenticatedUser.id;
+
+  const assistant = classList.assistants[0];
+
+  return {
+    id: classList.id,
+    yearOfStudy: classList.yearOfStudy,
+    semester: classList.semester,
+    status: classList.status,
+
+    programme: classList.programme,
+    academicYear: classList.academicYear,
+
+    eligibleStudentCount,
+    totalStudentRecords,
+
+    isMainRepresentative,
+    isAssistant: Boolean(assistant),
+
+    permissions: assistant?.permissions ?? [],
+  };
+}
+
 
 // =====================================================
 // ELIGIBLE STUDENTS
@@ -378,11 +597,14 @@ export async function getMyClass(representativeId: string) {
 
 export async function createEligibleStudent(
   classListId: string,
-  representativeId: string,
+  actor: AuthenticatedUser,
   data: EligibleStudentRow
 ) {
-  await requireClassRepresentative(representativeId);
-  await requireOwnedClassList(classListId, representativeId);
+  await requireClassPermissionForActor(
+    actor,
+    classListId,
+    "MANAGE_STUDENTS"
+  );
 
   const registrationNumber =
     data.registrationNumber.trim().toUpperCase();
@@ -470,17 +692,16 @@ export async function uploadEligibleStudents(
 
   return { count: result.count };
 }
+
 // =====================================================
 // ELIGIBLE STUDENT MANAGEMENT
 // =====================================================
 
 export async function updateEligibleStudent(
   eligibleStudentId: string,
-  representativeId: string,
+  actor: AuthenticatedUser,
   data: UpdateEligibleStudentInput
 ) {
-  await requireClassRepresentative(representativeId);
-
   const student = await prisma.eligibleStudent.findUnique({
     where: { id: eligibleStudentId },
     include: {
@@ -496,7 +717,11 @@ export async function updateEligibleStudent(
     );
   }
 
-  await requireOwnedClassList(student.classListId, representativeId);
+  await requireClassPermissionForActor(
+    actor,
+    student.classListId,
+    "MANAGE_STUDENTS"
+  );
 
   if (student.eligibilityStatus !== "ELIGIBLE") {
     throw new AppError(
@@ -568,18 +793,14 @@ export async function updateEligibleStudent(
   });
 }
 
-
 // =====================================================
 // REMOVE OR REQUEST REMOVAL OF AN ELIGIBLE STUDENT
 // =====================================================
 
 export async function removeEligibleStudent(
   eligibleStudentId: string,
-  representativeId: string,
-  data: RequestEligibilityRemovalInput
+  actor: AuthenticatedUser
 ) {
-  await requireClassRepresentative(representativeId);
-
   const student = await prisma.eligibleStudent.findUnique({
     where: { id: eligibleStudentId },
     include: {
@@ -595,7 +816,11 @@ export async function removeEligibleStudent(
     );
   }
 
-  await requireOwnedClassList(student.classListId, representativeId);
+  await requireClassPermissionForActor(
+    actor,
+    student.classListId,
+    "MANAGE_STUDENTS"
+  );
 
   if (student.eligibilityStatus === "REVOKED") {
     throw new AppError(
@@ -605,16 +830,7 @@ export async function removeEligibleStudent(
     );
   }
 
-  if (student.eligibilityStatus === "REVOCATION_PENDING") {
-    throw new AppError(
-      "A removal request is already pending for this student.",
-      409,
-      "REMOVAL_REQUEST_ALREADY_PENDING"
-    );
-  }
-
-  // No account or academic profile exists, so the record can
-  // safely be removed from the eligibility list.
+  // No registered student profile: remove the eligibility record.
   if (!student.studentProfile) {
     await prisma.eligibleStudent.delete({
       where: { id: eligibleStudentId },
@@ -626,32 +842,33 @@ export async function removeEligibleStudent(
     };
   }
 
-  // The student has an account. Preserve the record and ask
-  // an administrator to review the removal.
+  // Registered student: revoke eligibility and deactivate their
+  // student profile immediately, without administrative approval.
   return prisma.$transaction(async (tx) => {
-    const request = await tx.eligibilityRemovalRequest.create({
-      data: {
-        eligibleStudentId,
-        requestedById: representativeId,
-        reason: data.reason?.trim(),
-      },
-    });
-
     await tx.eligibleStudent.update({
       where: { id: eligibleStudentId },
       data: {
-        eligibilityStatus: "REVOCATION_PENDING",
+        eligibilityStatus: "REVOKED",
+        revokedAt: new Date(),
+      },
+    });
+
+    await tx.studentProfile.update({
+      where: {
+        id: student.studentProfile!.id,
+      },
+      data: {
+        status: "INACTIVE",
       },
     });
 
     return {
-      action: "REQUESTED",
-      message: "Removal request submitted for administrative review.",
-      request,
+      action: "DEACTIVATED",
+      message:
+        "Student removed from the class and their student profile deactivated.",
     };
   });
 }
-
 
 // =====================================================
 // ADMINISTRATIVE AUTHORIZATION
@@ -687,7 +904,6 @@ async function requireAdministrator(userId: string) {
 
   return user;
 }
-
 
 // =====================================================
 // REVIEW ELIGIBILITY REMOVAL REQUEST
@@ -786,7 +1002,6 @@ export async function reviewEligibilityRemoval(
     });
   });
 }
-
 
 // =====================================================
 // UPDATE STUDENT ACCOUNT STATUS
