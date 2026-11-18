@@ -7,8 +7,11 @@ import * as controller from "./content.controller";
 const router = Router();
 
 router.get("/events", asyncHandler(controller.events));
+router.get("/events/manage", authMiddleware, asyncHandler(controller.managedEvents));
 router.get("/events/:slug", asyncHandler(controller.event));
 router.post("/events", authMiddleware, asyncHandler(controller.createEvent));
+router.patch("/events/:id", authMiddleware, asyncHandler(controller.updateEvent));
+router.patch("/events/:id/status", authMiddleware, asyncHandler(controller.updateEventStatus));
 router.post("/events/:id/publish", authMiddleware, asyncHandler(controller.publishEvent));
 router.post("/events/:id/register", authMiddleware, asyncHandler(controller.register));
 
