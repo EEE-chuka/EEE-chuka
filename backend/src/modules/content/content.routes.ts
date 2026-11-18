@@ -1,0 +1,18 @@
+import { Router } from "express";
+import { authMiddleware } from "../auth/auth.middleware";
+import { asyncHandler } from "../../utils/asyncHandler";
+import * as controller from "./content.controller";
+const router = Router();
+router.get("/events", asyncHandler(controller.events));
+router.get("/events/:slug", asyncHandler(controller.event));
+router.post("/events", authMiddleware, asyncHandler(controller.createEvent));
+router.post("/events/:id/publish", authMiddleware, asyncHandler(controller.publishEvent));
+router.post("/events/:id/register", authMiddleware, asyncHandler(controller.register));
+router.get("/news", asyncHandler(controller.news));
+router.get("/news/:slug", asyncHandler(controller.article));
+router.post("/news", authMiddleware, asyncHandler(controller.createNews));
+router.post("/news/:id/publish", authMiddleware, asyncHandler(controller.publishNews));
+router.post("/reports", authMiddleware, asyncHandler(controller.report));
+router.get("/moderation/reports", authMiddleware, asyncHandler(controller.reports));
+router.patch("/moderation/reports/:id", authMiddleware, asyncHandler(controller.moderate));
+export default router;
