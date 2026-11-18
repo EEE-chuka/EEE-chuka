@@ -28,11 +28,11 @@ export async function createEventResource(req: AuthenticatedRequest, res: Respon
 }
 
 export async function updateEventResource(req: AuthenticatedRequest, res: Response) {
-  const data = await eventResourceService.updateEventResource(req.params.id, getParam(req, "resourceId"), req.body, req.user!);
+  const data = await eventResourceService.updateEventResource(getParam(req, "id"), getParam(req, "resourceId"), req.body, req.user!);
   res.json({ success: true, data });
 }
 
 export async function deleteEventResource(req: AuthenticatedRequest, res: Response) {
-  const data = await eventResourceService.deleteEventResource(req.params.id, getParam(req, "resourceId"), req.user!);
+  const data = await eventResourceService.deleteEventResource(getParam(req, "id"), getParam(req, "resourceId"), req.user!);
   res.json({ success: true, data });
 }
