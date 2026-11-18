@@ -13,3 +13,25 @@ export async function publishNews(req: AuthenticatedRequest, res: Response) { re
 export async function report(req: AuthenticatedRequest, res: Response) { res.status(201).json({ success: true, data: await service.reportContent(req.body, req.user!) }); }
 export async function reports(req: AuthenticatedRequest, res: Response) { res.json({ success: true, data: await service.listReports(req.user!) }); }
 export async function moderate(req: AuthenticatedRequest, res: Response) { res.json({ success: true, data: await service.moderateReport(req.params.id, req.body, req.user!) }); }
+
+import * as eventResourceService from "./event-resource.service";
+
+export async function eventResources(req: AuthenticatedRequest, res: Response) {
+  const data = await eventResourceService.listEventResources(req.params.id, req.user!);
+  res.json({ success: true, data });
+}
+
+export async function createEventResource(req: AuthenticatedRequest, res: Response) {
+  const data = await eventResourceService.createEventResource(req.params.id, req.body, req.user!, req.file);
+  res.status(201).json({ success: true, data });
+}
+
+export async function updateEventResource(req: AuthenticatedRequest, res: Response) {
+  const data = await eventResourceService.updateEventResource(req.params.id, req.params.resourceId, req.body, req.user!);
+  res.json({ success: true, data });
+}
+
+export async function deleteEventResource(req: AuthenticatedRequest, res: Response) {
+  const data = await eventResourceService.deleteEventResource(req.params.id, req.params.resourceId, req.user!);
+  res.json({ success: true, data });
+}
