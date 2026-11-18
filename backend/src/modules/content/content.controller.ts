@@ -36,3 +36,14 @@ export async function deleteEventResource(req: AuthenticatedRequest, res: Respon
   const data = await eventResourceService.deleteEventResource(getParam(req, "id"), getParam(req, "resourceId"), req.user!);
   res.json({ success: true, data });
 }
+
+
+export async function managedEvents(req: AuthenticatedRequest, res: Response) {
+  res.json({ success: true, data: await service.listManagedEvents(req.user!) });
+}
+export async function updateEvent(req: AuthenticatedRequest, res: Response) {
+  res.json({ success: true, data: await service.updateEvent(getParam(req, "id"), req.body, req.user!) });
+}
+export async function updateEventStatus(req: AuthenticatedRequest, res: Response) {
+  res.json({ success: true, data: await service.updateEventStatus(getParam(req, "id"), req.body, req.user!) });
+}
