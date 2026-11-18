@@ -61,7 +61,8 @@ const TRANSITION_DURATION = 1200;
 const SLIDE_INTERVAL = 6000;
 
 export function HeroCarousel() {
-  const [slides, setSlides] = useState<HeroSlide[]>(fallbackSlides);
+ const [slides, setSlides] = useState<HeroSlide[]>([]);
+const [isLoading, setIsLoading] = useState(true);
   const [currentSlide, setCurrentSlide] = useState(0);
   const [previousSlideIndex, setPreviousSlideIndex] = useState<number | null>(
     null
@@ -95,44 +96,59 @@ export function HeroCarousel() {
   // FETCH ACTIVE HERO SLIDES
   // --------------------------------------------------
 
-  useEffect(() => {
-    let cancelled = false;
+useEffect(() => {
+  let cancelled = false;
 
-    async function fetchSlides() {
-      try {
-        const response = await fetch("/api/homepage/slides/active", {
-          method: "GET",
-          cache: "no-store",
-        });
+  async function fetchSlides() {
+    try {
+      const response = await fetch("/api/homepage/slides/active", {
+        method: "GET",
+        cache: "no-store",
+      });
 
-        if (!response.ok) {
-          throw new Error("Failed to fetch homepage slides.");
-        }
+      if (!response.ok) {
+        throw new Error("Failed to fetch homepage slides.");
+      }
 
-        const result = await response.json();
+      const result = await response.json();
 
-        if (!Array.isArray(result.data)) {
-          throw new Error("Invalid homepage slides response.");
-        }
+      if (!Array.isArray(result.data)) {
+        throw new Error("Invalid homepage slides response.");
+      }
 
-        if (!cancelled) {
-          setSlides(result.data);
-          setCurrentSlide(0);
-          setPreviousSlideIndex(null);
-          setIsTransitioning(false);
-        }
-      } catch (error) {
-        console.error("Homepage slides error:", error);
-        // Keep fallback slides when the API is unavailable.
+      if (!cancelled) {
+        const activeSlides: HeroSlide[] = result.data;
+
+        // Use configured slides whenever they exist.
+        // Only use fallbacks when no active slides are configured.
+        const slidesToDisplay =
+          activeSlides.length > 0
+            ? activeSlides
+            : fallbackSlides;
+
+        setSlides(slidesToDisplay);
+        setCurrentSlide(0);
+        setPreviousSlideIndex(null);
+        setIsTransitioning(false);
+      }
+    } catch (error) {
+      console.error("Homepage slides error:", error);
+
+      // Do not show fallback slides when the API fails.
+      // We cannot know whether configured slides exist.
+    } finally {
+      if (!cancelled) {
+        setIsLoading(false);
       }
     }
+  }
 
-    fetchSlides();
+  void fetchSlides();
 
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  return () => {
+    cancelled = true;
+  };
+}, []);
 
   // --------------------------------------------------
   // FINISH TRANSITION
@@ -193,9 +209,20 @@ export function HeroCarousel() {
   }, [currentSlide, slides.length, goToSlide]);
 
   // No active slides: don't render an empty hero.
-  if (slides.length === 0) {
-    return null;
-  }
+ // Keep the hero area stable while configured slides load.
+if (isLoading) {
+  return (
+    <section
+      className="min-h-[620px] bg-[#172033] md:min-h-[680px]"
+      aria-label="Loading homepage hero"
+    />
+  );
+}
+
+// No active slides available.
+if (slides.length === 0) {
+  return null;
+}
 
   const slide = slides[currentSlide];
 

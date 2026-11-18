@@ -87,7 +87,11 @@ export async function createFacultyController(
   req: Request,
   res: Response
 ): Promise<void> {
-  const faculty = await createFaculty(req.body);
+  const actorId = getAuthenticatedUserId(
+    req as AuthenticatedRequest
+  );
+
+  const faculty = await createFaculty(req.body, actorId);
 
   res.status(201).json({
     success: true,
@@ -116,7 +120,11 @@ export async function createProgrammeController(
   req: Request,
   res: Response
 ): Promise<void> {
-  const programme = await createProgramme(req.body);
+  const actorId = getAuthenticatedUserId(
+    req as AuthenticatedRequest
+  );
+
+  const programme = await createProgramme(req.body, actorId);
 
   res.status(201).json({
     success: true,
@@ -145,11 +153,18 @@ export async function createAcademicYearController(
   req: Request,
   res: Response
 ): Promise<void> {
-  const academicYear = await createAcademicYear(req.body);
+  const actorId = getAuthenticatedUserId(
+    req as AuthenticatedRequest
+  );
+
+  const academicYear = await createAcademicYear(
+    req.body,
+    actorId
+  );
 
   res.status(201).json({
     success: true,
-    message: "Academic year created successfully.",
+    message: "Academic year saved successfully.",
     data: academicYear,
   });
 }

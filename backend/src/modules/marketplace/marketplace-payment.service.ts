@@ -5,7 +5,7 @@ import {
   AdvertisementPaymentStatus,
   ProductStatus,
 } from "../../generated/prisma/client";
-
+import { createAuditLog } from "../audit-logs/audit-logs.writer";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
 import {
@@ -132,6 +132,32 @@ export async function initiateAdvertisementPayment(
     },
   });
 
+  try {
+  await prisma.$transaction(async (tx) => {
+    await createAuditLog(tx, {
+      action: "MARKETPLACE_AD_PAYMENT_INITIATED",
+      entityType: "ADVERTISEMENT_PAYMENT",
+      entityId: payment.id,
+      description: "Seller initiated an M-Pesa advertisement payment.",
+      actorId: sellerId,
+      metadata: {
+        productId,
+        amount,
+        currency: payment.currency,
+        method: AdvertisementPaymentMethod.MPESA_STK,
+        checkoutRequestId: stkResponse.checkoutRequestId,
+      },
+    });
+  });
+} catch (error) {
+  // Do not report a successful STK Push as failed because
+  // the separate audit operation encountered an error.
+  console.error(
+    "[Marketplace Payment] Failed to record audit log:",
+    error
+  );
+}
+
   return {
     paymentId: payment.id,
     checkoutRequestId: stkResponse.checkoutRequestId,
@@ -217,8 +243,10 @@ export async function processDarajaCallback(
   }
 
   // Record unsuccessful attempts without publishing the product.
-  if (Number(callback.ResultCode) !== 0) {
-    await prisma.advertisementPayment.updateMany({
+  // Record unsuccessful attempts without publishing the product.
+if (Number(callback.ResultCode) !== 0) {
+  await prisma.$transaction(async (tx) => {
+    const result = await tx.advertisementPayment.updateMany({
       where: {
         id: payment.id,
         status: AdvertisementPaymentStatus.PENDING,
@@ -228,11 +256,30 @@ export async function processDarajaCallback(
       },
     });
 
-    return {
-      accepted: true,
-      message: "Payment was not completed.",
-    };
-  }
+    // Only create an audit record if this transaction
+    // actually changed the payment status.
+    if (result.count > 0) {
+      await createAuditLog(tx, {
+        action: "MARKETPLACE_AD_PAYMENT_FAILED",
+        entityType: "ADVERTISEMENT_PAYMENT",
+        entityId: payment.id,
+        description: "Marketplace advertisement payment failed or was cancelled.",
+        actorId: null,
+        metadata: {
+          productId: payment.productId,
+          checkoutRequestId,
+          resultCode: callback.ResultCode,
+          resultDescription: callback.ResultDesc ?? null,
+        },
+      });
+    }
+  });
+
+  return {
+    accepted: true,
+    message: "Payment was not completed.",
+  };
+}
 
   const items = callback.CallbackMetadata?.Item;
   const amount = Number(getCallbackValue(items, "Amount"));
@@ -291,35 +338,67 @@ export async function processDarajaCallback(
   );
 
   // Confirm the payment and publish the product atomically.
-  await prisma.$transaction(async (tx) => {
-    const result = await tx.advertisementPayment.updateMany({
-      where: {
-        id: payment.id,
-        status: AdvertisementPaymentStatus.PENDING,
-      },
-      data: {
-        status: AdvertisementPaymentStatus.CONFIRMED,
-        mpesaReceiptNumber: receipt,
-        transactionCode: receipt,
-        paidAt: publishedAt,
-        verifiedAt: publishedAt,
-      },
-    });
-
-    // Another callback may have processed the payment first.
-    if (result.count === 0) {
-      return;
-    }
-
-    await tx.product.update({
-      where: { id: payment.productId },
-      data: {
-        status: ProductStatus.PUBLISHED,
-        publishedAt,
-        expiresAt,
-      },
-    });
+// Confirm payment, publish product and record audit events atomically.
+await prisma.$transaction(async (tx) => {
+  const result = await tx.advertisementPayment.updateMany({
+    where: {
+      id: payment.id,
+      status: AdvertisementPaymentStatus.PENDING,
+    },
+    data: {
+      status: AdvertisementPaymentStatus.CONFIRMED,
+      mpesaReceiptNumber: receipt,
+      transactionCode: receipt,
+      paidAt: publishedAt,
+      verifiedAt: publishedAt,
+    },
   });
+
+  // Another callback may have processed the payment first.
+  if (result.count === 0) {
+    return;
+  }
+
+  const publishedProduct = await tx.product.update({
+    where: { id: payment.productId },
+    data: {
+      status: ProductStatus.PUBLISHED,
+      publishedAt,
+      expiresAt,
+    },
+  });
+
+  await createAuditLog(tx, {
+    action: "MARKETPLACE_AD_PAYMENT_CONFIRMED",
+    entityType: "ADVERTISEMENT_PAYMENT",
+    entityId: payment.id,
+    description: "Marketplace advertisement payment was successfully confirmed.",
+    actorId: null,
+    metadata: {
+      productId: payment.productId,
+      amount: payment.amount.toString(),
+      currency: "KES",
+      mpesaReceiptNumber: receipt,
+      checkoutRequestId,
+    },
+  });
+
+  await createAuditLog(tx, {
+    action: "MARKETPLACE_PRODUCT_PUBLISHED",
+    entityType: "PRODUCT",
+    entityId: publishedProduct.id,
+    description: `Product listing published after successful payment: ${publishedProduct.name}`,
+    actorId: null,
+    metadata: {
+      productId: publishedProduct.id,
+      paymentId: payment.id,
+      mpesaReceiptNumber: receipt,
+      publishedAt: publishedAt.toISOString(),
+      expiresAt: expiresAt.toISOString(),
+      listingDurationDays,
+    },
+  });
+});
 
   return {
     accepted: true,
@@ -387,20 +466,43 @@ export async function getAdvertisementPaymentStatus(
         Number.isFinite(resultCode) &&
         resultCode !== 0
       ) {
-        await prisma.advertisementPayment.updateMany({
-          where: {
-            id: payment.id,
-            status: AdvertisementPaymentStatus.PENDING,
-          },
-          data: {
-            status: AdvertisementPaymentStatus.FAILED,
-          },
-        });
+       const result = await prisma.$transaction(async (tx) => {
+  const updateResult = await tx.advertisementPayment.updateMany({
+    where: {
+      id: payment.id,
+      status: AdvertisementPaymentStatus.PENDING,
+    },
+    data: {
+      status: AdvertisementPaymentStatus.FAILED,
+    },
+  });
 
-        payment = {
-          ...payment,
-          status: AdvertisementPaymentStatus.FAILED,
-        };
+  if (updateResult.count > 0) {
+    await createAuditLog(tx, {
+      action: "MARKETPLACE_AD_PAYMENT_FAILED",
+      entityType: "ADVERTISEMENT_PAYMENT",
+      entityId: payment!.id,
+      description:
+        "Marketplace advertisement payment was marked as failed after Daraja status verification.",
+      actorId: null,
+      metadata: {
+        productId: product.id,
+        checkoutRequestId: payment!.checkoutRequestId,
+        resultCode: queryResult.ResultCode,
+        source: "STATUS_VERIFICATION",
+      },
+    });
+  }
+
+  return updateResult;
+});
+
+if (result.count > 0) {
+  payment = {
+    ...payment,
+    status: AdvertisementPaymentStatus.FAILED,
+  };
+}
       }
     } catch (error) {
       // A failed Daraja query must not incorrectly change payment status.

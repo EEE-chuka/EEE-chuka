@@ -162,6 +162,8 @@ export default function ClassRepExamCardsPage() {
 
   const [downloadingId, setDownloadingId] = useState("");
 
+  const [downloadingAll, setDownloadingAll] = useState(false);
+
   /* -------------------------------------------------------
      LOAD EXAM CARDS
   ------------------------------------------------------- */
@@ -365,6 +367,84 @@ if (response.status === 403) {
   }
 
   /* -------------------------------------------------------
+   BULK ZIP DOWNLOAD
+------------------------------------------------------- */
+
+async function handleDownloadAll() {
+  if (!classData?.id || submittedCount === 0) return;
+
+  try {
+    setDownloadingAll(true);
+    setError("");
+    setNotice("");
+
+    const response = await fetch(
+      `/api/exam-cards/class/${encodeURIComponent(
+        classData.id
+      )}/download`,
+      {
+        method: "GET",
+        cache: "no-store",
+      }
+    );
+
+    if (response.status === 401) {
+      router.replace("/login");
+      return;
+    }
+
+    if (!response.ok) {
+      let message = "Unable to download the class exam cards.";
+
+      try {
+        const result = await response.json();
+        message = result?.message || message;
+      } catch {
+        // Keep the default error message.
+      }
+
+      throw new Error(message);
+    }
+
+    const blob = await response.blob();
+
+    if (!blob.size) {
+      throw new Error("The ZIP file is empty.");
+    }
+
+    const downloadUrl = window.URL.createObjectURL(blob);
+
+    const link = document.createElement("a");
+    link.href = downloadUrl;
+    link.download = "exam-cards.zip";
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    window.URL.revokeObjectURL(downloadUrl);
+
+    const fileCount = response.headers.get(
+      "X-Exam-Card-Count"
+    );
+
+    setNotice(
+      fileCount
+        ? `ZIP download started. ${fileCount} exam cards included.`
+        : "Class exam cards ZIP download started."
+    );
+  } catch (err) {
+    setError(
+      err instanceof Error
+        ? err.message
+        : "Unable to download class exam cards."
+    );
+  } finally {
+    setDownloadingAll(false);
+  }
+}
+
+  /* -------------------------------------------------------
      STATISTICS
   ------------------------------------------------------- */
 
@@ -415,19 +495,38 @@ if (response.status === 403) {
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={handleRefresh}
-            disabled={refreshing || !classData?.id}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#E5E0EF] bg-white px-4 py-2.5 text-sm font-semibold text-[#292469] transition hover:bg-[#F5F2FA] disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            <RefreshCw
-              size={16}
-              className={refreshing ? "animate-spin" : ""}
-            />
+         <div className="flex flex-col gap-3 sm:flex-row">
+  <button
+    type="button"
+    onClick={handleDownloadAll}
+    disabled={
+      downloadingAll ||
+      submittedCount === 0 ||
+      !classData?.id
+    }
+    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#292469] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#40368D] disabled:cursor-not-allowed disabled:opacity-60"
+  >
+    <Download size={16} />
 
-            {refreshing ? "Refreshing..." : "Refresh"}
-          </button>
+    {downloadingAll
+      ? "Preparing ZIP..."
+      : "Download All (ZIP)"}
+  </button>
+
+  <button
+    type="button"
+    onClick={handleRefresh}
+    disabled={refreshing || !classData?.id}
+    className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#E5E0EF] bg-white px-4 py-2.5 text-sm font-semibold text-[#292469] transition hover:bg-[#F5F2FA] disabled:cursor-not-allowed disabled:opacity-60"
+  >
+    <RefreshCw
+      size={16}
+      className={refreshing ? "animate-spin" : ""}
+    />
+
+    {refreshing ? "Refreshing..." : "Refresh"}
+  </button>
+</div>
         </section>
 
         {/* CLASS INFORMATION */}
@@ -784,13 +883,7 @@ if (response.status === 403) {
 
         </section>
 
-        {/* INFORMATION */}
-
-        <p className="text-xs text-slate-400">
-          Individual downloads use secure temporary links. Bulk ZIP
-          downloading will be implemented after the backend ZIP
-          endpoint is added.
-        </p>
+       
 
       </div>
     </DashboardShell>

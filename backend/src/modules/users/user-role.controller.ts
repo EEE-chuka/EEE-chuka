@@ -9,6 +9,9 @@ import {
 } from "./user-role.service";
 
 import { getParam } from "../../utils/getParam";
+import { AppError } from "../../utils/AppError";
+
+import type { AuthenticatedRequest } from "../auth/auth.types";
 
 import type {
   OrganizationRole,
@@ -18,6 +21,20 @@ import type {
 import type {
   UserDirectoryQuery,
 } from "./user-role.validator";
+
+function getActorId(req: Request): string {
+  const user = (req as AuthenticatedRequest).user;
+
+  if (!user) {
+    throw new AppError(
+      "Authentication is required.",
+      401,
+      "AUTHENTICATION_REQUIRED"
+    );
+  }
+
+  return user.id;
+}
 
 // ==========================================
 // GET USERS
@@ -48,10 +65,13 @@ export async function assignOrganizationRoleController(
   res: Response
 ) {
   const userId = getParam(req, "userId");
+  const actorId = getActorId(req);
 
   const result = await assignOrganizationRole(
     userId,
-    req.body.role as OrganizationRole
+    req.body.role as OrganizationRole,
+    actorId,
+    req.body.classListId as string | undefined
   );
 
   res.status(201).json({
@@ -71,10 +91,12 @@ export async function removeOrganizationRoleController(
 ) {
   const userId = getParam(req, "userId");
   const role = getParam(req, "role");
+  const actorId = getActorId(req);
 
   const result = await removeOrganizationRole(
     userId,
-    role as OrganizationRole
+    role as OrganizationRole,
+    actorId
   );
 
   res.status(200).json({
@@ -93,10 +115,12 @@ export async function updatePlatformRoleController(
   res: Response
 ) {
   const userId = getParam(req, "userId");
+  const actorId = getActorId(req);
 
   const result = await updatePlatformRole(
     userId,
-    req.body.platformRole as PlatformRole
+    req.body.platformRole as PlatformRole,
+    actorId
   );
 
   res.status(200).json({
@@ -105,3 +129,4 @@ export async function updatePlatformRoleController(
     data: result,
   });
 }
+

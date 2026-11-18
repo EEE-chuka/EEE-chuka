@@ -11,6 +11,7 @@ import {
   listMyProducts,
   listPublicProducts,
   updateProduct,
+  recordMarketplaceSellerContactClick 
 } from "./marketplace.service";
 
 import type {
@@ -55,6 +56,21 @@ export async function getProductByIdController(
   res.status(200).json({
     success: true,
     data: product,
+  });
+}
+
+export async function recordSellerContactClickController(
+  req: Request<{ id: string }> & Partial<AuthenticatedRequest>,
+  res: Response,
+) {
+  const result = await recordMarketplaceSellerContactClick(
+    req.params.id,
+    req.user?.id ?? null,
+  );
+
+  res.status(200).json({
+    success: true,
+    data: result,
   });
 }
 

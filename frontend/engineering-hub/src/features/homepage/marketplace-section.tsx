@@ -35,6 +35,14 @@ type MarketplaceResponse = {
       };
 };
 
+type ContactClickResponse = {
+  success: boolean;
+  data: {
+    productName: string;
+    whatsappNumber: string;
+  };
+};
+
 function extractProducts(data: MarketplaceResponse["data"]) {
   return Array.isArray(data) ? data : data.products ?? [];
 }
@@ -56,19 +64,6 @@ function formatCategory(category: string) {
     .toLowerCase()
     .replace(/_/g, " ")
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
-function createWhatsAppLink(
-  sellerNumber: string,
-  productName: string,
-) {
-  const number = sellerNumber.replace(/\D/g, "");
-
-  const message = encodeURIComponent(
-    `Hello, I'm interested in buying "${productName}" from Engineering Hub. Is it still available?`,
-  );
-
-  return `https://wa.me/${number}?text=${message}`;
 }
 
 function ProductImage({
@@ -126,6 +121,11 @@ export function MarketplaceSection() {
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
 
+  const [contactingProductId, setContactingProductId] =
+    useState<string | null>(null);
+
+  const [contactError, setContactError] = useState<string | null>(null);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -166,6 +166,57 @@ export function MarketplaceSection() {
       cancelled = true;
     };
   }, [retry]);
+
+  async function handleBuy(product: MarketplaceProduct) {
+    if (!product.whatsappNumber || contactingProductId) return;
+
+    setContactingProductId(product.id);
+    setContactError(null);
+
+    // Open the blank tab during the click to avoid popup blocking.
+    const contactWindow = window.open("about:blank", "_blank");
+
+    if (contactWindow) {
+      contactWindow.opener = null;
+    }
+
+    try {
+      const response = await apiClient<ContactClickResponse>(
+        `/marketplace/products/${encodeURIComponent(product.id)}/contact-click`,
+        {
+          method: "POST",
+        },
+      );
+
+      if (!response.success || !response.data?.whatsappNumber) {
+        throw new Error("Unable to record your contact request.");
+      }
+
+      const number = response.data.whatsappNumber.replace(/\D/g, "");
+
+      const message = encodeURIComponent(
+        `Hello, I'm interested in buying "${response.data.productName}" from Engineering Hub. Is it still available?`,
+      );
+
+      const destination = `https://wa.me/${number}?text=${message}`;
+
+      if (contactWindow) {
+        contactWindow.location.href = destination;
+      } else {
+        window.location.assign(destination);
+      }
+    } catch (error) {
+      contactWindow?.close();
+
+      setContactError(
+        error instanceof Error
+          ? error.message
+          : "Unable to contact the seller. Please try again.",
+      );
+    } finally {
+      setContactingProductId(null);
+    }
+  }
 
   const scrollingProducts =
     products.length > 0 ? [...products, ...products] : [];
@@ -277,17 +328,16 @@ export function MarketplaceSection() {
                     </span>
 
                     {product.whatsappNumber ? (
-                      <a
-                        href={createWhatsAppLink(
-                          product.whatsappNumber,
-                          product.name,
-                        )}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="rounded-lg bg-[#29258F] px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#201d72]"
+                      <button
+                        type="button"
+                        onClick={() => handleBuy(product)}
+                        disabled={contactingProductId !== null}
+                        className="rounded-lg bg-[#29258F] px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#201d72] disabled:cursor-not-allowed disabled:opacity-60"
                       >
-                        Buy
-                      </a>
+                        {contactingProductId === product.id
+                          ? "Opening..."
+                          : "Buy"}
+                      </button>
                     ) : (
                       <Link
                         href={`/marketplace/products/${encodeURIComponent(product.id)}`}
@@ -303,6 +353,15 @@ export function MarketplaceSection() {
           </div>
         )}
       </div>
+
+      {contactError && (
+        <p
+          className="mx-auto mt-4 max-w-7xl px-6 text-center text-sm text-red-300"
+          role="alert"
+        >
+          {contactError}
+        </p>
+      )}
 
       <div className="mx-auto mt-12 max-w-7xl px-6">
         <div className="flex flex-col justify-between gap-5 rounded-2xl border border-white/10 bg-white/5 p-6 backdrop-blur-sm sm:flex-row sm:items-center md:p-7">
@@ -328,3 +387,4 @@ export function MarketplaceSection() {
     </section>
   );
 }
+

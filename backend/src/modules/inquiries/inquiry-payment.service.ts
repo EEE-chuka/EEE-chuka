@@ -12,6 +12,9 @@ import {
   sendStkPush,
   queryStkPush,
 } from "../payments/daraja.gateway";
+import { createAuditLog } from "../audit-logs/audit-logs.writer";
+
+
 
 interface InitiateInquiryPaymentInput {
   inquiryId: string;
@@ -140,6 +143,32 @@ export async function initiateInquiryPayment(
         merchantRequestId: stk.merchantRequestId,
       },
     });
+
+    try {
+  await prisma.$transaction(async (tx) => {
+    await createAuditLog(tx, {
+      action: "INQUIRY_PAYMENT_INITIATED",
+      entityType: "INQUIRY_PAYMENT",
+      entityId: updatedPayment.id,
+      description: "Seller initiated an M-Pesa inquiry contact unlock payment.",
+      actorId: input.sellerId,
+      metadata: {
+        inquiryId: inquiry.id,
+        inquiryTitle: inquiry.title,
+        sellerId: input.sellerId,
+        amount: updatedPayment.amount.toString(),
+        currency: updatedPayment.currency,
+        checkoutRequestId: stk.checkoutRequestId,
+        method: InquiryPaymentMethod.MPESA_STK,
+      },
+    });
+  });
+} catch (error) {
+  console.error(
+    "[Inquiry Payment] Failed to record audit log:",
+    error
+  );
+}
 
     return {
       alreadyUnlocked: false,
@@ -275,19 +304,40 @@ export async function processInquiryDarajaCallback(
   }
 
   if (Number(callback.ResultCode) !== 0) {
-    await prisma.inquiryPayment.updateMany({
+  await prisma.$transaction(async (tx) => {
+    const result = await tx.inquiryPayment.updateMany({
       where: {
         id: payment.id,
         status: InquiryPaymentStatus.PENDING,
       },
-      data: { status: InquiryPaymentStatus.FAILED },
+      data: {
+        status: InquiryPaymentStatus.FAILED,
+      },
     });
 
-    return {
-      accepted: true,
-      message: "Inquiry payment was not completed.",
-    };
-  }
+    if (result.count > 0) {
+      await createAuditLog(tx, {
+        action: "INQUIRY_PAYMENT_FAILED",
+        entityType: "INQUIRY_PAYMENT",
+        entityId: payment.id,
+        description: "Inquiry contact unlock payment failed or was cancelled.",
+        actorId: null,
+        metadata: {
+          inquiryId: payment.inquiryId,
+          sellerId: payment.sellerId,
+          checkoutRequestId,
+          resultCode: callback.ResultCode,
+          resultDescription: callback.ResultDesc ?? null,
+        },
+      });
+    }
+  });
+
+  return {
+    accepted: true,
+    message: "Inquiry payment was not completed.",
+  };
+}
 
   const items = callback.CallbackMetadata?.Item;
   const amount = Number(getInquiryCallbackValue(items, "Amount"));
@@ -335,41 +385,70 @@ export async function processInquiryDarajaCallback(
   const paidAt = new Date();
 
   await prisma.$transaction(async (tx) => {
-    const result = await tx.inquiryPayment.updateMany({
-      where: {
-        id: payment.id,
-        status: InquiryPaymentStatus.PENDING,
-      },
-      data: {
-        status: InquiryPaymentStatus.CONFIRMED,
-        mpesaReceiptNumber: receipt,
-        transactionCode: receipt,
-        paidAt,
-        verifiedAt: paidAt,
-      },
-    });
+  const result = await tx.inquiryPayment.updateMany({
+    where: {
+      id: payment.id,
+      status: InquiryPaymentStatus.PENDING,
+    },
+    data: {
+      status: InquiryPaymentStatus.CONFIRMED,
+      mpesaReceiptNumber: receipt,
+      transactionCode: receipt,
+      paidAt,
+      verifiedAt: paidAt,
+    },
+  });
 
-    // Another callback may have processed this payment concurrently.
-    if (result.count === 0) {
-      return;
-    }
+  // Another callback may have processed this payment concurrently.
+  if (result.count === 0) {
+    return;
+  }
 
-    // The composite unique constraint prevents duplicate unlocks.
-    await tx.inquiryUnlock.upsert({
-      where: {
-        inquiryId_sellerId: {
-          inquiryId: payment.inquiryId,
-          sellerId: payment.sellerId,
-        },
-      },
-      create: {
+  // The composite unique constraint prevents duplicate unlocks.
+  const unlock = await tx.inquiryUnlock.upsert({
+    where: {
+      inquiryId_sellerId: {
         inquiryId: payment.inquiryId,
         sellerId: payment.sellerId,
-        paymentId: payment.id,
       },
-      update: {},
-    });
+    },
+    create: {
+      inquiryId: payment.inquiryId,
+      sellerId: payment.sellerId,
+      paymentId: payment.id,
+    },
+    update: {},
   });
+
+  await createAuditLog(tx, {
+    action: "INQUIRY_PAYMENT_CONFIRMED",
+    entityType: "INQUIRY_PAYMENT",
+    entityId: payment.id,
+    description: "Inquiry contact unlock payment successfully confirmed.",
+    actorId: null,
+    metadata: {
+      inquiryId: payment.inquiryId,
+      sellerId: payment.sellerId,
+      amount: payment.amount.toString(),
+      currency: payment.currency,
+      mpesaReceiptNumber: receipt,
+      checkoutRequestId,
+    },
+  });
+
+  await createAuditLog(tx, {
+    action: "INQUIRY_CONTACT_UNLOCKED",
+    entityType: "INQUIRY_UNLOCK",
+    entityId: unlock.id,
+    description: "Seller unlocked buyer contact details after successful payment.",
+    actorId: null,
+    metadata: {
+      inquiryId: payment.inquiryId,
+      sellerId: payment.sellerId,
+      paymentId: payment.id,
+    },
+  });
+});
 
   return {
     accepted: true,

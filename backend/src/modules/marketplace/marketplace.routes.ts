@@ -1,6 +1,6 @@
 
 import { Router } from "express";
-
+import { optionalAuthMiddleware } from "../auth/auth.middleware";
 import {
   createProductController,
   deleteProductController,
@@ -11,6 +11,7 @@ import {
   initiateAdvertisementPaymentController,
 darajaPaymentCallbackController,
 getAdvertisementPaymentStatusController,
+recordSellerContactClickController
 } from "./marketplace.controller";
 import { stkPushSchema } from "./marketplace-payment.validator";
 import {
@@ -67,6 +68,13 @@ router.post(
   requireMarketplaceImages,
   validate(createProductSchema, "body"),
   asyncHandler(createProductController)
+);
+
+router.post(
+  "/products/:id/contact-click",
+  optionalAuthMiddleware,
+  validate(productIdParamsSchema, "params"),
+  asyncHandler(recordSellerContactClickController)
 );
 
 // =====================================================

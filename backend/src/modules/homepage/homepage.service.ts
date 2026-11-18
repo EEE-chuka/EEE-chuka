@@ -2,7 +2,7 @@
 import { prisma } from "../../lib/prisma";
 import cloudinary from "../../lib/cloudinary";
 import { AppError } from "../../utils/AppError";
-
+import { createAuditLog } from "../audit-logs/audit-logs.writer";
 import {
   deleteHeroImage,
   uploadHeroImage,
@@ -240,39 +240,56 @@ function formatHeroSlide<T extends {
 
 export async function createHeroSlide(
   input: CreateHeroSlideInput,
-  file: Express.Multer.File
+  file: Express.Multer.File,
+  actorId: string,
 ) {
-const normalizedInput = normalizeHeroSlideInput(input);
+  const normalizedInput = normalizeHeroSlideInput(input);
 
-const { startsAt, endsAt } =
-  validateHeroSlideInput(normalizedInput);
+  const { startsAt, endsAt } =
+    validateHeroSlideInput(normalizedInput);
 
-  const uploadedImage =
-    await uploadAndValidateHeroImage(file);
+  const uploadedImage = await uploadAndValidateHeroImage(file);
 
   try {
-    const slide = await prisma.heroSlide.create({
-      data: {
-        title: input.title.trim(),
-        description: input.description?.trim() || null,
-        altText: input.altText?.trim() || null,
+    const slide = await prisma.$transaction(async (tx) => {
+      const createdSlide = await tx.heroSlide.create({
+        data: {
+          title: input.title.trim(),
+          description: input.description?.trim() || null,
+          altText: input.altText?.trim() || null,
 
-        imageUrl: uploadedImage.secure_url,
-        publicId: uploadedImage.public_id,
-        format: uploadedImage.format,
-        width: uploadedImage.width,
-        height: uploadedImage.height,
-        bytes: uploadedImage.bytes,
+          imageUrl: uploadedImage.secure_url,
+          publicId: uploadedImage.public_id,
+          format: uploadedImage.format,
+          width: uploadedImage.width,
+          height: uploadedImage.height,
+          bytes: uploadedImage.bytes,
 
-        buttonText: input.buttonText?.trim() || null,
-        linkUrl: input.linkUrl || null,
+          buttonText: input.buttonText?.trim() || null,
+          linkUrl: input.linkUrl || null,
 
-       sortOrder: normalizedInput.sortOrder ?? 0,
-isActive: normalizedInput.isActive ?? false,
+          sortOrder: normalizedInput.sortOrder ?? 0,
+          isActive: normalizedInput.isActive ?? false,
 
-        startsAt,
-        endsAt,
-      },
+          startsAt,
+          endsAt,
+        },
+      });
+
+      await createAuditLog(tx, {
+        action: "HERO_SLIDE_CREATED",
+        entityType: "HERO_SLIDE",
+        entityId: createdSlide.id,
+        description: `Created homepage hero slide "${createdSlide.title}".`,
+        actorId,
+        metadata: {
+          title: createdSlide.title,
+          isActive: createdSlide.isActive,
+          sortOrder: createdSlide.sortOrder,
+        },
+      });
+
+      return createdSlide;
     });
 
     return formatHeroSlide(slide);
@@ -341,7 +358,8 @@ export async function listActiveHeroSlides() {
 export async function updateHeroSlide(
   slideId: string,
   input: UpdateHeroSlideInput,
-  file?: Express.Multer.File
+  actorId: string,
+  file?: Express.Multer.File,
 ) {
   const normalizedInput = normalizeHeroSlideInput(input);
 
@@ -353,27 +371,26 @@ export async function updateHeroSlide(
     throw new AppError(
       "Hero slide not found.",
       404,
-      "HERO_SLIDE_NOT_FOUND"
+      "HERO_SLIDE_NOT_FOUND",
     );
   }
 
-  const { startsAt, endsAt } =
-    validateHeroSlideInput({
-      title: normalizedInput.title ?? existingSlide.title,
-      description: normalizedInput.description,
-      altText: normalizedInput.altText,
-      buttonText: normalizedInput.buttonText,
-      linkUrl: normalizedInput.linkUrl,
-      sortOrder: normalizedInput.sortOrder,
-      startsAt:
-        normalizedInput.startsAt !== undefined
-          ? normalizedInput.startsAt
-          : existingSlide.startsAt?.toISOString() ?? null,
-      endsAt:
-        normalizedInput.endsAt !== undefined
-          ? normalizedInput.endsAt
-          : existingSlide.endsAt?.toISOString() ?? null,
-    });
+  const { startsAt, endsAt } = validateHeroSlideInput({
+    title: normalizedInput.title ?? existingSlide.title,
+    description: normalizedInput.description,
+    altText: normalizedInput.altText,
+    buttonText: normalizedInput.buttonText,
+    linkUrl: normalizedInput.linkUrl,
+    sortOrder: normalizedInput.sortOrder,
+    startsAt:
+      normalizedInput.startsAt !== undefined
+        ? normalizedInput.startsAt
+        : existingSlide.startsAt?.toISOString() ?? null,
+    endsAt:
+      normalizedInput.endsAt !== undefined
+        ? normalizedInput.endsAt
+        : existingSlide.endsAt?.toISOString() ?? null,
+  });
 
   let uploadedImage: UploadApiResponse | undefined;
 
@@ -382,58 +399,75 @@ export async function updateHeroSlide(
   }
 
   try {
-    const updatedSlide = await prisma.heroSlide.update({
-      where: { id: slideId },
+    const updatedSlide = await prisma.$transaction(async (tx) => {
+      const updated = await tx.heroSlide.update({
+        where: { id: slideId },
+        data: {
+          ...(normalizedInput.title !== undefined && {
+            title: normalizedInput.title.trim(),
+          }),
 
-      data: {
-        ...(normalizedInput.title !== undefined && {
-          title: normalizedInput.title.trim(),
-        }),
+          ...(normalizedInput.description !== undefined && {
+            description: normalizedInput.description.trim() || null,
+          }),
 
-        ...(normalizedInput.description !== undefined && {
-          description: normalizedInput.description.trim() || null,
-        }),
+          ...(normalizedInput.altText !== undefined && {
+            altText: normalizedInput.altText.trim() || null,
+          }),
 
-        ...(normalizedInput.altText !== undefined && {
-          altText: normalizedInput.altText.trim() || null,
-        }),
+          ...(normalizedInput.buttonText !== undefined && {
+            buttonText: normalizedInput.buttonText.trim() || null,
+          }),
 
-        ...(normalizedInput.buttonText !== undefined && {
-          buttonText: normalizedInput.buttonText.trim() || null,
-        }),
+          ...(normalizedInput.linkUrl !== undefined && {
+            linkUrl: normalizedInput.linkUrl || null,
+          }),
 
-        ...(normalizedInput.linkUrl !== undefined && {
-          linkUrl: normalizedInput.linkUrl || null,
-        }),
+          ...(normalizedInput.sortOrder !== undefined && {
+            sortOrder: normalizedInput.sortOrder,
+          }),
 
-        ...(normalizedInput.sortOrder !== undefined && {
-          sortOrder: normalizedInput.sortOrder,
-        }),
+          ...(normalizedInput.isActive !== undefined && {
+            isActive: normalizedInput.isActive,
+          }),
 
-        ...(normalizedInput.isActive !== undefined && {
-          isActive: normalizedInput.isActive,
-        }),
+          ...(normalizedInput.startsAt !== undefined && {
+            startsAt,
+          }),
 
-        ...(normalizedInput.startsAt !== undefined && {
-          startsAt,
-        }),
+          ...(normalizedInput.endsAt !== undefined && {
+            endsAt,
+          }),
 
-        ...(normalizedInput.endsAt !== undefined && {
-          endsAt,
-        }),
+          ...(uploadedImage && {
+            imageUrl: uploadedImage.secure_url,
+            publicId: uploadedImage.public_id,
+            format: uploadedImage.format,
+            width: uploadedImage.width,
+            height: uploadedImage.height,
+            bytes: uploadedImage.bytes,
+          }),
+        },
+      });
 
-        ...(uploadedImage && {
-          imageUrl: uploadedImage.secure_url,
-          publicId: uploadedImage.public_id,
-          format: uploadedImage.format,
-          width: uploadedImage.width,
-          height: uploadedImage.height,
-          bytes: uploadedImage.bytes,
-        }),
-      },
+      await createAuditLog(tx, {
+        action: "HERO_SLIDE_UPDATED",
+        entityType: "HERO_SLIDE",
+        entityId: updated.id,
+        description: `Updated homepage hero slide "${updated.title}".`,
+        actorId,
+        metadata: {
+          previousTitle: existingSlide.title,
+          newTitle: updated.title,
+          previousIsActive: existingSlide.isActive,
+          newIsActive: updated.isActive,
+          imageReplaced: Boolean(uploadedImage),
+        },
+      });
+
+      return updated;
     });
 
-    // Delete the old image only after the database update succeeds.
     if (uploadedImage) {
       await removeHeroImage(existingSlide.publicId);
     }
@@ -453,7 +487,10 @@ export async function updateHeroSlide(
 // ADMIN - DELETE HERO SLIDE
 // ============================================================
 
-export async function deleteHeroSlide(slideId: string) {
+export async function deleteHeroSlide(
+  slideId: string,
+  actorId: string,
+) {
   const existingSlide = await prisma.heroSlide.findUnique({
     where: { id: slideId },
   });
@@ -462,12 +499,26 @@ export async function deleteHeroSlide(slideId: string) {
     throw new AppError(
       "Hero slide not found.",
       404,
-      "HERO_SLIDE_NOT_FOUND"
+      "HERO_SLIDE_NOT_FOUND",
     );
   }
 
-  await prisma.heroSlide.delete({
-    where: { id: slideId },
+  await prisma.$transaction(async (tx) => {
+    await tx.heroSlide.delete({
+      where: { id: slideId },
+    });
+
+    await createAuditLog(tx, {
+      action: "HERO_SLIDE_DELETED",
+      entityType: "HERO_SLIDE",
+      entityId: slideId,
+      description: `Deleted homepage hero slide "${existingSlide.title}".`,
+      actorId,
+      metadata: {
+        title: existingSlide.title,
+        publicId: existingSlide.publicId,
+      },
+    });
   });
 
   await removeHeroImage(existingSlide.publicId);

@@ -7,6 +7,8 @@ import {
   getExamCardByIdController,
   getClassExamCardsController,
   getExamCardDownloadUrlController,
+  downloadClassExamCardsZipController,
+
 } from "./exam-card.controller";
 
 import { authMiddleware } from "../auth/auth.middleware";
@@ -48,6 +50,14 @@ router.get(
   authMiddleware,
   validate(examCardClassListParamsSchema, "params"),
   asyncHandler(getClassExamCardsController)
+);
+
+// CLASS REP, AUTHORIZED ASSISTANT OR SUPER_ADMIN — DOWNLOAD ALL CLASS EXAM CARDS
+router.get(
+  "/class/:classListId/download",
+  authMiddleware,
+  validate(examCardClassListParamsSchema, "params"),
+  asyncHandler(downloadClassExamCardsZipController)
 );
 
 // STUDENT OWNER, AUTHORIZED CLASS ASSISTANT, CLASS REP OR SUPER_ADMIN — DOWNLOAD

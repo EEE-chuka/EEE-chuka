@@ -4,7 +4,7 @@ import { loadClassAccessContext } from "../auth/class-access.service";
 import cloudinary from "../../lib/cloudinary";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
-
+import { createAuditLog } from "../audit-logs/audit-logs.writer";
 import {
   ResourceSourceType,
   ResourceType,
@@ -179,16 +179,8 @@ export async function createResource({
     organizationRoles,
   };
 
-  
-
-  // ----------------------------------------------------------
-  // Verify unit and its class ownership
-  // ----------------------------------------------------------
-
   const unit = await prisma.unit.findUnique({
-    where: {
-      id: unitId,
-    },
+    where: { id: unitId },
     include: {
       classList: {
         select: {
@@ -209,17 +201,7 @@ export async function createResource({
     );
   }
 
-  await assertCanManageClassResources(
-  actor,
-  unit.classList.id
-);
-
-  // A Class Rep cannot upload resources to another class.
-  
-
-  // ----------------------------------------------------------
-  // Validate academic year and semester
-  // ----------------------------------------------------------
+  await assertCanManageClassResources(actor, unit.classList.id);
 
   if (unit.classList.academicYearId !== academicYearId) {
     throw new AppError(
@@ -238,9 +220,7 @@ export async function createResource({
   }
 
   const academicYear = await prisma.academicYear.findUnique({
-    where: {
-      id: academicYearId,
-    },
+    where: { id: academicYearId },
   });
 
   if (!academicYear) {
@@ -250,10 +230,6 @@ export async function createResource({
       "ACADEMIC_YEAR_NOT_FOUND"
     );
   }
-
-  // ----------------------------------------------------------
-  // Validate uploaded file
-  // ----------------------------------------------------------
 
   if (
     sourceType === ResourceSourceType.DIGITAL &&
@@ -277,51 +253,70 @@ export async function createResource({
     );
   }
 
-  // ----------------------------------------------------------
-  // Upload original file to Cloudinary
-  // ----------------------------------------------------------
-
   const uploadResult = await uploadResourceToCloudinary(
     file,
     sourceType
   );
 
-  // ----------------------------------------------------------
-  // Create database record
-  // ----------------------------------------------------------
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const resource = await tx.academicResource.create({
+        data: {
+          title,
+          description,
+          resourceType,
+          sourceType,
+          unitId,
+          academicYearId,
+          semester,
+          originalFileName: file.originalname,
+          originalPublicId: uploadResult.public_id,
+          originalUrl: uploadResult.secure_url,
+          originalFileSize: file.size,
+          mimeType: file.mimetype,
+          uploadedById: userId,
+          published: false,
+        },
+        include: {
+          unit: true,
+          academicYear: true,
+        },
+      });
 
-  const resource = await prisma.academicResource.create({
-    data: {
-      title,
-      description,
+      await createAuditLog(tx, {
+        action: "RESOURCE_CREATED",
+        entityType: "ACADEMIC_RESOURCE",
+        entityId: resource.id,
+        description: `Uploaded academic resource "${resource.title}".`,
+        actorId: userId,
+        metadata: {
+          title: resource.title,
+          resourceType: resource.resourceType,
+          sourceType: resource.sourceType,
+          unitId: resource.unitId,
+          academicYearId: resource.academicYearId,
+          semester: resource.semester,
+          originalFileName: resource.originalFileName,
+          originalFileSize: resource.originalFileSize,
+          published: resource.published,
+        },
+      });
 
-      resourceType,
-      sourceType,
+      return resource;
+    });
+  } catch (error) {
+    // Remove the uploaded file if the database transaction fails.
+    try {
+      await cloudinary.uploader.destroy(uploadResult.public_id, {
+        resource_type: "image",
+        type: "upload",
+      });
+    } catch {
+      // Preserve the original database error.
+    }
 
-      unitId,
-      academicYearId,
-      semester,
-
-      originalFileName: file.originalname,
-      originalPublicId: uploadResult.public_id,
-      originalUrl: uploadResult.secure_url,
-
-      originalFileSize: file.size,
-      mimeType: file.mimetype,
-
-      uploadedById: userId,
-
-      // Resources require review before publication.
-      published: false,
-    },
-
-    include: {
-      unit: true,
-      academicYear: true,
-    },
-  });
-
-  return resource;
+    throw error;
+  }
 }
 
 // ============================================================
@@ -551,7 +546,7 @@ async function getStudentClassListId(
     "ELIGIBLE"
   ) {
     throw new AppError(
-      "Your student eligibility is not active.",
+       "Your student eligibility is not active.",
       403,
       "STUDENT_NOT_ELIGIBLE"
     );
@@ -750,20 +745,10 @@ export async function publishResource(
   resourceId: string,
   actor: ResourceActor
 ) {
-  // ----------------------------------------------------------
-  // Verify resource access
-  // ----------------------------------------------------------
-
   await assertResourceAccess(resourceId, actor);
 
-  // ----------------------------------------------------------
-  // Fetch resource
-  // ----------------------------------------------------------
-
   const resource = await prisma.academicResource.findUnique({
-    where: {
-      id: resourceId,
-    },
+    where: { id: resourceId },
   });
 
   if (!resource) {
@@ -785,18 +770,30 @@ export async function publishResource(
     }
   }
 
-  // ----------------------------------------------------------
-  // Publish resource
-  // ----------------------------------------------------------
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.academicResource.update({
+      where: { id: resourceId },
+      data: { published: true },
+    });
 
-  return prisma.academicResource.update({
-    where: {
-      id: resourceId,
-    },
+    if (!resource.published) {
+      await createAuditLog(tx, {
+        action: "RESOURCE_PUBLISHED",
+        entityType: "ACADEMIC_RESOURCE",
+        entityId: resourceId,
+        description: `Published academic resource "${resource.title}".`,
+        actorId: actor.userId,
+        metadata: {
+          title: resource.title,
+          unitId: resource.unitId,
+          resourceType: resource.resourceType,
+          sourceType: resource.sourceType,
+          published: true,
+        },
+      });
+    }
 
-    data: {
-      published: true,
-    },
+    return updated;
   });
 }
 
@@ -810,14 +807,42 @@ export async function unpublishResource(
 ) {
   await assertResourceAccess(resourceId, actor);
 
-  return prisma.academicResource.update({
-    where: {
-      id: resourceId,
-    },
+  const resource = await prisma.academicResource.findUnique({
+    where: { id: resourceId },
+  });
 
-    data: {
-      published: false,
-    },
+  if (!resource) {
+    throw new AppError(
+      "Resource not found.",
+      404,
+      "RESOURCE_NOT_FOUND"
+    );
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.academicResource.update({
+      where: { id: resourceId },
+      data: { published: false },
+    });
+
+    if (resource.published) {
+      await createAuditLog(tx, {
+        action: "RESOURCE_UNPUBLISHED",
+        entityType: "ACADEMIC_RESOURCE",
+        entityId: resourceId,
+        description: `Unpublished academic resource "${resource.title}".`,
+        actorId: actor.userId,
+        metadata: {
+          title: resource.title,
+          unitId: resource.unitId,
+          resourceType: resource.resourceType,
+          sourceType: resource.sourceType,
+          published: false,
+        },
+      });
+    }
+
+    return updated;
   });
 }
 
@@ -833,9 +858,7 @@ export async function updateResourceText(
   await assertResourceAccess(resourceId, actor);
 
   const resource = await prisma.academicResource.findUnique({
-    where: {
-      id: resourceId,
-    },
+    where: { id: resourceId },
   });
 
   if (!resource) {
@@ -862,17 +885,42 @@ export async function updateResourceText(
     );
   }
 
-  return prisma.academicResource.update({
-    where: {
-      id: resourceId,
-    },
+  const normalizedText = extractedText.trim();
 
-    data: {
-      extractedText: extractedText.trim(),
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.academicResource.update({
+      where: { id: resourceId },
+      data: {
+        extractedText: normalizedText,
 
-      // Changes require another review before publication.
-      published: false,
-    },
+        // Changes require another review before publication.
+        published: false,
+      },
+    });
+
+    const textChanged =
+      resource.extractedText !== normalizedText;
+
+    const publicationReset = resource.published;
+
+    if (textChanged || publicationReset) {
+      await createAuditLog(tx, {
+        action: "RESOURCE_TEXT_UPDATED",
+        entityType: "ACADEMIC_RESOURCE",
+        entityId: resourceId,
+        description: `Updated extracted text for "${resource.title}".`,
+        actorId: actor.userId,
+        metadata: {
+          title: resource.title,
+          unitId: resource.unitId,
+          previousTextLength: resource.extractedText?.length ?? 0,
+          newTextLength: normalizedText.length,
+          publicationReset,
+        },
+      });
+    }
+
+    return updated;
   });
 }
 
@@ -887,9 +935,7 @@ export async function deleteResourceOriginal(
   await assertResourceAccess(resourceId, actor);
 
   const resource = await prisma.academicResource.findUnique({
-    where: {
-      id: resourceId,
-    },
+    where: { id: resourceId },
   });
 
   if (!resource) {
@@ -900,7 +946,6 @@ export async function deleteResourceOriginal(
     );
   }
 
-  // The original PDF is the student-facing digital file.
   if (resource.sourceType === ResourceSourceType.DIGITAL) {
     throw new AppError(
       "The original file of a digital resource cannot be deleted because it is the student-facing digital version.",
@@ -936,16 +981,31 @@ export async function deleteResourceOriginal(
     );
   }
 
-  return prisma.academicResource.update({
-    where: {
-      id: resourceId,
-    },
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.academicResource.update({
+      where: { id: resourceId },
+      data: {
+        originalFileName: null,
+        originalPublicId: null,
+        originalUrl: null,
+      },
+    });
 
-    data: {
-      originalFileName: null,
-      originalPublicId: null,
-      originalUrl: null,
-    },
+    await createAuditLog(tx, {
+      action: "RESOURCE_ORIGINAL_FILE_DELETED",
+      entityType: "ACADEMIC_RESOURCE",
+      entityId: resourceId,
+      description: `Deleted the original image file for "${resource.title}".`,
+      actorId: actor.userId,
+      metadata: {
+        title: resource.title,
+        originalFileName: resource.originalFileName,
+        originalPublicId: resource.originalPublicId,
+        sourceType: resource.sourceType,
+      },
+    });
+
+    return updated;
   });
 }
 
@@ -961,9 +1021,7 @@ export async function deleteResource(
   await assertResourceAccess(resourceId, actor);
 
   const resource = await prisma.academicResource.findUnique({
-    where: {
-      id: resourceId,
-    },
+    where: { id: resourceId },
   });
 
   if (!resource) {
@@ -983,7 +1041,7 @@ export async function deleteResource(
       }
     );
 
-    // Fall back to raw for PDFs uploaded before the change.
+    // Preserve compatibility with older PDF uploads.
     if (
       destroyResult.result === "not found" &&
       resource.sourceType === ResourceSourceType.DIGITAL
@@ -1009,10 +1067,28 @@ export async function deleteResource(
     }
   }
 
-  await prisma.academicResource.delete({
-    where: {
-      id: resourceId,
-    },
+  await prisma.$transaction(async (tx) => {
+    await tx.academicResource.delete({
+      where: { id: resourceId },
+    });
+
+    await createAuditLog(tx, {
+      action: "RESOURCE_DELETED",
+      entityType: "ACADEMIC_RESOURCE",
+      entityId: resourceId,
+      description: `Deleted academic resource "${resource.title}".`,
+      actorId: actor.userId,
+      metadata: {
+        title: resource.title,
+        resourceType: resource.resourceType,
+        sourceType: resource.sourceType,
+        unitId: resource.unitId,
+        academicYearId: resource.academicYearId,
+        semester: resource.semester,
+        originalFileName: resource.originalFileName,
+        published: resource.published,
+      },
+    });
   });
 }
 

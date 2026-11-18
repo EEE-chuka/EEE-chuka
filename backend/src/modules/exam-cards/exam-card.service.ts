@@ -8,7 +8,8 @@ import {
 import type { UploadApiResponse } from "cloudinary";
 import type { AuthenticatedUser } from "../auth/auth.types";
 import { loadClassAccessContext } from "../auth/class-access.service";
-
+import * as archiver from "archiver";
+import { PassThrough, Readable } from "node:stream";
 interface UploadExamCardInput {
   userId: string;
   file: Express.Multer.File;
@@ -333,5 +334,114 @@ export async function getExamCardDownloadUrl(
   return {
     downloadUrl,
     expiresIn: 300,
+  };
+}
+
+/**
+ * Generate a ZIP archive containing all submitted exam cards
+ * for a class.
+ *
+ * Access is controlled by VIEW_EXAM_CARDS permission.
+ */
+export async function downloadClassExamCardsZip(
+  user: AuthenticatedUser,
+  classListId: string
+) {
+  await requireExamCardViewPermission(user, classListId);
+
+  const examCards = await prisma.examCard.findMany({
+    where: {
+      classListId,
+      status: ExamCardStatus.SUBMITTED,
+    },
+    include: {
+      student: {
+        include: {
+          eligibleStudent: {
+            select: {
+              registrationNumber: true,
+              name: true,
+            },
+          },
+        },
+      },
+    },
+    orderBy: {
+      uploadedAt: "asc",
+    },
+  });
+
+  if (examCards.length === 0) {
+    throw new AppError(
+      "No submitted exam cards are available for this class.",
+      404,
+      "NO_EXAM_CARDS_FOUND"
+    );
+  }
+
+const archive = new archiver.ZipArchive({
+  zlib: { level: 6 },
+});
+
+  const output = new PassThrough();
+
+archive.on("error", (error: Error) => {
+  output.destroy(error);
+});
+
+  archive.pipe(output);
+
+  // Fetch and append each authenticated Cloudinary file.
+  void (async () => {
+    for (const examCard of examCards) {
+      const downloadUrl =
+        cloudinary.utils.private_download_url(
+          examCard.cloudinaryPublicId,
+          "pdf",
+          {
+            resource_type: "raw",
+            type: "authenticated",
+            attachment: true,
+            expires_at: Math.floor(Date.now() / 1000) + 300,
+          }
+        );
+
+      const response = await fetch(downloadUrl);
+
+      if (!response.ok || !response.body) {
+        throw new Error(
+          `Failed to retrieve exam card for ${examCard.student.eligibleStudent.registrationNumber}.`
+        );
+      }
+
+      const fileStream = Readable.fromWeb(
+        response.body as import("node:stream/web").ReadableStream<Uint8Array>
+      );
+
+      const registrationNumber =
+        examCard.student.eligibleStudent.registrationNumber;
+
+      const safeFileName = registrationNumber.replace(
+        /[^a-zA-Z0-9_-]/g,
+        "_"
+      );
+
+      archive.append(fileStream, {
+        name: `${safeFileName}.pdf`,
+      });
+    }
+
+    await archive.finalize();
+  })().catch((error) => {
+    archive.destroy(
+      error instanceof Error
+        ? error
+        : new Error("Failed to generate exam cards ZIP archive.")
+    );
+  });
+
+  return {
+    stream: output,
+    fileCount: examCards.length,
   };
 }

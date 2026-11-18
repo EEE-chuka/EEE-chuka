@@ -5,6 +5,7 @@ import { AppError } from "../../utils/AppError";
 import type { AuthenticatedUser } from "./auth.types";
 import { loadClassAccessContext } from "./class-access.service";
 import { AssistantDirectoryQuery } from "./class-assitant.validator";
+import { createAuditLog } from "../audit-logs/audit-logs.writer";
 // =====================================================
 // AVAILABLE DELEGATABLE PERMISSIONS
 // =====================================================
@@ -175,6 +176,7 @@ export async function getClassAssistants(
 // APPOINT CLASS ASSISTANT
 // =====================================================
 
+
 export async function appointClassAssistant(
   actor: AuthenticatedUser,
   classListId: string,
@@ -192,106 +194,125 @@ export async function appointClassAssistant(
 
   verifyDelegatedPermissions(access, permissions);
 
-  // Verify that the selected student has an active
-  // account and belongs to this class's eligible list.
-  const studentProfile = await prisma.studentProfile.findFirst({
-    where: {
-      userId: assistantUserId,
-      status: "ACTIVE",
-      eligibleStudent: {
-        is: {
-          classListId,
-          eligibilityStatus: "ELIGIBLE",
-        },
-      },
-    },
-    select: {
-      userId: true,
-    },
-  });
-
-  if (!studentProfile) {
-    throw new AppError(
-      "The selected user must be an active student on this class's eligible list.",
-      400,
-      "INVALID_CLASS_ASSISTANT"
-    );
-  }
-
-  // A main Class Rep cannot also be an assistant.
-  const existingRepresentative =
-    await prisma.classList.findFirst({
-      where: {
-        representativeId: assistantUserId,
-      },
-      select: {
-        id: true,
-      },
-    });
-
-  if (existingRepresentative) {
-    throw new AppError(
-      "The main Class Representative cannot also be appointed as an assistant.",
-      409,
-      "USER_ALREADY_CLASS_REP"
-    );
-  }
-
-  // Each user can have only one assistant appointment
-  // because userId is unique in ClassAssistant.
-  const existingAppointment =
-    await prisma.classAssistant.findUnique({
+  return prisma.$transaction(async (tx) => {
+    const studentProfile = await tx.studentProfile.findFirst({
       where: {
         userId: assistantUserId,
+        status: "ACTIVE",
+        eligibleStudent: {
+          is: {
+            classListId,
+            eligibilityStatus: "ELIGIBLE",
+          },
+        },
+      },
+      select: {
+        userId: true,
       },
     });
 
-  if (existingAppointment) {
-    if (existingAppointment.isActive) {
+    if (!studentProfile) {
       throw new AppError(
-        "This student is already appointed as a class assistant.",
-        409,
-        "ASSISTANT_ALREADY_EXISTS"
+        "The selected user must be an active student on this class's eligible list.",
+        400,
+        "INVALID_CLASS_ASSISTANT"
       );
     }
 
-    if (existingAppointment.classListId !== classListId) {
+    const existingRepresentative =
+      await tx.classList.findFirst({
+        where: {
+          representativeId: assistantUserId,
+        },
+        select: {
+          id: true,
+        },
+      });
+
+    if (existingRepresentative) {
       throw new AppError(
-        "This student has a previous assistant appointment in another class.",
+        "The main Class Representative cannot also be appointed as an assistant.",
         409,
-        "ASSISTANT_PREVIOUSLY_ASSIGNED"
+        "USER_ALREADY_CLASS_REP"
       );
     }
 
-    // Reactivate a previously revoked appointment
-    // in the same class.
-    return prisma.classAssistant.update({
-      where: {
-        id: existingAppointment.id,
-      },
-      data: {
+    const existingAppointment =
+      await tx.classAssistant.findUnique({
+        where: {
+          userId: assistantUserId,
+        },
+      });
+
+    let assistant;
+
+    if (existingAppointment) {
+      if (existingAppointment.isActive) {
+        throw new AppError(
+          "This student is already appointed as a class assistant.",
+          409,
+          "ASSISTANT_ALREADY_EXISTS"
+        );
+      }
+
+      if (existingAppointment.classListId !== classListId) {
+        throw new AppError(
+          "This student has a previous assistant appointment in another class.",
+          409,
+          "ASSISTANT_PREVIOUSLY_ASSIGNED"
+        );
+      }
+
+      assistant = await tx.classAssistant.update({
+        where: {
+          id: existingAppointment.id,
+        },
+        data: {
+          permissions,
+          appointedById: actor.id,
+          appointedAt: new Date(),
+          revokedAt: null,
+          isActive: true,
+        },
+      });
+    } else {
+      assistant = await tx.classAssistant.create({
+        data: {
+          classListId,
+          userId: assistantUserId,
+          permissions,
+          appointedById: actor.id,
+        },
+      });
+    }
+
+    await createAuditLog(tx, {
+      action: existingAppointment
+        ? "CLASS_ASSISTANT_REAPPOINTED"
+        : "CLASS_ASSISTANT_APPOINTED",
+      entityType: "CLASS_ASSISTANT",
+      entityId: assistant.id,
+      description: existingAppointment
+        ? `A previously revoked class assistant was reappointed to class ${classListId}.`
+        : `A class assistant was appointed to class ${classListId}.`,
+      actorId: actor.id,
+      metadata: {
+        classListId,
+        assistantUserId,
         permissions,
-        appointedById: actor.id,
-        appointedAt: new Date(),
-        revokedAt: null,
-        isActive: true,
+        reappointment: Boolean(existingAppointment),
       },
     });
-  }
 
-  return prisma.classAssistant.create({
-    data: {
-      classListId,
-      userId: assistantUserId,
-      permissions,
-      appointedById: actor.id,
-    },
+    return assistant;
   });
 }
+
 
 // =====================================================
 // UPDATE ASSISTANT PERMISSIONS
 // =====================================================
+
 
 export async function updateAssistantPermissions(
   actor: AuthenticatedUser,
@@ -310,39 +331,61 @@ export async function updateAssistantPermissions(
 
   verifyDelegatedPermissions(access, permissions);
 
-  const assistant = await prisma.classAssistant.findFirst({
-    where: {
-      id: assistantId,
-      classListId,
-      isActive: true,
-      revokedAt: null,
-    },
-    select: {
-      id: true,
-    },
-  });
+  return prisma.$transaction(async (tx) => {
+    const assistant = await tx.classAssistant.findFirst({
+      where: {
+        id: assistantId,
+        classListId,
+        isActive: true,
+        revokedAt: null,
+      },
+      select: {
+        id: true,
+        userId: true,
+        permissions: true,
+      },
+    });
 
-  if (!assistant) {
-    throw new AppError(
-      "Active class assistant not found.",
-      404,
-      "CLASS_ASSISTANT_NOT_FOUND"
-    );
-  }
+    if (!assistant) {
+      throw new AppError(
+        "Active class assistant not found.",
+        404,
+        "CLASS_ASSISTANT_NOT_FOUND"
+      );
+    }
 
-  return prisma.classAssistant.update({
-    where: {
-      id: assistant.id,
-    },
-    data: {
-      permissions,
-    },
+    const updatedAssistant = await tx.classAssistant.update({
+      where: {
+        id: assistant.id,
+      },
+      data: {
+        permissions,
+      },
+    });
+
+    await createAuditLog(tx, {
+      action: "CLASS_ASSISTANT_PERMISSIONS_UPDATED",
+      entityType: "CLASS_ASSISTANT",
+      entityId: assistant.id,
+      description: `Permissions updated for class assistant ${assistant.userId} in class ${classListId}.`,
+      actorId: actor.id,
+      metadata: {
+        classListId,
+        assistantUserId: assistant.userId,
+        previousPermissions: assistant.permissions,
+        newPermissions: permissions,
+      },
+    });
+
+    return updatedAssistant;
   });
 }
+
 
 // =====================================================
 // REVOKE ASSISTANT
 // =====================================================
+
 
 export async function revokeClassAssistant(
   actor: AuthenticatedUser,
@@ -351,37 +394,57 @@ export async function revokeClassAssistant(
 ) {
   await authorizeAssistantManagement(actor, classListId);
 
-  const assistant = await prisma.classAssistant.findFirst({
-    where: {
-      id: assistantId,
-      classListId,
-      isActive: true,
-      revokedAt: null,
-    },
-    select: {
-      id: true,
-    },
-  });
+  return prisma.$transaction(async (tx) => {
+    const assistant = await tx.classAssistant.findFirst({
+      where: {
+        id: assistantId,
+        classListId,
+        isActive: true,
+        revokedAt: null,
+      },
+      select: {
+        id: true,
+        userId: true,
+        permissions: true,
+      },
+    });
 
-  if (!assistant) {
-    throw new AppError(
-      "Active class assistant not found.",
-      404,
-      "CLASS_ASSISTANT_NOT_FOUND"
-    );
-  }
+    if (!assistant) {
+      throw new AppError(
+        "Active class assistant not found.",
+        404,
+        "CLASS_ASSISTANT_NOT_FOUND"
+      );
+    }
 
-  return prisma.classAssistant.update({
-    where: {
-      id: assistant.id,
-    },
-    data: {
-      isActive: false,
-      revokedAt: new Date(),
-      permissions: [],
-    },
+    const revokedAssistant = await tx.classAssistant.update({
+      where: {
+        id: assistant.id,
+      },
+      data: {
+        isActive: false,
+        revokedAt: new Date(),
+        permissions: [],
+      },
+    });
+
+    await createAuditLog(tx, {
+      action: "CLASS_ASSISTANT_REVOKED",
+      entityType: "CLASS_ASSISTANT",
+      entityId: assistant.id,
+      description: `Class assistant ${assistant.userId} had their access revoked from class ${classListId}.`,
+      actorId: actor.id,
+      metadata: {
+        classListId,
+        assistantUserId: assistant.userId,
+        previousPermissions: assistant.permissions,
+      },
+    });
+
+    return revokedAssistant;
   });
 }
+
 
 
 // =====================================================

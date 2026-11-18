@@ -5,7 +5,7 @@ import {
   Prisma,
   ProductStatus,
 } from "../../generated/prisma/client";
-
+import { createAuditLog } from "../audit-logs/audit-logs.writer";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
 import { getNumericSetting } from "../settings/settings.service";
@@ -223,6 +223,53 @@ export async function getPublicProductById(id: string) {
   });
 }
 
+
+export async function recordMarketplaceSellerContactClick(
+  productId: string,
+  actorId?: string | null
+) {
+  return prisma.$transaction(async (tx) => {
+    const product = await tx.product.findFirst({
+      where: {
+        id: productId,
+        status: ProductStatus.PUBLISHED,
+        expiresAt: {
+          gt: new Date(),
+        },
+      },
+      select: {
+        id: true,
+        name: true,
+        sellerId: true,
+        whatsappNumber: true,
+      },
+    });
+
+    if (!product) {
+      throw new AppError("Product not found.", 404);
+    }
+
+    await createAuditLog(tx, {
+      action: "MARKETPLACE_SELLER_CONTACT_CLICKED",
+      entityType: "MARKETPLACE_PRODUCT",
+      entityId: product.id,
+      description: `Buyer clicked WhatsApp contact for "${product.name}".`,
+      actorId: actorId ?? null,
+      metadata: {
+        productName: product.name,
+        sellerId: product.sellerId,
+        contactMethod: "WHATSAPP",
+      },
+    });
+
+    return {
+      productName: product.name,
+      whatsappNumber: product.whatsappNumber,
+    };
+  });
+}
+
+
 // =====================================================
 // CREATE PRODUCT
 // =====================================================
@@ -265,7 +312,6 @@ export async function createProduct(
     );
   }
 
-  // Read fees and duration from the system settings.
   const advertisementFee = await getNumericSetting(
     "marketplace.advertisement_fee"
   );
@@ -277,46 +323,63 @@ export async function createProduct(
   const uploadedImages = await uploadProductImages(files);
 
   try {
-    const product = await prisma.product.create({
-      data: {
-        name: input.name,
-        description: input.description,
-        price: new Prisma.Decimal(input.price),
-        category: input.category,
-        whatsappNumber: input.whatsappNumber,
-        status: ProductStatus.PENDING_PAYMENT,
-        sellerId,
+    const product = await prisma.$transaction(async (tx) => {
+      const createdProduct = await tx.product.create({
+        data: {
+          name: input.name,
+          description: input.description,
+          price: new Prisma.Decimal(input.price),
+          category: input.category,
+          whatsappNumber: input.whatsappNumber,
+          status: ProductStatus.PENDING_PAYMENT,
+          sellerId,
 
-        images: {
-          create: uploadedImages.map((image, index) => ({
-            url: image.secure_url,
-            publicId: image.public_id,
-            format: image.format,
-            width: image.width,
-            height: image.height,
-            bytes: image.bytes,
-            position: index,
-          })),
-        },
+          images: {
+            create: uploadedImages.map((image, index) => ({
+              url: image.secure_url,
+              publicId: image.public_id,
+              format: image.format,
+              width: image.width,
+              height: image.height,
+              bytes: image.bytes,
+              position: index,
+            })),
+          },
 
-        advertisementPayments: {
-          create: {
-            amount: new Prisma.Decimal(
-              advertisementFee
-            ),
-            currency: "KES",
-            method: AdvertisementPaymentMethod.MPESA_STK,
-            status: AdvertisementPaymentStatus.PENDING,
+          advertisementPayments: {
+            create: {
+              amount: new Prisma.Decimal(advertisementFee),
+              currency: "KES",
+              method: AdvertisementPaymentMethod.MPESA_STK,
+              status: AdvertisementPaymentStatus.PENDING,
+            },
           },
         },
-      },
-
-      include: {
-        images: {
-          orderBy: { position: "asc" },
+        include: {
+          images: {
+            orderBy: { position: "asc" },
+          },
+          advertisementPayments: true,
         },
-        advertisementPayments: true,
-      },
+      });
+
+      await createAuditLog(tx, {
+        action: "MARKETPLACE_PRODUCT_CREATED",
+        entityType: "PRODUCT",
+        entityId: createdProduct.id,
+        description: `Seller created product listing: ${createdProduct.name}`,
+        actorId: sellerId,
+        metadata: {
+          productName: createdProduct.name,
+          category: createdProduct.category,
+          price: input.price,
+          status: ProductStatus.PENDING_PAYMENT,
+          advertisementFee,
+          currency: "KES",
+        },
+      });
+
+      return createdProduct;
     });
 
     return {
@@ -479,21 +542,39 @@ export async function updateProduct(
       };
     }
 
-    const product = await prisma.product.update({
-      where: { id: existingProduct.id },
-      data,
-      include: {
-        images: {
-          orderBy: { position: "asc" },
+    const product = await prisma.$transaction(async (tx) => {
+      const updatedProduct = await tx.product.update({
+        where: { id: existingProduct.id },
+        data,
+        include: {
+          images: {
+            orderBy: { position: "asc" },
+          },
         },
-      },
+      });
+
+      await createAuditLog(tx, {
+        action: "MARKETPLACE_PRODUCT_UPDATED",
+        entityType: "PRODUCT",
+        entityId: updatedProduct.id,
+        description: `Seller updated product listing: ${updatedProduct.name}`,
+        actorId: sellerId,
+        metadata: {
+          productName: updatedProduct.name,
+          changedFields: [
+            ...Object.keys(input),
+            ...(uploadedImages.length > 0 ? ["images"] : []),
+          ],
+          imagesReplaced: uploadedImages.length > 0,
+        },
+      });
+
+      return updatedProduct;
     });
 
     if (uploadedImages.length > 0) {
       await removeCloudinaryImages(
-        existingProduct.images.map(
-          (image) => image.publicId
-        )
+        existingProduct.images.map((image) => image.publicId)
       );
     }
 
@@ -529,8 +610,24 @@ export async function deleteProduct(
     throw new AppError("Product not found.", 404);
   }
 
-  await prisma.product.delete({
-    where: { id: product.id },
+  await prisma.$transaction(async (tx) => {
+    await tx.product.delete({
+      where: { id: product.id },
+    });
+
+    await createAuditLog(tx, {
+      action: "MARKETPLACE_PRODUCT_DELETED",
+      entityType: "PRODUCT",
+      entityId: product.id,
+      description: `Seller deleted product listing: ${product.name}`,
+      actorId: sellerId,
+      metadata: {
+        productName: product.name,
+        category: product.category,
+        price: product.price.toString(),
+        previousStatus: product.status,
+      },
+    });
   });
 
   await removeCloudinaryImages(

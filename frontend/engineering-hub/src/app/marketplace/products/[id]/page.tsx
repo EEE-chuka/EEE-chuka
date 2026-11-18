@@ -27,6 +27,14 @@ type ProductResponse = {
   data: Product | null;
 };
 
+type ContactClickResponse = {
+  success: boolean;
+  data: {
+    productName: string;
+    whatsappNumber: string;
+  };
+};
+
 function formatPrice(price: number | string) {
   const amount = Number(price);
 
@@ -51,7 +59,8 @@ function formatCategory(category: string) {
 function MarketplaceProductDetailsContent() {
   const params = useParams<{ id: string }>();
   const productId = params.id;
-
+  const [contactingSeller, setContactingSeller] = useState(false);
+const [contactError, setContactError] = useState("");
   const [product, setProduct] = useState<Product | null>(null);
   const [selectedImage, setSelectedImage] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -90,6 +99,59 @@ function MarketplaceProductDetailsContent() {
       setLoading(false);
     }
   }, [productId]);
+
+
+const handleContactSeller = async () => {
+  if (!product || !whatsappUrl || contactingSeller) return;
+
+  setContactingSeller(true);
+  setContactError("");
+
+  // Open a blank tab immediately to avoid browser popup blocking.
+  const contactWindow = window.open("about:blank", "_blank");
+
+  if (contactWindow) {
+    contactWindow.opener = null;
+  }
+
+  try {
+    const response = await apiClient<ContactClickResponse>(
+      `/marketplace/products/${encodeURIComponent(product.id)}/contact-click`,
+      {
+        method: "POST",
+      },
+    );
+
+    if (!response.success || !response.data?.whatsappNumber) {
+      throw new Error("Unable to record your contact request.");
+    }
+
+    const number = response.data.whatsappNumber.replace(/\D/g, "");
+
+    const message = encodeURIComponent(
+      `Hello, I'm interested in "${response.data.productName}" listed on Engineering Hub Marketplace. Is it still available?`,
+    );
+
+    const destination = `https://wa.me/${number}?text=${message}`;
+
+    if (contactWindow) {
+      contactWindow.location.href = destination;
+    } else {
+      window.location.assign(destination);
+    }
+  } catch (error) {
+    contactWindow?.close();
+
+    setContactError(
+      error instanceof Error
+        ? error.message
+        : "Unable to contact the seller. Please try again.",
+    );
+  } finally {
+    setContactingSeller(false);
+  }
+};
+
 
   useEffect(() => {
     void loadProduct();
@@ -250,21 +312,33 @@ function MarketplaceProductDetailsContent() {
                   arrange the purchase.
                 </p>
 
-                {whatsappUrl ? (
-                  <a
-                    href={whatsappUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#FF6115] px-5 py-3 text-center font-bold text-white transition hover:bg-[#E95008]"
-                  >
-                    Contact seller on WhatsApp
-                    <span aria-hidden="true">↗</span>
-                  </a>
-                ) : (
-                  <p className="mt-4 rounded-xl bg-[#FFF0E5] p-3 text-sm text-[#B9470E]">
-                    Seller contact details are currently unavailable.
-                  </p>
-                )}
+               
+{whatsappUrl ? (
+  <button
+    type="button"
+    onClick={handleContactSeller}
+    disabled={contactingSeller}
+    className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#FF6115] px-5 py-3 text-center font-bold text-white transition hover:bg-[#E95008] disabled:cursor-not-allowed disabled:opacity-60"
+  >
+    {contactingSeller
+      ? "Opening WhatsApp..."
+      : "Contact seller on WhatsApp"}
+    {!contactingSeller && (
+      <span aria-hidden="true">↗</span>
+    )}
+  </button>
+) : (
+  <p className="mt-4 rounded-xl bg-[#FFF0E5] p-3 text-sm text-[#B9470E]">
+    Seller contact details are currently unavailable.
+  </p>
+)}
+
+{contactError && (
+  <p className="mt-3 text-sm text-red-600" role="alert">
+    {contactError}
+  </p>
+)}
+
 
                 <p className="mt-3 text-center text-xs leading-5 text-[#8A7A6D]">
                   Confirm the product details with the seller before making any

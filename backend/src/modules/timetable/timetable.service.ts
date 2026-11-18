@@ -12,6 +12,7 @@ import {
   UpdateExamEntryInput,
   UpdateTimetableEntryInput,
 } from "./timetable.types";
+import { createAuditLog } from "../audit-logs/audit-logs.writer";
 import type { AuthenticatedUser } from "../auth/auth.types";
 import { loadClassAccessContext } from "../auth/class-access.service";
 
@@ -211,11 +212,7 @@ export async function createTimetableEntry(
   });
 
   if (!unit) {
-    throw new AppError(
-      "Unit not found.",
-      404,
-      "UNIT_NOT_FOUND",
-    );
+    throw new AppError("Unit not found.", 404, "UNIT_NOT_FOUND");
   }
 
   if (unit.classListId !== input.classListId) {
@@ -226,25 +223,46 @@ export async function createTimetableEntry(
     );
   }
 
-  const entry = await prisma.timetableEntry.create({
-    data: {
-      classListId: input.classListId,
-      unitId: input.unitId,
-      dayOfWeek: input.dayOfWeek,
-      startTime: input.startTime,
-      endTime: input.endTime,
-      venue: input.venue,
-      lecturer: input.lecturer,
-    },
-    include: {
-      unit: {
-        select: {
-          id: true,
-          code: true,
-          name: true,
+  const entry = await prisma.$transaction(async (tx) => {
+    const created = await tx.timetableEntry.create({
+      data: {
+        classListId: input.classListId,
+        unitId: input.unitId,
+        dayOfWeek: input.dayOfWeek,
+        startTime: input.startTime,
+        endTime: input.endTime,
+        venue: input.venue,
+        lecturer: input.lecturer,
+      },
+      include: {
+        unit: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+          },
         },
       },
-    },
+    });
+
+    await createAuditLog(tx, {
+      action: "TIMETABLE_ENTRY_CREATED",
+      entityType: "TIMETABLE_ENTRY",
+      entityId: created.id,
+      description: `Created timetable entry for ${unit.code}.`,
+      actorId: authenticatedUser.id,
+      metadata: {
+        classListId: input.classListId,
+        unitId: unit.id,
+        unitCode: unit.code,
+        dayOfWeek: input.dayOfWeek,
+        startTime: input.startTime,
+        endTime: input.endTime,
+        venue: input.venue ?? null,
+      },
+    });
+
+    return created;
   });
 
   return {
@@ -423,17 +441,11 @@ export async function updateTimetableEntry(
   if (input.unitId) {
     const unit = await prisma.unit.findUnique({
       where: { id: input.unitId },
-      select: {
-        classListId: true,
-      },
+      select: { classListId: true },
     });
 
     if (!unit) {
-      throw new AppError(
-        "Unit not found.",
-        404,
-        "UNIT_NOT_FOUND",
-      );
+      throw new AppError("Unit not found.", 404, "UNIT_NOT_FOUND");
     }
 
     if (unit.classListId !== existing.classListId) {
@@ -445,43 +457,73 @@ export async function updateTimetableEntry(
     }
   }
 
-  const entry = await prisma.timetableEntry.update({
-    where: { id: entryId },
-    data: {
-      ...(input.unitId !== undefined && {
-        unitId: input.unitId,
-      }),
-      ...(input.dayOfWeek !== undefined && {
-        dayOfWeek: input.dayOfWeek,
-      }),
-      ...(input.startTime !== undefined && {
-        startTime: input.startTime,
-      }),
-      ...(input.endTime !== undefined && {
-        endTime: input.endTime,
-      }),
-      ...(input.venue !== undefined && {
-        venue: input.venue,
-      }),
-      ...(input.lecturer !== undefined && {
-        lecturer: input.lecturer,
-      }),
-      ...(input.status !== undefined && {
-        status: input.status,
-      }),
-      ...(input.statusNote !== undefined && {
-        statusNote: input.statusNote,
-      }),
-    },
-    include: {
-      unit: {
-        select: {
-          id: true,
-          code: true,
-          name: true,
+  const entry = await prisma.$transaction(async (tx) => {
+    const updated = await tx.timetableEntry.update({
+      where: { id: entryId },
+      data: {
+        ...(input.unitId !== undefined && { unitId: input.unitId }),
+        ...(input.dayOfWeek !== undefined && { dayOfWeek: input.dayOfWeek }),
+        ...(input.startTime !== undefined && { startTime: input.startTime }),
+        ...(input.endTime !== undefined && { endTime: input.endTime }),
+        ...(input.venue !== undefined && { venue: input.venue }),
+        ...(input.lecturer !== undefined && { lecturer: input.lecturer }),
+        ...(input.status !== undefined && { status: input.status }),
+        ...(input.statusNote !== undefined && { statusNote: input.statusNote }),
+      },
+      include: {
+        unit: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+          },
         },
       },
-    },
+    });
+
+    const hasChanges =
+      existing.unitId !== updated.unitId ||
+      existing.dayOfWeek !== updated.dayOfWeek ||
+      existing.startTime !== updated.startTime ||
+      existing.endTime !== updated.endTime ||
+      existing.venue !== updated.venue ||
+      existing.lecturer !== updated.lecturer ||
+      existing.status !== updated.status ||
+      existing.statusNote !== updated.statusNote;
+
+    if (hasChanges) {
+      await createAuditLog(tx, {
+        action: "TIMETABLE_ENTRY_UPDATED",
+        entityType: "TIMETABLE_ENTRY",
+        entityId: updated.id,
+        description: `Updated timetable entry for ${updated.unit.code}.`,
+        actorId: authenticatedUser.id,
+        metadata: {
+          previous: {
+            unitId: existing.unitId,
+            dayOfWeek: existing.dayOfWeek,
+            startTime: existing.startTime,
+            endTime: existing.endTime,
+            venue: existing.venue,
+            lecturer: existing.lecturer,
+            status: existing.status,
+            statusNote: existing.statusNote,
+          },
+          updated: {
+            unitId: updated.unitId,
+            dayOfWeek: updated.dayOfWeek,
+            startTime: updated.startTime,
+            endTime: updated.endTime,
+            venue: updated.venue,
+            lecturer: updated.lecturer,
+            status: updated.status,
+            statusNote: updated.statusNote,
+          },
+        },
+      });
+    }
+
+    return updated;
   });
 
   return {
@@ -500,6 +542,14 @@ export async function deleteTimetableEntry(
 ) {
   const entry = await prisma.timetableEntry.findUnique({
     where: { id: entryId },
+    include: {
+      unit: {
+        select: {
+          code: true,
+          name: true,
+        },
+      },
+    },
   });
 
   if (!entry) {
@@ -516,8 +566,27 @@ export async function deleteTimetableEntry(
     "MANAGE_TIMETABLE",
   );
 
-  await prisma.timetableEntry.delete({
-    where: { id: entryId },
+  await prisma.$transaction(async (tx) => {
+    await tx.timetableEntry.delete({
+      where: { id: entryId },
+    });
+
+    await createAuditLog(tx, {
+      action: "TIMETABLE_ENTRY_DELETED",
+      entityType: "TIMETABLE_ENTRY",
+      entityId: entryId,
+      description: `Deleted timetable entry for ${entry.unit.code}.`,
+      actorId: authenticatedUser.id,
+      metadata: {
+        classListId: entry.classListId,
+        unitId: entry.unitId,
+        unitCode: entry.unit.code,
+        dayOfWeek: entry.dayOfWeek,
+        startTime: entry.startTime,
+        endTime: entry.endTime,
+        venue: entry.venue,
+      },
+    });
   });
 }
 
@@ -573,25 +642,47 @@ export async function createExamEntry(
     );
   }
 
-  const entry = await prisma.examEntry.create({
-    data: {
-      classListId: input.classListId,
-      unitId: input.unitId,
-      examType: input.examType,
-      examDate,
-      startTime: input.startTime,
-      endTime: input.endTime,
-      venue: input.venue,
-    },
-    include: {
-      unit: {
-        select: {
-          id: true,
-          code: true,
-          name: true,
+  const entry = await prisma.$transaction(async (tx) => {
+    const created = await tx.examEntry.create({
+      data: {
+        classListId: input.classListId,
+        unitId: input.unitId,
+        examType: input.examType,
+        examDate,
+        startTime: input.startTime,
+        endTime: input.endTime,
+        venue: input.venue,
+      },
+      include: {
+        unit: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+          },
         },
       },
-    },
+    });
+
+    await createAuditLog(tx, {
+      action: "EXAM_ENTRY_CREATED",
+      entityType: "EXAM_ENTRY",
+      entityId: created.id,
+      description: `Created ${created.examType} examination for ${created.unit.code}.`,
+      actorId: authenticatedUser.id,
+      metadata: {
+        classListId: created.classListId,
+        unitId: created.unitId,
+        unitCode: created.unit.code,
+        examType: created.examType,
+        examDate: created.examDate.toISOString(),
+        startTime: created.startTime,
+        endTime: created.endTime,
+        venue: created.venue,
+      },
+    });
+
+    return created;
   });
 
   return {
@@ -869,43 +960,89 @@ export async function updateExamEntry(
     );
   }
 
-  const entry = await prisma.examEntry.update({
-    where: { id: entryId },
-    data: {
-      ...(input.unitId !== undefined && {
-        unitId: input.unitId,
-      }),
-      ...(input.examType !== undefined && {
-        examType: input.examType,
-      }),
-      ...(input.examDate !== undefined && {
-        examDate,
-      }),
-      ...(input.startTime !== undefined && {
-        startTime: input.startTime,
-      }),
-      ...(input.endTime !== undefined && {
-        endTime: input.endTime,
-      }),
-      ...(input.venue !== undefined && {
-        venue: input.venue,
-      }),
-      ...(input.status !== undefined && {
-        status: input.status,
-      }),
-      ...(input.statusNote !== undefined && {
-        statusNote: input.statusNote,
-      }),
-    },
-    include: {
-      unit: {
-        select: {
-          id: true,
-          code: true,
-          name: true,
+  const entry = await prisma.$transaction(async (tx) => {
+    const updated = await tx.examEntry.update({
+      where: { id: entryId },
+      data: {
+        ...(input.unitId !== undefined && {
+          unitId: input.unitId,
+        }),
+        ...(input.examType !== undefined && {
+          examType: input.examType,
+        }),
+        ...(input.examDate !== undefined && {
+          examDate,
+        }),
+        ...(input.startTime !== undefined && {
+          startTime: input.startTime,
+        }),
+        ...(input.endTime !== undefined && {
+          endTime: input.endTime,
+        }),
+        ...(input.venue !== undefined && {
+          venue: input.venue,
+        }),
+        ...(input.status !== undefined && {
+          status: input.status,
+        }),
+        ...(input.statusNote !== undefined && {
+          statusNote: input.statusNote,
+        }),
+      },
+      include: {
+        unit: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+          },
         },
       },
-    },
+    });
+
+    const hasChanges =
+      existing.unitId !== updated.unitId ||
+      existing.examType !== updated.examType ||
+      existing.examDate.getTime() !== updated.examDate.getTime() ||
+      existing.startTime !== updated.startTime ||
+      existing.endTime !== updated.endTime ||
+      existing.venue !== updated.venue ||
+      existing.status !== updated.status ||
+      existing.statusNote !== updated.statusNote;
+
+    if (hasChanges) {
+      await createAuditLog(tx, {
+        action: "EXAM_ENTRY_UPDATED",
+        entityType: "EXAM_ENTRY",
+        entityId: updated.id,
+        description: `Updated examination schedule for ${updated.unit.code}.`,
+        actorId: authenticatedUser.id,
+        metadata: {
+          previous: {
+            unitId: existing.unitId,
+            examType: existing.examType,
+            examDate: existing.examDate.toISOString(),
+            startTime: existing.startTime,
+            endTime: existing.endTime,
+            venue: existing.venue,
+            status: existing.status,
+            statusNote: existing.statusNote,
+          },
+          updated: {
+            unitId: updated.unitId,
+            examType: updated.examType,
+            examDate: updated.examDate.toISOString(),
+            startTime: updated.startTime,
+            endTime: updated.endTime,
+            venue: updated.venue,
+            status: updated.status,
+            statusNote: updated.statusNote,
+          },
+        },
+      });
+    }
+
+    return updated;
   });
 
   return {
@@ -924,6 +1061,14 @@ export async function deleteExamEntry(
 ) {
   const entry = await prisma.examEntry.findUnique({
     where: { id: entryId },
+    include: {
+      unit: {
+        select: {
+          code: true,
+          name: true,
+        },
+      },
+    },
   });
 
   if (!entry) {
@@ -940,7 +1085,27 @@ export async function deleteExamEntry(
     "MANAGE_EXAMS",
   );
 
-  await prisma.examEntry.delete({
-    where: { id: entryId },
+  await prisma.$transaction(async (tx) => {
+    await tx.examEntry.delete({
+      where: { id: entryId },
+    });
+
+    await createAuditLog(tx, {
+      action: "EXAM_ENTRY_DELETED",
+      entityType: "EXAM_ENTRY",
+      entityId: entryId,
+      description: `Deleted examination schedule for ${entry.unit.code}.`,
+      actorId: authenticatedUser.id,
+      metadata: {
+        classListId: entry.classListId,
+        unitId: entry.unitId,
+        unitCode: entry.unit.code,
+        examType: entry.examType,
+        examDate: entry.examDate.toISOString(),
+        startTime: entry.startTime,
+        endTime: entry.endTime,
+        venue: entry.venue,
+      },
+    });
   });
 }

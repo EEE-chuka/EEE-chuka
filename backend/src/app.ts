@@ -18,7 +18,9 @@ import { notFoundMiddleware } from "./middleware/not-found.middleware";
 import { errorMiddleware } from "./middleware/error.middleware";
 import superAdminDashboardRoutes from "./modules/super-admin/dashboard.routes";
 import classAssistantRoutes from "./modules/auth/class-assistant.routes";
-import contentRoutes from "./modules/content/content.routes";
+import auditLogRoutes from "./modules/audit-logs/audit-logs.routes";
+
+
 
 const app = express();
 
@@ -91,7 +93,7 @@ app.use("/api/homepage", homepageRoutes);
 app.use("/api/units", unitsRoutes);
 app.use("/api/super-admin/dashboard", superAdminDashboardRoutes);
 app.use("/api/classes", classAssistantRoutes);
-app.use("/api/content", contentRoutes);
+app.use("/api/audit-logs", auditLogRoutes);
 // -------------------------
 // 404
 // -------------------------

@@ -52,3 +52,20 @@ export const updateSystemSettingSchema = z.object({
 
 export type UpdateSystemSettingInput =
   z.infer<typeof updateSystemSettingSchema>;
+
+
+export const systemSettingHistoryQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  settingKey: z.enum([
+    "marketplace.advertisement_fee",
+    "marketplace.listing_duration_days",
+    "marketplace.inquiry_unlock_fee",
+    "elections.advertisement_fee",
+    "platform.maintenance_mode",
+  ]).optional(),
+});
+
+export type SystemSettingHistoryQuery =
+  z.infer<typeof systemSettingHistoryQuerySchema>;
+

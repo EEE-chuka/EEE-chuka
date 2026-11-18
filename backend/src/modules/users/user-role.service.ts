@@ -2,7 +2,7 @@
 
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
-
+import { createAuditLog } from "../audit-logs/audit-logs.writer";
 import {
   OrganizationRole,
   PlatformRole,
@@ -171,6 +171,7 @@ export async function getUsers(
 export async function assignOrganizationRole(
   userId: string,
   role: OrganizationRole,
+  actorId: string,
   classListId?: string
 ) {
   return prisma.$transaction(async (tx) => {
@@ -336,6 +337,19 @@ export async function assignOrganizationRole(
       });
     }
 
+
+        await createAuditLog(tx, {
+      action: "ORGANIZATION_ROLE_ASSIGNED",
+      entityType: "USER",
+      entityId: userId,
+      description: `Organizational role ${role} assigned to user ${userId}.`,
+      actorId,
+      metadata: {
+        role,
+        classListId: classListId ?? null,
+      },
+    });
+
     return {
       role: assignedRole,
       classAssignment: classListId
@@ -355,10 +369,11 @@ export async function assignOrganizationRole(
 
 export async function removeOrganizationRole(
   userId: string,
-  role: OrganizationRole
+  role: OrganizationRole,
+  actorId: string
 ) {
-  const existingRole =
-    await prisma.userOrganizationRole.findUnique({
+  return prisma.$transaction(async (tx) => {
+    const existingRole = await tx.userOrganizationRole.findUnique({
       where: {
         userId_role: {
           userId,
@@ -367,21 +382,35 @@ export async function removeOrganizationRole(
       },
     });
 
-  if (!existingRole) {
-    throw new AppError(
-      "User does not have this organizational role.",
-      404,
-      "ROLE_NOT_ASSIGNED"
-    );
-  }
+    if (!existingRole) {
+      throw new AppError(
+        "User does not have this organizational role.",
+        404,
+        "ROLE_NOT_ASSIGNED"
+      );
+    }
 
-  return prisma.userOrganizationRole.delete({
-    where: {
-      userId_role: {
-        userId,
+    const removedRole = await tx.userOrganizationRole.delete({
+      where: {
+        userId_role: {
+          userId,
+          role,
+        },
+      },
+    });
+
+    await createAuditLog(tx, {
+      action: "ORGANIZATION_ROLE_REMOVED",
+      entityType: "USER",
+      entityId: userId,
+      description: `Organizational role ${role} removed from user ${userId}.`,
+      actorId,
+      metadata: {
         role,
       },
-    },
+    });
+
+    return removedRole;
   });
 }
 
@@ -391,63 +420,77 @@ export async function removeOrganizationRole(
 
 export async function updatePlatformRole(
   userId: string,
-  platformRole: PlatformRole
+  platformRole: PlatformRole,
+  actorId: string
 ) {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: {
-      id: true,
-      platformRole: true,
-    },
-  });
-
-  if (!user) {
-    throw new AppError(
-      "User not found.",
-      404,
-      "USER_NOT_FOUND"
-    );
-  }
-
-  if (user.platformRole === platformRole) {
-    throw new AppError(
-      `User already has the ${platformRole} platform role.`,
-      409,
-      "PLATFORM_ROLE_ALREADY_ASSIGNED"
-    );
-  }
-
-  if (
-    user.platformRole === "SUPER_ADMIN" &&
-    platformRole !== "SUPER_ADMIN"
-  ) {
-    const superAdminCount = await prisma.user.count({
-      where: {
-        platformRole: "SUPER_ADMIN",
+  return prisma.$transaction(async (tx) => {
+    const user = await tx.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        platformRole: true,
       },
     });
 
-    if (superAdminCount <= 1) {
+    if (!user) {
       throw new AppError(
-        "You cannot demote the last remaining Super Admin.",
-        409,
-        "LAST_SUPER_ADMIN"
+        "User not found.",
+        404,
+        "USER_NOT_FOUND"
       );
     }
-  }
 
-  return prisma.user.update({
-    where: {
-      id: userId,
-    },
+    if (user.platformRole === platformRole) {
+      throw new AppError(
+        `User already has the ${platformRole} platform role.`,
+        409,
+        "PLATFORM_ROLE_ALREADY_ASSIGNED"
+      );
+    }
 
-    data: {
-      platformRole,
-    },
+    if (
+      user.platformRole === "SUPER_ADMIN" &&
+      platformRole !== "SUPER_ADMIN"
+    ) {
+      const superAdminCount = await tx.user.count({
+        where: {
+          platformRole: "SUPER_ADMIN",
+        },
+      });
 
-    select: {
-      id: true,
-      platformRole: true,
-    },
+      if (superAdminCount <= 1) {
+        throw new AppError(
+          "You cannot demote the last remaining Super Admin.",
+          409,
+          "LAST_SUPER_ADMIN"
+        );
+      }
+    }
+
+    const updatedUser = await tx.user.update({
+      where: { id: userId },
+      data: { platformRole },
+      select: {
+        id: true,
+        platformRole: true,
+      },
+    });
+
+    await createAuditLog(tx, {
+      action:
+        platformRole === "ADMIN"
+          ? "ADMIN_PROMOTED"
+          : "PLATFORM_ROLE_UPDATED",
+      entityType: "USER",
+      entityId: userId,
+      description: `Platform role changed from ${user.platformRole} to ${platformRole} for user ${userId}.`,
+      actorId,
+      metadata: {
+        previousRole: user.platformRole,
+        newRole: platformRole,
+      },
+    });
+
+    return updatedUser;
   });
 }

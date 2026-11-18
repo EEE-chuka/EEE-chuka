@@ -10,6 +10,7 @@ import type {
   CreateUnitInput,
   UpdateUnitInput,
 } from "./units.validator";
+import { createAuditLog } from "../audit-logs/audit-logs.writer";
 
 /**
  * Verifies that a user has access to a class and the required permission.
@@ -125,12 +126,29 @@ export async function createUnit(
     );
   }
 
-  return prisma.unit.create({
-    data: {
-      code: input.code,
-      name: input.name,
-      classListId,
-    },
+  return prisma.$transaction(async (tx) => {
+    const unit = await tx.unit.create({
+      data: {
+        code: input.code,
+        name: input.name,
+        classListId,
+      },
+    });
+
+    await createAuditLog(tx, {
+      action: "UNIT_CREATED",
+      entityType: "UNIT",
+      entityId: unit.id,
+      description: `Created unit ${unit.code} - ${unit.name}.`,
+      actorId: userId,
+      metadata: {
+        code: unit.code,
+        name: unit.name,
+        classListId,
+      },
+    });
+
+    return unit;
   });
 }
 
@@ -204,16 +222,45 @@ export async function updateUnit(
     }
   }
 
-  return prisma.unit.update({
-    where: { id: unitId },
-    data: {
-      ...(input.code !== undefined && {
-        code: input.code,
-      }),
-      ...(input.name !== undefined && {
-        name: input.name,
-      }),
-    },
+  return prisma.$transaction(async (tx) => {
+    const updatedUnit = await tx.unit.update({
+      where: { id: unitId },
+      data: {
+        ...(input.code !== undefined && {
+          code: input.code,
+        }),
+        ...(input.name !== undefined && {
+          name: input.name,
+        }),
+      },
+    });
+
+    const hasChanges =
+      updatedUnit.code !== unit.code ||
+      updatedUnit.name !== unit.name;
+
+    if (hasChanges) {
+      await createAuditLog(tx, {
+        action: "UNIT_UPDATED",
+        entityType: "UNIT",
+        entityId: updatedUnit.id,
+        description: `Updated unit ${updatedUnit.code} - ${updatedUnit.name}.`,
+        actorId: userId,
+        metadata: {
+          previous: {
+            code: unit.code,
+            name: unit.name,
+          },
+          updated: {
+            code: updatedUnit.code,
+            name: updatedUnit.name,
+          },
+          classListId,
+        },
+      });
+    }
+
+    return updatedUnit;
   });
 }
 
@@ -239,6 +286,8 @@ export async function deleteUnit(
     },
     select: {
       id: true,
+      code: true,
+      name: true,
       _count: {
         select: {
           enrollments: true,
@@ -272,8 +321,23 @@ export async function deleteUnit(
     );
   }
 
-  await prisma.unit.delete({
-    where: { id: unitId },
+  await prisma.$transaction(async (tx) => {
+    await tx.unit.delete({
+      where: { id: unitId },
+    });
+
+    await createAuditLog(tx, {
+      action: "UNIT_DELETED",
+      entityType: "UNIT",
+      entityId: unitId,
+      description: `Deleted unit ${unit.code} - ${unit.name}.`,
+      actorId: userId,
+      metadata: {
+        code: unit.code,
+        name: unit.name,
+        classListId,
+      },
+    });
   });
 }
 

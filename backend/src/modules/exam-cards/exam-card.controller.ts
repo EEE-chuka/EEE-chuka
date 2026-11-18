@@ -1,5 +1,5 @@
 
-import { Response } from "express";
+import { NextFunction, Response } from "express";
 
 import {
   uploadExamCard,
@@ -7,6 +7,8 @@ import {
   getExamCardById,
   getClassExamCards,
   getExamCardDownloadUrl,
+  downloadClassExamCardsZip,
+
 } from "./exam-card.service";
 
 import type { AuthenticatedRequest } from "../auth/auth.types";
@@ -89,4 +91,41 @@ export async function getExamCardDownloadUrlController(
     success: true,
     data: result,
   });
+}
+
+export async function downloadClassExamCardsZipController(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) {
+  const classListId = getParam(req, "classListId");
+
+  const { stream, fileCount } =
+    await downloadClassExamCardsZip(
+      req.user!,
+      classListId
+    );
+
+  res.setHeader("Content-Type", "application/zip");
+
+  res.setHeader(
+    "Content-Disposition",
+    'attachment; filename="exam-cards.zip"'
+  );
+
+  res.setHeader(
+    "X-Exam-Card-Count",
+    String(fileCount)
+  );
+
+  stream.on("error", (error: Error) => {
+    if (!res.headersSent) {
+      next(error);
+      return;
+    }
+
+    res.destroy(error);
+  });
+
+  stream.pipe(res);
 }

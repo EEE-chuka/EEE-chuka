@@ -5,6 +5,8 @@ import { AppError } from "../../utils/AppError";
 import {
   getSystemSettings,
   updateSystemSetting,
+  listSystemSettingChanges,
+
 } from "./settings.service";
 import type { UpdateSystemSettingInput } from "./settings.validator";
 
@@ -49,3 +51,19 @@ export async function updateSystemSettingController(
     data: setting,
   });
 }
+
+
+export async function listSystemSettingChangesController(
+  _req: Request,
+  res: Response,
+) {
+  const query = res.locals.validatedQuery;
+
+  const result = await listSystemSettingChanges(query);
+
+  res.status(200).json({
+    success: true,
+    data: result,
+  });
+}
+

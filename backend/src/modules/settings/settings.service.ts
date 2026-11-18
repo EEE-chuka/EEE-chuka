@@ -161,3 +161,55 @@ export async function getNumericSetting(
 
   return setting.value;
 }
+
+
+export async function listSystemSettingChanges(
+  input: {
+    page: number;
+    limit: number;
+    settingKey?: string;
+  },
+) {
+  const where = input.settingKey
+    ? { settingKey: input.settingKey }
+    : {};
+
+  const [items, total] = await Promise.all([
+    prisma.systemSettingChange.findMany({
+      where,
+      orderBy: {
+        createdAt: "desc",
+      },
+      skip: (input.page - 1) * input.limit,
+      take: input.limit,
+      select: {
+        id: true,
+        settingKey: true,
+        oldValue: true,
+        newValue: true,
+        reason: true,
+        createdAt: true,
+        changedBy: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+      },
+    }),
+
+    prisma.systemSettingChange.count({ where }),
+  ]);
+
+  return {
+    items,
+    pagination: {
+      page: input.page,
+      limit: input.limit,
+      total,
+      totalPages: Math.ceil(total / input.limit),
+    },
+  };
+}
+

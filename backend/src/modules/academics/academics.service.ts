@@ -14,7 +14,7 @@ import type {
   ReviewEligibilityRemovalInput,
   UpdateStudentStatusInput,
 } from "./academics.validator";
-
+import { createAuditLog } from "../audit-logs/audit-logs.writer";
 // =====================================================
 // CONSTANTS
 // =====================================================
@@ -173,14 +173,35 @@ async function requireClassPermissionForActor(
 // FACULTIES
 // =====================================================
 
-export async function createFaculty(data: CreateFacultyInput) {
-  return prisma.faculty.create({
-    data: {
-      name: data.name.trim(),
-      code: data.code.trim().toUpperCase(),
-    },
+
+export async function createFaculty(
+  data: CreateFacultyInput,
+  actorId: string
+) {
+  return prisma.$transaction(async (tx) => {
+    const faculty = await tx.faculty.create({
+      data: {
+        name: data.name.trim(),
+        code: data.code.trim().toUpperCase(),
+      },
+    });
+
+    await createAuditLog(tx, {
+      action: "FACULTY_CREATED",
+      entityType: "FACULTY",
+      entityId: faculty.id,
+      description: `Faculty ${faculty.name} (${faculty.code}) was created.`,
+      actorId,
+      metadata: {
+        facultyName: faculty.name,
+        facultyCode: faculty.code,
+      },
+    });
+
+    return faculty;
   });
 }
+
 
 export async function getFaculties() {
   return prisma.faculty.findMany({
@@ -193,28 +214,55 @@ export async function getFaculties() {
 // PROGRAMMES
 // =====================================================
 
-export async function createProgramme(data: CreateProgrammeInput) {
-  const faculty = await prisma.faculty.findUnique({
-    where: { id: data.facultyId },
-  });
 
-  if (!faculty) {
-    throw new AppError(
-      "The specified faculty does not exist.",
-      404,
-      "FACULTY_NOT_FOUND"
-    );
-  }
+export async function createProgramme(
+  data: CreateProgrammeInput,
+  actorId: string
+) {
+  return prisma.$transaction(async (tx) => {
+    const faculty = await tx.faculty.findUnique({
+      where: {
+        id: data.facultyId,
+      },
+    });
 
-  return prisma.programme.create({
-    data: {
-      name: data.name.trim(),
-      code: data.code.trim().toUpperCase(),
-      facultyId: data.facultyId,
-    },
-    include: { faculty: true },
+    if (!faculty) {
+      throw new AppError(
+        "The specified faculty does not exist.",
+        404,
+        "FACULTY_NOT_FOUND"
+      );
+    }
+
+    const programme = await tx.programme.create({
+      data: {
+        name: data.name.trim(),
+        code: data.code.trim().toUpperCase(),
+        facultyId: data.facultyId,
+      },
+      include: {
+        faculty: true,
+      },
+    });
+
+    await createAuditLog(tx, {
+      action: "PROGRAMME_CREATED",
+      entityType: "PROGRAMME",
+      entityId: programme.id,
+      description: `Programme ${programme.name} (${programme.code}) was created under ${faculty.name}.`,
+      actorId,
+      metadata: {
+        programmeName: programme.name,
+        programmeCode: programme.code,
+        facultyId: faculty.id,
+        facultyName: faculty.name,
+      },
+    });
+
+    return programme;
   });
 }
+
 
 export async function getProgrammes() {
   return prisma.programme.findMany({
@@ -227,8 +275,10 @@ export async function getProgrammes() {
 // ACADEMIC YEARS
 // =====================================================
 
+
 export async function createAcademicYear(
-  data: CreateAcademicYearInput
+  data: CreateAcademicYearInput,
+  actorId: string
 ) {
   if (data.endYear !== data.startYear + 1) {
     throw new AppError(
@@ -238,23 +288,55 @@ export async function createAcademicYear(
     );
   }
 
-  return prisma.academicYear.upsert({
-    where: {
-      startYear_endYear: {
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.academicYear.findUnique({
+      where: {
+        startYear_endYear: {
+          startYear: data.startYear,
+          endYear: data.endYear,
+        },
+      },
+    });
+
+    const academicYear = await tx.academicYear.upsert({
+      where: {
+        startYear_endYear: {
+          startYear: data.startYear,
+          endYear: data.endYear,
+        },
+      },
+      update: {
+        name: data.name.trim(),
+      },
+      create: {
+        name: data.name.trim(),
         startYear: data.startYear,
         endYear: data.endYear,
       },
-    },
-    update: {
-      name: data.name.trim(),
-    },
-    create: {
-      name: data.name.trim(),
-      startYear: data.startYear,
-      endYear: data.endYear,
-    },
+    });
+
+    await createAuditLog(tx, {
+      action: existing
+        ? "ACADEMIC_YEAR_UPDATED"
+        : "ACADEMIC_YEAR_CREATED",
+      entityType: "ACADEMIC_YEAR",
+      entityId: academicYear.id,
+      description: existing
+        ? `Academic year ${academicYear.name} was updated.`
+        : `Academic year ${academicYear.name} was created.`,
+      actorId,
+      metadata: {
+        name: academicYear.name,
+        startYear: academicYear.startYear,
+        endYear: academicYear.endYear,
+        previousName: existing?.name ?? null,
+      },
+    });
+
+    return academicYear;
   });
 }
+
 
 export async function getAcademicYears() {
   return prisma.academicYear.findMany({
@@ -595,6 +677,7 @@ export async function getMyClassOverview(
 // ELIGIBLE STUDENTS
 // =====================================================
 
+
 export async function createEligibleStudent(
   classListId: string,
   actor: AuthenticatedUser,
@@ -621,18 +704,37 @@ export async function createEligibleStudent(
     );
   }
 
-  return prisma.eligibleStudent.create({
-    data: {
-      registrationNumber,
-      name: data.name.trim(),
-      classListId,
-    },
+  return prisma.$transaction(async (tx) => {
+    const student = await tx.eligibleStudent.create({
+      data: {
+        registrationNumber,
+        name: data.name.trim(),
+        classListId,
+      },
+    });
+
+    await createAuditLog(tx, {
+      action: "ELIGIBLE_STUDENT_CREATED",
+      entityType: "ELIGIBLE_STUDENT",
+      entityId: student.id,
+      description: `Eligible student ${student.name} (${student.registrationNumber}) was added to a class eligibility list.`,
+      actorId: actor.id,
+      metadata: {
+        classListId,
+        registrationNumber: student.registrationNumber,
+        studentName: student.name,
+      },
+    });
+
+    return student;
   });
 }
+
 
 // =====================================================
 // BULK ELIGIBLE STUDENT UPLOAD
 // =====================================================
+
 
 export async function uploadEligibleStudents(
   classListId: string,
@@ -652,7 +754,6 @@ export async function uploadEligibleStudents(
     (student) => student.registrationNumber
   );
 
-  // Detect duplicates inside the uploaded file.
   const uniqueRegistrationNumbers = new Set(registrationNumbers);
 
   if (uniqueRegistrationNumbers.size !== registrationNumbers.length) {
@@ -663,7 +764,6 @@ export async function uploadEligibleStudents(
     );
   }
 
-  // Detect registration numbers already in the database.
   const existingStudents = await prisma.eligibleStudent.findMany({
     where: {
       registrationNumber: { in: registrationNumbers },
@@ -683,19 +783,36 @@ export async function uploadEligibleStudents(
     );
   }
 
-  const result = await prisma.eligibleStudent.createMany({
-    data: normalizedStudents.map((student) => ({
-      ...student,
-      classListId,
-    })),
-  });
+  return prisma.$transaction(async (tx) => {
+    const result = await tx.eligibleStudent.createMany({
+      data: normalizedStudents.map((student) => ({
+        ...student,
+        classListId,
+      })),
+    });
 
-  return { count: result.count };
+    await createAuditLog(tx, {
+      action: "ELIGIBLE_STUDENTS_BULK_UPLOADED",
+      entityType: "CLASS_LIST",
+      entityId: classListId,
+      description: `${result.count} eligible students were uploaded to class ${classListId}.`,
+      actorId: representativeId,
+      metadata: {
+        classListId,
+        uploadedCount: result.count,
+        registrationNumbers,
+      },
+    });
+
+    return { count: result.count };
+  });
 }
+
 
 // =====================================================
 // ELIGIBLE STUDENT MANAGEMENT
 // =====================================================
+
 
 export async function updateEligibleStudent(
   eligibleStudentId: string,
@@ -734,8 +851,6 @@ export async function updateEligibleStudent(
   const normalizedRegistrationNumber =
     data.registrationNumber?.trim().toUpperCase();
 
-  // A class representative must not change the login identifier
-  // of a student who has already onboarded.
   if (
     student.studentProfile &&
     normalizedRegistrationNumber &&
@@ -753,7 +868,9 @@ export async function updateEligibleStudent(
     normalizedRegistrationNumber !== student.registrationNumber
   ) {
     const duplicate = await prisma.eligibleStudent.findUnique({
-      where: { registrationNumber: normalizedRegistrationNumber },
+      where: {
+        registrationNumber: normalizedRegistrationNumber,
+      },
     });
 
     if (duplicate) {
@@ -781,11 +898,40 @@ export async function updateEligibleStudent(
       },
     });
 
-    // Keep the linked account's name consistent.
     if (updatedName && student.studentProfile) {
       await tx.user.update({
-        where: { id: student.studentProfile.userId },
-        data: { name: updatedName },
+        where: {
+          id: student.studentProfile.userId,
+        },
+        data: {
+          name: updatedName,
+        },
+      });
+    }
+
+    const nameChanged = student.name !== updatedStudent.name;
+    const registrationChanged =
+      student.registrationNumber !== updatedStudent.registrationNumber;
+
+    if (nameChanged || registrationChanged) {
+      await createAuditLog(tx, {
+        action: "ELIGIBLE_STUDENT_UPDATED",
+        entityType: "ELIGIBLE_STUDENT",
+        entityId: eligibleStudentId,
+        description: `Eligible student ${student.registrationNumber} was updated.`,
+        actorId: actor.id,
+        metadata: {
+          classListId: student.classListId,
+          previousName: student.name,
+          newName: updatedStudent.name,
+          previousRegistrationNumber: student.registrationNumber,
+          newRegistrationNumber: updatedStudent.registrationNumber,
+          nameChanged,
+          registrationChanged,
+          linkedAccountUpdated: Boolean(
+            updatedName && student.studentProfile
+          ),
+        },
       });
     }
 
@@ -793,9 +939,11 @@ export async function updateEligibleStudent(
   });
 }
 
+
 // =====================================================
 // REMOVE OR REQUEST REMOVAL OF AN ELIGIBLE STUDENT
 // =====================================================
+
 
 export async function removeEligibleStudent(
   eligibleStudentId: string,
@@ -830,21 +978,33 @@ export async function removeEligibleStudent(
     );
   }
 
-  // No registered student profile: remove the eligibility record.
-  if (!student.studentProfile) {
-    await prisma.eligibleStudent.delete({
-      where: { id: eligibleStudentId },
-    });
-
-    return {
-      action: "DELETED",
-      message: "Student removed from the eligibility list.",
-    };
-  }
-
-  // Registered student: revoke eligibility and deactivate their
-  // student profile immediately, without administrative approval.
   return prisma.$transaction(async (tx) => {
+    // No registered student profile: delete the eligibility record.
+    if (!student.studentProfile) {
+      await tx.eligibleStudent.delete({
+        where: { id: eligibleStudentId },
+      });
+
+      await createAuditLog(tx, {
+        action: "ELIGIBLE_STUDENT_DELETED",
+        entityType: "ELIGIBLE_STUDENT",
+        entityId: eligibleStudentId,
+        description: `An unregistered student was removed from the eligibility list for class ${student.classListId}.`,
+        actorId: actor.id,
+        metadata: {
+          classListId: student.classListId,
+          eligibleStudentId,
+          removalType: "DELETED",
+        },
+      });
+
+      return {
+        action: "DELETED",
+        message: "Student removed from the eligibility list.",
+      };
+    }
+
+    // Registered student: revoke eligibility and deactivate profile.
     await tx.eligibleStudent.update({
       where: { id: eligibleStudentId },
       data: {
@@ -855,10 +1015,26 @@ export async function removeEligibleStudent(
 
     await tx.studentProfile.update({
       where: {
-        id: student.studentProfile!.id,
+        id: student.studentProfile.id,
       },
       data: {
         status: "INACTIVE",
+      },
+    });
+
+    await createAuditLog(tx, {
+      action: "ELIGIBLE_STUDENT_REVOKED",
+      entityType: "ELIGIBLE_STUDENT",
+      entityId: eligibleStudentId,
+      description: `Student eligibility was revoked and their profile deactivated in class ${student.classListId}.`,
+      actorId: actor.id,
+      metadata: {
+        classListId: student.classListId,
+        eligibleStudentId,
+        studentProfileId: student.studentProfile.id,
+        removalType: "DEACTIVATED",
+        previousEligibilityStatus: student.eligibilityStatus,
+        newEligibilityStatus: "REVOKED",
       },
     });
 
@@ -869,6 +1045,7 @@ export async function removeEligibleStudent(
     };
   });
 }
+
 
 // =====================================================
 // ADMINISTRATIVE AUTHORIZATION
@@ -909,6 +1086,7 @@ async function requireAdministrator(userId: string) {
 // REVIEW ELIGIBILITY REMOVAL REQUEST
 // =====================================================
 
+
 export async function reviewEligibilityRemoval(
   requestId: string,
   reviewerId: string,
@@ -944,7 +1122,9 @@ export async function reviewEligibilityRemoval(
       );
     }
 
-    if (data.decision === "APPROVE") {
+    const approved = data.decision === "APPROVE";
+
+    if (approved) {
       await tx.eligibleStudent.update({
         where: { id: request.eligibleStudentId },
         data: {
@@ -953,8 +1133,6 @@ export async function reviewEligibilityRemoval(
         },
       });
 
-      // Disable the linked student profile without deleting
-      // the account, enrolments, or academic history.
       if (request.eligibleStudent.studentProfile) {
         await tx.studentProfile.update({
           where: {
@@ -966,7 +1144,6 @@ export async function reviewEligibilityRemoval(
         });
       }
     } else {
-      // Rejected requests return the student to eligible status.
       await tx.eligibleStudent.update({
         where: { id: request.eligibleStudentId },
         data: {
@@ -976,36 +1153,61 @@ export async function reviewEligibilityRemoval(
       });
     }
 
-    return tx.eligibilityRemovalRequest.update({
-      where: { id: requestId },
-      data: {
-        status: data.decision === "APPROVE" ? "APPROVED" : "REJECTED",
-        reviewNote: data.reviewNote?.trim(),
-        reviewedById: reviewerId,
-        reviewedAt: new Date(),
-      },
-      include: {
-        eligibleStudent: true,
-        requestedBy: {
-          select: {
-            id: true,
-            name: true,
+    const reviewedRequest =
+      await tx.eligibilityRemovalRequest.update({
+        where: { id: requestId },
+        data: {
+          status: approved ? "APPROVED" : "REJECTED",
+          reviewNote: data.reviewNote?.trim(),
+          reviewedById: reviewerId,
+          reviewedAt: new Date(),
+        },
+        include: {
+          eligibleStudent: true,
+          requestedBy: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+          reviewedBy: {
+            select: {
+              id: true,
+              name: true,
+            },
           },
         },
-        reviewedBy: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
+      });
+
+    await createAuditLog(tx, {
+      action: approved
+        ? "ELIGIBILITY_REMOVAL_APPROVED"
+        : "ELIGIBILITY_REMOVAL_REJECTED",
+      entityType: "ELIGIBILITY_REMOVAL_REQUEST",
+      entityId: requestId,
+      description: approved
+        ? `Eligibility removal request ${requestId} was approved.`
+        : `Eligibility removal request ${requestId} was rejected.`,
+      actorId: reviewerId,
+      metadata: {
+        eligibleStudentId: request.eligibleStudentId,
+        decision: data.decision,
+        reviewNote: data.reviewNote?.trim() ?? null,
+        resultingEligibilityStatus: approved
+          ? "REVOKED"
+          : "ELIGIBLE",
       },
     });
+
+    return reviewedRequest;
   });
 }
+
 
 // =====================================================
 // UPDATE STUDENT ACCOUNT STATUS
 // =====================================================
+
 
 export async function updateStudentStatus(
   studentProfileId: string,
@@ -1014,38 +1216,60 @@ export async function updateStudentStatus(
 ) {
   await requireAdministrator(administratorId);
 
-  const profile = await prisma.studentProfile.findUnique({
-    where: { id: studentProfileId },
-    include: {
-      eligibleStudent: true,
-    },
-  });
+  return prisma.$transaction(async (tx) => {
+    const profile = await tx.studentProfile.findUnique({
+      where: { id: studentProfileId },
+      include: {
+        eligibleStudent: true,
+      },
+    });
 
-  if (!profile) {
-    throw new AppError(
-      "Student profile not found.",
-      404,
-      "STUDENT_PROFILE_NOT_FOUND"
-    );
-  }
+    if (!profile) {
+      throw new AppError(
+        "Student profile not found.",
+        404,
+        "STUDENT_PROFILE_NOT_FOUND"
+      );
+    }
 
-  // Do not allow manual reactivation of a student whose
-  // eligibility has been permanently revoked.
-  if (
-    data.status === "ACTIVE" &&
-    profile.eligibleStudent.eligibilityStatus === "REVOKED"
-  ) {
-    throw new AppError(
-      "A student with revoked eligibility cannot be reactivated.",
-      409,
-      "ELIGIBILITY_REVOKED"
-    );
-  }
+    // Prevent reactivation when eligibility has been revoked.
+    if (
+      data.status === "ACTIVE" &&
+      profile.eligibleStudent.eligibilityStatus === "REVOKED"
+    ) {
+      throw new AppError(
+        "A student with revoked eligibility cannot be reactivated.",
+        409,
+        "ELIGIBILITY_REVOKED"
+      );
+    }
 
-  return prisma.studentProfile.update({
-    where: { id: studentProfileId },
-    data: {
-      status: data.status,
-    },
+    const updatedProfile = await tx.studentProfile.update({
+      where: { id: studentProfileId },
+      data: {
+        status: data.status,
+      },
+    });
+
+    // Avoid creating duplicate audit records for unchanged status.
+    if (profile.status !== data.status) {
+      await createAuditLog(tx, {
+        action: "STUDENT_STATUS_UPDATED",
+        entityType: "STUDENT_PROFILE",
+        entityId: studentProfileId,
+        description: `Student profile status changed from ${profile.status} to ${data.status}.`,
+        actorId: administratorId,
+        metadata: {
+          previousStatus: profile.status,
+          newStatus: data.status,
+          eligibleStudentId: profile.eligibleStudentId,
+          eligibilityStatus:
+            profile.eligibleStudent.eligibilityStatus,
+        },
+      });
+    }
+
+    return updatedProfile;
   });
 }
+

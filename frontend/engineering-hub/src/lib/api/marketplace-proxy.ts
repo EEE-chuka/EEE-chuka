@@ -13,6 +13,7 @@ type MarketplaceProxyOptions = {
   backendPath: string;
   request?: NextRequest;
   authenticated?: boolean;
+  optionalAuth?: boolean;
 };
 
 /**
@@ -26,9 +27,13 @@ export async function proxyMarketplaceRequest({
   backendPath,
   request,
   authenticated = false,
+  optionalAuth = false,
 }: MarketplaceProxyOptions) {
   try {
-    const token = authenticated ? await getSessionToken() : null;
+    const token =
+  authenticated || optionalAuth
+    ? await getSessionToken()
+    : null;
 
     // Reject protected requests without a valid session cookie.
     if (authenticated && !token) {

@@ -51,10 +51,11 @@ export async function createHeroSlideController(
   req: AuthenticatedRequest,
   res: Response,
 ) {
-  const slide = await createHeroSlide(
-    req.body as CreateHeroSlideInput,
-    req.file as Express.Multer.File,
-  );
+   const slide = await createHeroSlide(
+  req.body as CreateHeroSlideInput,
+  req.file as Express.Multer.File,
+  req.user!.id,
+);
 
   res.status(201).json({
     success: true,
@@ -66,11 +67,12 @@ export async function updateHeroSlideController(
   req: AuthenticatedRequest & Request<{ id: string }>,
   res: Response,
 ) {
-  const slide = await updateHeroSlide(
-    req.params.id,
-    req.body as UpdateHeroSlideInput,
-    req.file as Express.Multer.File | undefined,
-  );
+   const slide = await updateHeroSlide(
+  req.params.id,
+  req.body as UpdateHeroSlideInput,
+  req.user!.id,
+  req.file as Express.Multer.File | undefined,
+);
 
   res.status(200).json({
     success: true,
@@ -82,7 +84,10 @@ export async function deleteHeroSlideController(
   req: AuthenticatedRequest & Request<{ id: string }>,
   res: Response,
 ) {
-  const result = await deleteHeroSlide(req.params.id);
+   const result = await deleteHeroSlide(
+  req.params.id,
+  req.user!.id,
+);
 
   res.status(200).json({
     success: true,
