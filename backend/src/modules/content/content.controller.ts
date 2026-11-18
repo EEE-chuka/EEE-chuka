@@ -1,15 +1,16 @@
 import { Request, Response } from "express";
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import * as service from "./content.service";
+import { getParam } from "../../utils/getParam";
 export async function events(_req: Request, res: Response) { res.json({ success: true, data: await service.listEvents() }); }
 export async function event(req: Request, res: Response) { res.json({ success: true, data: await service.getEvent(req.params.slug) }); }
 export async function createEvent(req: AuthenticatedRequest, res: Response) { res.status(201).json({ success: true, data: await service.createEvent(req.body, req.user!) }); }
-export async function publishEvent(req: AuthenticatedRequest, res: Response) { res.json({ success: true, data: await service.publishEvent(req.params.id, req.user!) }); }
-export async function register(req: AuthenticatedRequest, res: Response) { res.status(201).json({ success: true, data: await service.registerForEvent(req.params.id, req.user!) }); }
+export async function publishEvent(req: AuthenticatedRequest, res: Response) { res.json({ success: true, data: await service.publishEvent(getParam(req, "id"), req.user!) }); }
+export async function register(req: AuthenticatedRequest, res: Response) { res.status(201).json({ success: true, data: await service.registerForEvent(getParam(req, "id"), req.user!) }); }
 export async function news(_req: Request, res: Response) { res.json({ success: true, data: await service.listNews() }); }
 export async function article(req: Request, res: Response) { res.json({ success: true, data: await service.getNews(req.params.slug) }); }
 export async function createNews(req: AuthenticatedRequest, res: Response) { res.status(201).json({ success: true, data: await service.createNews(req.body, req.user!) }); }
-export async function publishNews(req: AuthenticatedRequest, res: Response) { res.json({ success: true, data: await service.publishNews(req.params.id, req.user!) }); }
+export async function publishNews(req: AuthenticatedRequest, res: Response) { res.json({ success: true, data: await service.publishNews(getParam(req, "id"), req.user!) }); }
 export async function report(req: AuthenticatedRequest, res: Response) { res.status(201).json({ success: true, data: await service.reportContent(req.body, req.user!) }); }
 export async function reports(req: AuthenticatedRequest, res: Response) { res.json({ success: true, data: await service.listReports(req.user!) }); }
 export async function moderate(req: AuthenticatedRequest, res: Response) { res.json({ success: true, data: await service.moderateReport(req.params.id, req.body, req.user!) }); }
@@ -17,21 +18,21 @@ export async function moderate(req: AuthenticatedRequest, res: Response) { res.j
 import * as eventResourceService from "./event-resource.service";
 
 export async function eventResources(req: AuthenticatedRequest, res: Response) {
-  const data = await eventResourceService.listEventResources(req.params.id, req.user!);
+  const data = await eventResourceService.listEventResources(getParam(req, "id"), req.user!);
   res.json({ success: true, data });
 }
 
 export async function createEventResource(req: AuthenticatedRequest, res: Response) {
-  const data = await eventResourceService.createEventResource(req.params.id, req.body, req.user!, req.file);
+  const data = await eventResourceService.createEventResource(getParam(req, "id"), req.body, req.user!, req.file);
   res.status(201).json({ success: true, data });
 }
 
 export async function updateEventResource(req: AuthenticatedRequest, res: Response) {
-  const data = await eventResourceService.updateEventResource(req.params.id, req.params.resourceId, req.body, req.user!);
+  const data = await eventResourceService.updateEventResource(req.params.id, getParam(req, "resourceId"), req.body, req.user!);
   res.json({ success: true, data });
 }
 
 export async function deleteEventResource(req: AuthenticatedRequest, res: Response) {
-  const data = await eventResourceService.deleteEventResource(req.params.id, req.params.resourceId, req.user!);
+  const data = await eventResourceService.deleteEventResource(req.params.id, getParam(req, "resourceId"), req.user!);
   res.json({ success: true, data });
 }
