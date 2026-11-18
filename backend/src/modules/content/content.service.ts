@@ -31,11 +31,11 @@ export async function publishEvent(id: string, user: Actor) {
  assertManager(user);
  const event = await prisma.event.findUnique({ where: { id } });
  if (!event) throw new AppError("Event not found.", 404, "EVENT_NOT_FOUND");
- return prisma.event.update({ where: { id }, data: { publicationStatus: "PUBLISHED", publishedAt: new Date() } });
+ return prisma.event.update({ where: { id }, data: { publicationStatus: "PUBLISHED", publishedAt: new Date(), cancelledAt: null } });
 }
 export async function registerForEvent(id: string, user: Actor) {
  const event = await prisma.event.findUnique({ where: { id }, include: { _count: { select: { registrations: { where: { status: "REGISTERED" } } } } } });
- if (!event || event.publicationStatus !== "PUBLISHED") throw new AppError("Event is not available for registration.", 404, "EVENT_NOT_AVAILABLE");
+ if (!event || event.publicationStatus !== "PUBLISHED" || event.cancelledAt) throw new AppError("Event is not available for registration.", 404, "EVENT_NOT_AVAILABLE");
  if (event.registrationMode === "EXTERNAL") throw new AppError("This event uses external registration.", 400, "EXTERNAL_REGISTRATION");
  if (event.capacity && event._count.registrations >= event.capacity) throw new AppError("This event is fully booked.", 409, "EVENT_FULL");
  return prisma.eventRegistration.upsert({ where: { eventId_userId: { eventId: id, userId: user.id } }, create: { eventId: id, userId: user.id }, update: { status: "REGISTERED" } });
@@ -72,4 +72,50 @@ export async function moderateReport(id: string, input: any, user: Actor) {
 export async function listReports(user: Actor) {
  if (user.platformRole !== "ADMIN" && user.platformRole !== "SUPER_ADMIN") throw new AppError("Only administrators can view reports.", 403, "FORBIDDEN");
  return prisma.contentReport.findMany({ orderBy: { createdAt: "desc" } });
+}
+
+// Event management operations
+export async function listManagedEvents(user: Actor) {
+ assertManager(user);
+ return prisma.event.findMany({ where: manager(user) ? {} : { createdById: user.id }, include: { _count: { select: { registrations: true, resources: true } } }, orderBy: { startsAt: "desc" } });
+}
+
+export async function updateEvent(id: string, input: any, user: Actor) {
+ assertManager(user);
+ const existing = await prisma.event.findUnique({ where: { id } });
+ if (!existing) throw new AppError("Event not found.", 404, "EVENT_NOT_FOUND");
+ const startsAt = input.startsAt !== undefined ? date(input.startsAt, "start date") : existing.startsAt;
+ const endsAt = input.endsAt !== undefined ? date(input.endsAt, "end date") : existing.endsAt;
+ if (endsAt <= startsAt) throw new AppError("Event end must be after its start.", 400, "INVALID_EVENT_DATES");
+ if (input.registrationMode === "EXTERNAL" && !(input.registrationUrl || existing.registrationUrl)) throw new AppError("An external registration URL is required.", 400, "REGISTRATION_URL_REQUIRED");
+ const data: any = {};
+ for (const key of ["title", "summary", "description", "category", "venue", "onlineUrl", "registrationMode", "registrationUrl", "timezone", "coverImageUrl", "coverImagePublicId"]) {
+   if (input[key] !== undefined) data[key] = input[key] === "" ? null : input[key];
+ }
+ if (input.capacity !== undefined) {
+   const capacity = input.capacity === null || input.capacity === "" ? null : Number(input.capacity);
+   if (capacity !== null && (!Number.isInteger(capacity) || capacity < 1)) throw new AppError("Capacity must be a positive whole number.", 400, "INVALID_CAPACITY");
+   data.capacity = capacity;
+ }
+ if (input.classListId !== undefined) data.classListId = input.classListId || null;
+ data.startsAt = startsAt;
+ data.endsAt = endsAt;
+ return prisma.event.update({ where: { id }, data });
+}
+
+export async function updateEventStatus(id: string, input: any, user: Actor) {
+ assertManager(user);
+ const event = await prisma.event.findUnique({ where: { id } });
+ if (!event) throw new AppError("Event not found.", 404, "EVENT_NOT_FOUND");
+ const status = input.status;
+ const allowed = ["DRAFT", "SCHEDULED", "PUBLISHED", "HIDDEN", "ARCHIVED", "WITHDRAWN", "CANCELLED", "RESCHEDULED"];
+ if (!allowed.includes(status)) throw new AppError("Invalid event status.", 400, "INVALID_EVENT_STATUS");
+ if (status === "CANCELLED") return prisma.event.update({ where: { id }, data: { cancelledAt: new Date() } });
+ if (status === "RESCHEDULED") {
+   const startsAt = date(input.startsAt, "new start date");
+   const endsAt = date(input.endsAt, "new end date");
+   if (endsAt <= startsAt) throw new AppError("Event end must be after its start.", 400, "INVALID_EVENT_DATES");
+   return prisma.event.update({ where: { id }, data: { startsAt, endsAt, cancelledAt: null, publicationStatus: "PUBLISHED" } });
+ }
+ return prisma.event.update({ where: { id }, data: { publicationStatus: status, cancelledAt: null, ...(status === "PUBLISHED" ? { publishedAt: new Date() } : {}) } });
 }
