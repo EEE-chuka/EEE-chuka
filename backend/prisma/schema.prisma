@@ -84,6 +84,47 @@ enum ExamType {
 // DAYS OF THE WEEK
 // ============================================================
 
+enum EventPublicationStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  HIDDEN
+  ARCHIVED
+  WITHDRAWN
+}
+
+enum EventRegistrationMode {
+  INTERNAL
+  EXTERNAL
+  BOTH
+}
+
+enum EventResourceType {
+  IMAGE
+  VIDEO
+  DOCUMENT
+  CONTACT
+  LINK
+  CERTIFICATE
+  OTHER
+}
+
+enum NewsPublicationStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  HIDDEN
+  ARCHIVED
+  WITHDRAWN
+}
+
+enum ContentReportStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
 enum DayOfWeek {
   MONDAY
   TUESDAY
@@ -168,7 +209,7 @@ model User {
   email        String?      @unique
   passwordHash String?
   platformRole PlatformRole @default(USER)
-   auditLogs AuditLog[] @relation("AuditLogActor")
+
   studentProfile   StudentProfile?
   productInquiries ProductInquiry[] @relation("InquiryBuyer")
   inquiryPayments  InquiryPayment[] @relation("InquiryPaymentSeller")
@@ -184,6 +225,14 @@ model User {
 
   // Assistant appointments made by this user.
   appointedClassAssistants ClassAssistant[] @relation("ClassAssistantAppointedBy")
+
+  authoredNews       NewsArticle[]
+  createdEvents      Event[]
+  eventRegistrations EventRegistration[]
+  eventResources     EventResource[]
+  contentReports     ContentReport[]
+  moderatedReports   ContentReport[]     @relation("ContentReportModerator")
+  auditLogs          AuditLog[]          @relation("AuditLogActor")
 
   organizationRoles UserOrganizationRole[]
   uploadedResources AcademicResource[]
@@ -302,7 +351,8 @@ model ClassList {
   assistants ClassAssistant[]
 
   // Each class list owns its own year/semester unit catalogue.
-  units Unit[]
+  units  Unit[]
+  events Event[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -870,6 +920,118 @@ model HeroSlide {
 
   @@index([isActive, sortOrder])
   @@index([startsAt, endsAt])
+}
+
+model Event {
+  id                 String                 @id @default(cuid())
+  title              String
+  slug               String                 @unique
+  summary            String
+  description        String
+  category           String
+  venue              String?
+  onlineUrl          String?
+  startsAt           DateTime
+  endsAt             DateTime
+  timezone           String                 @default("Africa/Nairobi")
+  coverImageUrl      String?
+  coverImagePublicId String?
+  registrationMode   EventRegistrationMode  @default(INTERNAL)
+  registrationUrl    String?
+  capacity           Int?
+  publicationStatus  EventPublicationStatus @default(DRAFT)
+  publishedAt        DateTime?
+  cancelledAt        DateTime?
+  createdById        String
+  createdBy          User                   @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  classListId        String?
+  classList          ClassList?             @relation(fields: [classListId], references: [id], onDelete: SetNull)
+  registrations      EventRegistration[]
+  resources          EventResource[]
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+
+  @@index([publicationStatus, startsAt])
+  @@index([category, startsAt])
+  @@index([classListId])
+}
+
+model EventRegistration {
+  id          String    @id @default(cuid())
+  eventId     String
+  event       Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status      String    @default("REGISTERED")
+  checkedInAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([eventId, userId])
+  @@index([eventId, status])
+}
+
+model EventResource {
+  id           String            @id @default(cuid())
+  eventId      String
+  event        Event             @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  type         EventResourceType
+  title        String
+  description  String?
+  url          String?
+  publicId     String?
+  mimeType     String?
+  fileSize     Int?
+  metadata     Json?
+  isPublished  Boolean           @default(true)
+  sortOrder    Int               @default(0)
+  uploadedById String
+  uploadedBy   User              @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  @@index([eventId, isPublished, sortOrder])
+}
+
+model NewsArticle {
+  id                 String                @id @default(cuid())
+  title              String
+  slug               String                @unique
+  excerpt            String
+  body               String
+  category           String
+  tags               String[]              @default([])
+  coverImageUrl      String?
+  coverImagePublicId String?
+  authorName         String?
+  publicationStatus  NewsPublicationStatus @default(DRAFT)
+  publishedAt        DateTime?
+  createdById        String
+  createdBy          User                  @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+
+  @@index([publicationStatus, publishedAt])
+  @@index([category, publishedAt])
+}
+
+model ContentReport {
+  id             String              @id @default(cuid())
+  contentType    String
+  contentId      String
+  reason         String
+  details        String?
+  status         ContentReportStatus @default(OPEN)
+  resolutionNote String?
+  reportedById   String
+  reportedBy     User                @relation(fields: [reportedById], references: [id], onDelete: Restrict)
+  moderatedById  String?
+  moderatedBy    User?               @relation("ContentReportModerator", fields: [moderatedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@index([status, createdAt])
+  @@index([contentType, contentId])
 }
 
 // ============================================================

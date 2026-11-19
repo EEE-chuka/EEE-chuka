@@ -85,7 +85,7 @@ function validateResourceInput(input: any, file?: UploadFile) {
   if (file && type === EventResourceType.VIDEO && !file.mimetype.startsWith("video/")) {
     throw new AppError("Video resources must be video files.", 400, "INVALID_EVENT_RESOURCE_FILE");
   }
-  if (file && [EventResourceType.DOCUMENT, EventResourceType.CERTIFICATE].includes(type) &&
+  if (file && (type === EventResourceType.DOCUMENT || type === EventResourceType.CERTIFICATE) &&
       !["application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"].includes(file.mimetype)) {
     throw new AppError("Documents must be PDF or Word files.", 400, "INVALID_EVENT_RESOURCE_FILE");
   }
