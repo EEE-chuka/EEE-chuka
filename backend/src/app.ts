@@ -19,6 +19,7 @@ import { errorMiddleware } from "./middleware/error.middleware";
 import superAdminDashboardRoutes from "./modules/super-admin/dashboard.routes";
 import classAssistantRoutes from "./modules/auth/class-assistant.routes";
 import auditLogRoutes from "./modules/audit-logs/audit-logs.routes";
+import contentRoutes from "./modules/content/content.routes";
 
 
 
@@ -94,6 +95,7 @@ app.use("/api/units", unitsRoutes);
 app.use("/api/super-admin/dashboard", superAdminDashboardRoutes);
 app.use("/api/classes", classAssistantRoutes);
 app.use("/api/audit-logs", auditLogRoutes);
+app.use("/api/content", contentRoutes);
 // -------------------------
 // 404
 // -------------------------
