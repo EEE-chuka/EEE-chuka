@@ -23,6 +23,18 @@ function assertManager(user: Actor) {
       "FORBIDDEN",
     );
 }
+function assertNewsAdmin(user: Actor) {
+  if (
+    user.platformRole !== "ADMIN" &&
+    user.platformRole !== "SUPER_ADMIN"
+  ) {
+    throw new AppError(
+      "Only administrators can manage Engineering Hub News.",
+      403,
+      "FORBIDDEN",
+    );
+  }
+}
 function date(value: unknown, field: string) {
   const d = new Date(String(value));
   if (!value || Number.isNaN(d.getTime()))
@@ -162,6 +174,7 @@ export async function registerForEvent(id: string, user: Actor) {
     update: { status: "REGISTERED" },
   });
 }
+
 export async function listNews() {
   return prisma.newsArticle.findMany({
     where: { publicationStatus: "PUBLISHED" },
@@ -179,31 +192,54 @@ export async function listNews() {
     },
   });
 }
+
 export async function getNews(slug: string) {
   const article = await prisma.newsArticle.findFirst({
     where: { slug, publicationStatus: "PUBLISHED" },
   });
+
   if (!article)
     throw new AppError("Article not found.", 404, "ARTICLE_NOT_FOUND");
+
   return article;
 }
+
+export async function listManagedNews(user: Actor) {
+  assertNewsAdmin(user);
+
+  return prisma.newsArticle.findMany({
+    orderBy: { updatedAt: "desc" },
+  });
+}
+
 export async function createNews(input: any, user: Actor) {
-  assertManager(user);
+  assertNewsAdmin(user);
+
   if (
     !input.title?.trim() ||
     !input.excerpt?.trim() ||
     !input.body?.trim() ||
     !input.category?.trim()
-  )
+  ) {
     throw new AppError(
       "Title, excerpt, body and category are required.",
       400,
       "ARTICLE_FIELDS_REQUIRED",
     );
+  }
+
   const slug =
     slugify(input.slug || input.title) +
     "-" +
     Math.random().toString(36).slice(2, 7);
+
+  const tags = Array.isArray(input.tags)
+    ? input.tags
+        .filter((tag: unknown) => typeof tag === "string")
+        .map((tag: string) => tag.trim())
+        .filter(Boolean)
+    : [];
+
   return prisma.newsArticle.create({
     data: {
       title: input.title.trim(),
@@ -211,22 +247,166 @@ export async function createNews(input: any, user: Actor) {
       excerpt: input.excerpt.trim(),
       body: input.body,
       category: input.category.trim(),
-      tags: Array.isArray(input.tags) ? input.tags : [],
-      authorName: input.authorName || null,
+      tags,
+      coverImageUrl: input.coverImageUrl || null,
+      coverImagePublicId: input.coverImagePublicId || null,
+      authorName: input.authorName?.trim() || null,
       createdById: user.id,
     },
   });
 }
-export async function publishNews(id: string, user: Actor) {
-  assertManager(user);
-  const article = await prisma.newsArticle.findUnique({ where: { id } });
-  if (!article)
+
+export async function updateNews(
+  id: string,
+  input: any,
+  user: Actor,
+) {
+  assertNewsAdmin(user);
+
+  const existing = await prisma.newsArticle.findUnique({
+    where: { id },
+  });
+
+  if (!existing)
     throw new AppError("Article not found.", 404, "ARTICLE_NOT_FOUND");
+
+  const data: any = {};
+
+  for (const key of [
+    "title",
+    "excerpt",
+    "body",
+    "category",
+    "coverImageUrl",
+    "coverImagePublicId",
+    "authorName",
+  ]) {
+    if (input[key] !== undefined) {
+      data[key] =
+        input[key] === ""
+          ? null
+          : input[key];
+    }
+  }
+
+  if (input.tags !== undefined) {
+    if (!Array.isArray(input.tags)) {
+      throw new AppError(
+        "Tags must be provided as an array.",
+        400,
+        "INVALID_ARTICLE_TAGS",
+      );
+    }
+
+    data.tags = input.tags
+      .filter((tag: unknown) => typeof tag === "string")
+      .map((tag: string) => tag.trim())
+      .filter(Boolean);
+  }
+
+  if (
+    data.title !== undefined &&
+    (typeof data.title !== "string" || !data.title.trim())
+  ) {
+    throw new AppError("Title cannot be empty.", 400, "INVALID_ARTICLE_TITLE");
+  }
+
+  if (
+    data.excerpt !== undefined &&
+    (typeof data.excerpt !== "string" || !data.excerpt.trim())
+  ) {
+    throw new AppError("Excerpt cannot be empty.", 400, "INVALID_ARTICLE_EXCERPT");
+  }
+
+  if (
+    data.body !== undefined &&
+    (typeof data.body !== "string" || !data.body.trim())
+  ) {
+    throw new AppError("Article body cannot be empty.", 400, "INVALID_ARTICLE_BODY");
+  }
+
+  if (
+    data.category !== undefined &&
+    (typeof data.category !== "string" || !data.category.trim())
+  ) {
+    throw new AppError("Category cannot be empty.", 400, "INVALID_ARTICLE_CATEGORY");
+  }
+
   return prisma.newsArticle.update({
     where: { id },
-    data: { publicationStatus: "PUBLISHED", publishedAt: new Date() },
+    data,
   });
 }
+
+export async function publishNews(id: string, user: Actor) {
+  assertNewsAdmin(user);
+
+  const article = await prisma.newsArticle.findUnique({
+    where: { id },
+  });
+
+  if (!article)
+    throw new AppError("Article not found.", 404, "ARTICLE_NOT_FOUND");
+
+  if (
+    !article.title.trim() ||
+    !article.excerpt.trim() ||
+    !article.body.trim() ||
+    !article.category.trim()
+  ) {
+    throw new AppError(
+      "The article must have a title, excerpt, body and category before publishing.",
+      400,
+      "ARTICLE_NOT_READY",
+    );
+  }
+
+  return prisma.newsArticle.update({
+    where: { id },
+    data: {
+      publicationStatus: "PUBLISHED",
+      publishedAt: article.publishedAt || new Date(),
+    },
+  });
+}
+
+export async function updateNewsStatus(
+  id: string,
+  input: any,
+  user: Actor,
+) {
+  assertNewsAdmin(user);
+
+  const article = await prisma.newsArticle.findUnique({
+    where: { id },
+  });
+
+  if (!article)
+    throw new AppError("Article not found.", 404, "ARTICLE_NOT_FOUND");
+
+  const allowed = [
+    "DRAFT",
+    "HIDDEN",
+    "ARCHIVED",
+    "WITHDRAWN",
+  ];
+
+  if (!allowed.includes(input.status)) {
+    throw new AppError(
+      "Invalid News publication status.",
+      400,
+      "INVALID_NEWS_STATUS",
+    );
+  }
+
+  return prisma.newsArticle.update({
+    where: { id },
+    data: {
+      publicationStatus: input.status,
+    },
+  });
+}
+
 export async function reportContent(input: any, user: Actor) {
   if (
     !["EVENT", "NEWS"].includes(input.contentType) ||
