@@ -17,6 +17,9 @@ export function EventDetailClient({ slug }: Props) {
   const [message, setMessage] = useState("");
   const [phone, setPhone] = useState("");
   const [amount, setAmount] = useState("");
+  const [manualMethod, setManualMethod] = useState("MPESA_MANUAL");
+  const [reference, setReference] = useState("");
+  const [reminderAt, setReminderAt] = useState("");
   useEffect(() => {
     getEventBySlug(slug).then(setEvent).catch((e) => setMessage(e instanceof Error ? e.message : "Unable to load event.")).finally(() => setLoading(false));
   }, [slug]);
@@ -41,6 +44,37 @@ export function EventDetailClient({ slug }: Props) {
       if (!response.ok) throw new Error(data.message || "Could not start payment.");
       setMessage("M-Pesa prompt sent. Complete the payment on your phone, then wait for confirmation.");
     } catch (e) { setMessage(e instanceof Error ? e.message : "Payment could not be started."); }
+    finally { setBusy(false); }
+  }
+
+  async function submitManualPayment() {
+    if (!event) return;
+    setBusy(true); setMessage("");
+    try {
+      const response = await fetch(`/api/content/events/${event.id}/payments/manual`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount: Number(amount), method: manualMethod, transactionCode: reference }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "Could not submit payment.");
+      setMessage("Payment details submitted. An event organizer must verify this payment.");
+      setReference("");
+    } catch (e) { setMessage(e instanceof Error ? e.message : "Payment submission failed."); }
+    finally { setBusy(false); }
+  }
+  async function scheduleReminder() {
+    if (!event || !reminderAt) return;
+    setBusy(true); setMessage("");
+    try {
+      const response = await fetch(`/api/content/events/${event.id}/reminders`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ remindAt: new Date(reminderAt).toISOString() }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "Could not schedule reminder.");
+      setMessage("Reminder scheduled.");
+      setReminderAt("");
+    } catch (e) { setMessage(e instanceof Error ? e.message : "Reminder could not be scheduled."); }
     finally { setBusy(false); }
   }
 
@@ -77,7 +111,14 @@ export function EventDetailClient({ slug }: Props) {
           <label className="mt-3 block text-xs font-semibold text-[#486581]">Amount (KES)<input type="number" min="1" step="1" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={String(finance.minimumDeposit || finance.targetAmount)} className="mt-2 w-full rounded-lg border border-[#D9E2EC] px-3 py-2.5 text-sm outline-none focus:border-[#2EC4B6]"/></label>
           <button onClick={() => void pay()} disabled={busy || !phone.trim() || !amount} className="mt-4 w-full rounded-xl bg-[#2EC4B6] px-4 py-3 text-sm font-bold text-[#102A43] disabled:opacity-50">Pay with M-Pesa</button>
           <p className="mt-3 text-xs leading-5 text-slate-500">You must be registered before making a payment. Confirmation is recorded after the payment provider confirms the transaction.</p>
+          <div className="mt-5 border-t border-[#D9E2EC] pt-5">
+            <p className="text-sm font-semibold">Or submit an offline payment</p>
+            <select value={manualMethod} onChange={(e) => setManualMethod(e.target.value)} className="mt-3 w-full rounded-lg border border-[#D9E2EC] px-3 py-2.5 text-sm"><option value="MPESA_MANUAL">M-Pesa (manual receipt)</option><option value="BANK_TRANSFER">Bank transfer</option><option value="CASH">Cash</option><option value="OTHER">Other</option></select>
+            <input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Transaction reference / receipt number" className="mt-3 w-full rounded-lg border border-[#D9E2EC] px-3 py-2.5 text-sm"/>
+            <button onClick={() => void submitManualPayment()} disabled={busy || !amount} className="mt-3 w-full rounded-xl border border-[#D9E2EC] px-4 py-3 text-sm font-bold">Submit payment for review</button>
+          </div>
         </section>}
+        <section className="rounded-2xl border border-[#D9E2EC] bg-white p-5"><h2 className="text-sm font-semibold">Set an event reminder</h2><input type="datetime-local" value={reminderAt} onChange={(e) => setReminderAt(e.target.value)} className="mt-3 w-full rounded-lg border border-[#D9E2EC] px-3 py-2.5 text-sm"/><button onClick={() => void scheduleReminder()} disabled={busy || !reminderAt} className="mt-3 w-full rounded-xl bg-[#102A43] px-4 py-3 text-sm font-bold text-white">Schedule reminder</button><p className="mt-2 text-xs leading-5 text-slate-500">This saves a reminder request. Delivery notifications will be enabled when the platform notification worker is connected.</p></section>
         <div className="rounded-2xl bg-[#CBF3EF] p-5"><div className="flex items-center gap-2 text-sm font-bold text-[#0F766E]"><Users size={17}/> Stay connected</div><p className="mt-2 text-sm leading-6 text-[#243B53]">Keep your registration details and event updates accessible through Engineering Hub.</p></div>
       </aside>
     </div>
