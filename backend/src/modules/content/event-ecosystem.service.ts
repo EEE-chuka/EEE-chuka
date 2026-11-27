@@ -120,7 +120,7 @@ export async function startEventStkPayment(eventId: string, input: any, actor: A
   if (amount < minimum) throw new AppError(`The minimum payment is KES ${minimum}.`, 400);
   if (!config.allowInstallments && amount < Number(config.targetAmount)) throw new AppError("This event requires payment in full.", 400);
   const account = await ensureAccount(eventId, actor.id, registration.id, config);
-  const paid = await prisma.eventPayment.aggregate({ where: { accountId: account.id, status: "CONFIRMED" }, _sum: { amount: true } });
+  const paid = await prisma.eventPayment.aggregate({ where: { accountId: account.id, status: { in: ["CONFIRMED", "PENDING"] } }, _sum: { amount: true } });
   const outstanding = Math.max(0, Number(config.targetAmount) - Number(paid._sum.amount || 0));
   if (amount > outstanding) throw new AppError("Payment exceeds the outstanding balance.", 400);
   const pending = await prisma.eventPayment.create({ data: { accountId: account.id, amount, currency: config.currency, method: "MPESA_STK", status: "PENDING", phoneNumber: normalizeKenyanPhoneNumber(String(input.phoneNumber || "")) } });
