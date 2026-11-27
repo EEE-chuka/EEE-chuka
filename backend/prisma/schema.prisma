@@ -279,6 +279,8 @@ model User {
   eventRegistrations EventRegistration[]
   eventResources     EventResource[]
   eventFinancialAccounts EventFinancialAccount[]
+  eventAttendances EventAttendance[]
+  eventCertificates EventCertificate[]
   eventPaymentsVerified EventPayment[] @relation("EventPaymentVerifiedBy")
   eventPaymentRefundsRequested EventPaymentRefund[] @relation("EventPaymentRefundRequestedBy")
   eventPaymentRefundsReviewed EventPaymentRefund[] @relation("EventPaymentRefundReviewedBy")
