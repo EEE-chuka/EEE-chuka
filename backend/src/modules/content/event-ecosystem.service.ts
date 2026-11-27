@@ -136,6 +136,10 @@ export async function startEventStkPayment(eventId: string, input: any, actor: A
 }
 
 export async function submitManualEventPayment(eventId: string, input: any, actor: Actor) {
+  const event = await getEvent(eventId);
+  if (event.publicationStatus !== "PUBLISHED" || event.cancelledAt) {
+    throw new AppError("Event is not accepting payments.", 409);
+  }
   const registration = await prisma.eventRegistration.findUnique({ where: { eventId_userId: { eventId, userId: actor.id } } });
   if (!registration || registration.status !== "REGISTERED") throw new AppError("Register for this event before submitting payment.", 403);
   const config = await prisma.eventFinancialConfig.findUnique({ where: { eventId } });
