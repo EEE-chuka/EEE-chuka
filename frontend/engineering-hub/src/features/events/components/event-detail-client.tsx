@@ -120,6 +120,33 @@ export function EventDetailClient({ slug }: Props) {
     finally { setBusy(false); }
   }
 
+  function addToGoogleCalendar() {
+    if (!event) return;
+    const format = (value: string) => new Date(value).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+    const params = new URLSearchParams({
+      action: "TEMPLATE",
+      text: event.title,
+      dates: format(event.startsAt) + "/" + format(event.endsAt),
+      details: [event.summary, event.description, "Event details: " + window.location.href].filter(Boolean).join("\n\n"),
+      location: event.venue || "Venue to be announced",
+    });
+    window.open("https://calendar.google.com/calendar/render?" + params.toString(), "_blank", "noopener,noreferrer");
+  }
+  function downloadCalendarFile() {
+    if (!event) return;
+    const escapeIcs = (value: string) => value.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
+    const format = (value: string) => new Date(value).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+    const details = [event.summary, event.description, "Event details: " + window.location.href].filter(Boolean).join("\\n\\n");
+    const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Engineering Hub//Events//EN", "CALSCALE:GREGORIAN", "BEGIN:VEVENT", "UID:" + event.id + "@engineeringhub", "DTSTAMP:" + format(new Date().toISOString()), "DTSTART:" + format(event.startsAt), "DTEND:" + format(event.endsAt), "SUMMARY:" + escapeIcs(event.title), "DESCRIPTION:" + escapeIcs(details), "LOCATION:" + escapeIcs(event.venue || "Venue to be announced"), "URL:" + window.location.href, "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+    const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = (event.slug || "engineering-hub-event") + ".ics";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
   if (loading) return <main className="min-h-[60vh] bg-[#F0F4F8] px-5 py-20"><div className="mx-auto max-w-5xl animate-pulse rounded-3xl bg-white p-12">Loading event details…</div></main>;
   if (!event) return <main className="min-h-[60vh] bg-[#F0F4F8] px-5 py-20"><div className="mx-auto max-w-3xl rounded-3xl bg-white p-10 text-center"><h1 className="text-2xl font-semibold text-[#102A43]">Event unavailable</h1><p className="mt-3 text-sm text-slate-500">{message}</p><Link href="/events" className="mt-6 inline-flex text-sm font-bold text-[#0F766E]">Back to events</Link></div></main>;
 
@@ -153,6 +180,7 @@ export function EventDetailClient({ slug }: Props) {
           {message && <p role="status" className="mt-4 rounded-xl bg-[#CBF3EF] p-3 text-sm text-[#0F766E]">{message}</p>}
         </section>
         {pass && <section className="rounded-2xl border border-[#D9E2EC] bg-white p-5"><h2 className="text-sm font-semibold">Your event pass</h2><p className="mt-2 break-all text-xs text-[#627D98]">Registration ID: {pass.registration.id}</p><p className="mt-2 break-all text-[11px] text-[#627D98]">Check-in signature: {pass.qr.signature}</p><button onClick={() => navigator.clipboard.writeText(pass.qr.registrationId + ":" + pass.qr.signature)} className="mt-3 text-xs font-bold text-[#0F766E] underline">Copy check-in code</button><p className="mt-2 text-[11px] text-slate-500">Keep this code private. Event staff can use it to verify your check-in.</p></section>}
+        {registrationStatus === "REGISTERED" && <section className="rounded-2xl border border-[#D9E2EC] bg-white p-5"><h2 className="text-sm font-semibold">Save this event to your calendar</h2><p className="mt-2 text-xs leading-5 text-[#627D98]">Add the confirmed event details to Google Calendar or download a calendar file for Outlook, Apple Calendar and other apps.</p><button onClick={addToGoogleCalendar} className="mt-4 w-full rounded-xl bg-[#102A43] px-4 py-3 text-sm font-bold text-white">Add to Google Calendar</button><button onClick={downloadCalendarFile} className="mt-2 w-full rounded-xl border border-[#D9E2EC] px-4 py-3 text-sm font-bold text-[#102A43]">Download .ics file</button></section>}
         {finance && <section className="rounded-2xl border border-[#D9E2EC] bg-white p-6"><div className="flex items-center gap-2"><ShieldCheck size={18} className="text-[#0F766E]"/><h2 className="text-lg font-semibold">Event contribution</h2></div><p className="mt-2 text-sm text-[#627D98]">{finance.mode === "SAVINGS_GOAL" ? "Contribution target" : "Registration contribution"}</p><p className="mt-1 text-2xl font-semibold">KES {Number(finance.targetAmount).toLocaleString("en-KE")}</p>{finance.minimumDeposit && <p className="mt-1 text-xs text-slate-500">Minimum deposit: KES {Number(finance.minimumDeposit).toLocaleString("en-KE")}</p>}
           {!pass && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Register for this event first to unlock payments.</p>}
           <label className="mt-5 block text-xs font-semibold text-[#486581]">M-Pesa phone number<input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="07XXXXXXXX" className="mt-2 w-full rounded-lg border border-[#D9E2EC] px-3 py-2.5 text-sm outline-none focus:border-[#2EC4B6]"/></label>
