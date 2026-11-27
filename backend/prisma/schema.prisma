@@ -109,6 +109,54 @@ enum EventResourceType {
   OTHER
 }
 
+enum EventFinancialMode {
+  REGISTRATION_FEE
+  SAVINGS_GOAL
+}
+
+enum EventFinancialStatus {
+  PENDING
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  CANCELLED
+  REFUNDED
+}
+
+enum EventPaymentMethod {
+  MPESA_STK
+  MPESA_MANUAL
+  BANK_TRANSFER
+  CASH
+  OTHER
+}
+
+enum EventPaymentStatus {
+  PENDING
+  CONFIRMED
+  FAILED
+  CANCELLED
+  REFUNDED
+}
+
+enum EventPaymentRefundStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PROCESSED
+}
+
+enum EventAttendanceMethod {
+  QR_CODE
+  MANUAL
+  IMPORT
+}
+
+enum EventCertificateStatus {
+  ISSUED
+  REVOKED
+}
+
 enum NewsPublicationStatus {
   DRAFT
   SCHEDULED
@@ -230,6 +278,14 @@ model User {
   createdEvents      Event[]
   eventRegistrations EventRegistration[]
   eventResources     EventResource[]
+  eventFinancialAccounts EventFinancialAccount[]
+  eventPaymentsVerified EventPayment[] @relation("EventPaymentVerifiedBy")
+  eventPaymentRefundsRequested EventPaymentRefund[] @relation("EventPaymentRefundRequestedBy")
+  eventPaymentRefundsReviewed EventPaymentRefund[] @relation("EventPaymentRefundReviewedBy")
+  eventAttendancesCheckedIn EventAttendance[] @relation("EventAttendanceChecker")
+  eventCertificatesIssued EventCertificate[] @relation("EventCertificateIssuer")
+  eventReminders EventReminder[]
+  createdEventAlbums EventAlbum[] @relation("EventAlbumCreator")
   contentReports     ContentReport[]
   moderatedReports   ContentReport[]     @relation("ContentReportModerator")
   auditLogs          AuditLog[]          @relation("AuditLogActor")
@@ -948,6 +1004,13 @@ model Event {
   classList          ClassList?             @relation(fields: [classListId], references: [id], onDelete: SetNull)
   registrations      EventRegistration[]
   resources          EventResource[]
+  financialConfig    EventFinancialConfig?
+  financialAccounts  EventFinancialAccount[]
+  attendances        EventAttendance[]
+  certificateConfig  EventCertificateConfig?
+  certificates       EventCertificate[]
+  reminders          EventReminder[]
+  albums             EventAlbum[]
   createdAt          DateTime               @default(now())
   updatedAt          DateTime               @updatedAt
 
@@ -962,8 +1025,15 @@ model EventRegistration {
   event       Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
   userId      String
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  status      String    @default("REGISTERED")
-  checkedInAt DateTime?
+  status           String    @default("REGISTERED")
+  checkedInAt      DateTime?
+  waitlistPosition Int?
+  waitlistedAt     DateTime?
+  cancelledAt      DateTime?
+  cancellationReason String?
+  financialAccount EventFinancialAccount?
+  attendance       EventAttendance?
+  certificate      EventCertificate?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
@@ -975,6 +1045,8 @@ model EventResource {
   id           String            @id @default(cuid())
   eventId      String
   event        Event             @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  albumId      String?
+  album        EventAlbum?       @relation(fields: [albumId], references: [id], onDelete: SetNull)
   type         EventResourceType
   title        String
   description  String?
@@ -991,6 +1063,185 @@ model EventResource {
   updatedAt    DateTime          @updatedAt
 
   @@index([eventId, isPublished, sortOrder])
+}
+
+model EventFinancialConfig {
+  id                 String             @id @default(cuid())
+  eventId            String             @unique
+  event              Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  mode               EventFinancialMode
+  targetAmount       Decimal            @db.Decimal(10, 2)
+  currency           String             @default("KES")
+  minimumDeposit     Decimal?           @db.Decimal(10, 2)
+  allowInstallments  Boolean            @default(true)
+  dueAt              DateTime?
+  refundPolicy       String?
+  allowSavings       Boolean            @default(false)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+}
+
+model EventFinancialAccount {
+  id                 String               @id @default(cuid())
+  eventId            String
+  event              Event                @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  userId             String
+  user               User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  registrationId     String?              @unique
+  registration       EventRegistration?   @relation(fields: [registrationId], references: [id], onDelete: SetNull)
+  mode               EventFinancialMode
+  targetAmount       Decimal              @db.Decimal(10, 2)
+  minimumDeposit     Decimal?             @db.Decimal(10, 2)
+  currency           String               @default("KES")
+  allowInstallments  Boolean              @default(true)
+  dueAt              DateTime?
+  status             EventFinancialStatus @default(PENDING)
+  payments           EventPayment[]
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+
+  @@unique([eventId, userId, mode])
+  @@index([eventId, status])
+  @@index([userId, status])
+  @@index([dueAt, status])
+}
+
+model EventPayment {
+  id                 String               @id @default(cuid())
+  accountId           String
+  account             EventFinancialAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  amount              Decimal              @db.Decimal(10, 2)
+  currency            String               @default("KES")
+  method              EventPaymentMethod
+  status              EventPaymentStatus   @default(PENDING)
+  phoneNumber         String?
+  checkoutRequestId   String?              @unique
+  merchantRequestId   String?
+  mpesaReceiptNumber  String?              @unique
+  transactionCode     String?              @unique
+  paidAt              DateTime?
+  verifiedAt          DateTime?
+  verifiedById        String?
+  verifiedBy          User?                @relation("EventPaymentVerifiedBy", fields: [verifiedById], references: [id], onDelete: SetNull)
+  refunds             EventPaymentRefund[]
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+
+  @@index([accountId, status])
+  @@index([status, createdAt])
+}
+
+model EventPaymentRefund {
+  id            String                   @id @default(cuid())
+  paymentId     String
+  payment       EventPayment             @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  amount        Decimal                  @db.Decimal(10, 2)
+  reason        String
+  status        EventPaymentRefundStatus @default(PENDING)
+  reference     String?
+  requestedById String
+  requestedBy   User                     @relation("EventPaymentRefundRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  reviewedById  String?
+  reviewedBy    User?                    @relation("EventPaymentRefundReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt    DateTime?
+  processedAt   DateTime?
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @updatedAt
+
+  @@index([paymentId, status])
+  @@index([status, createdAt])
+}
+
+model EventAttendance {
+  id             String               @id @default(cuid())
+  eventId        String
+  event          Event                @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  registrationId String               @unique
+  registration   EventRegistration    @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  method         EventAttendanceMethod
+  checkedInAt    DateTime             @default(now())
+  checkedInById  String?
+  checkedInBy    User?                @relation("EventAttendanceChecker", fields: [checkedInById], references: [id], onDelete: SetNull)
+  notes          String?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@unique([eventId, userId])
+  @@index([eventId, checkedInAt])
+}
+
+model EventCertificateConfig {
+  id                       String   @id @default(cuid())
+  eventId                  String   @unique
+  event                    Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  enabled                  Boolean  @default(false)
+  requireAttendance        Boolean  @default(true)
+  minimumAttendancePercent Int      @default(100)
+  certificateTitle         String   @default("Certificate of Participation")
+  issuerName               String?
+  signerName               String?
+  signatureUrl             String?
+  backgroundUrl            String?
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+}
+
+model EventCertificate {
+  id                String                 @id @default(cuid())
+  eventId           String
+  event             Event                  @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  registrationId    String                 @unique
+  registration      EventRegistration      @relation(fields: [registrationId], references: [id], onDelete: Restrict)
+  userId            String
+  user              User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  certificateNumber String                 @unique
+  verificationCode  String                 @unique
+  status            EventCertificateStatus @default(ISSUED)
+  fileUrl           String?
+  publicId          String?
+  issuedById        String?
+  issuedBy          User?                  @relation("EventCertificateIssuer", fields: [issuedById], references: [id], onDelete: SetNull)
+  issuedAt          DateTime               @default(now())
+  revokedAt         DateTime?
+  revocationReason  String?
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+
+  @@index([eventId, status])
+  @@index([userId, issuedAt])
+}
+
+model EventReminder {
+  id        String   @id @default(cuid())
+  eventId   String
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  remindAt  DateTime
+  sentAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@unique([eventId, userId, remindAt])
+  @@index([remindAt, sentAt])
+}
+
+model EventAlbum {
+  id            String          @id @default(cuid())
+  eventId       String
+  event         Event           @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  title         String
+  description   String?
+  coverImageUrl String?
+  isPublished   Boolean         @default(false)
+  createdById   String
+  createdBy     User            @relation("EventAlbumCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  resources     EventResource[]
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@index([eventId, isPublished, createdAt])
 }
 
 model NewsArticle {
