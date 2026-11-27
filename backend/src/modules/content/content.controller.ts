@@ -179,3 +179,10 @@ export async function updateEventStatus(
     ),
   });
 }
+
+export async function cancelEventRegistration(req: AuthenticatedRequest, res: Response) {
+  res.json({
+    success: true,
+    data: await service.cancelEventRegistration(getParam(req, "id"), req.user!, req.body?.reason),
+  });
+}
