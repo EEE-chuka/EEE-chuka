@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, CalendarDays, Clock3, ExternalLink, MapPin, ShieldCheck, Users } from "lucide-react";
 import type { EventItem } from "@/features/events/types/event.types";
 import { getEventBySlug } from "@/features/events/services/events-api";
@@ -24,6 +24,7 @@ export function EventDetailClient({ slug }: Props) {
   const [waitlistPosition, setWaitlistPosition] = useState<number | null>(null);
   const [pass, setPass] = useState<{ registration: { id: string }; qr: { registrationId: string; signature: string } } | null>(null);
   const [authRequired, setAuthRequired] = useState(false);
+  const qrRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     let active = true;
     getEventBySlug(slug).then(async (loaded) => {
@@ -41,6 +42,40 @@ export function EventDetailClient({ slug }: Props) {
     }).catch((e) => { if (active) setMessage(e instanceof Error ? e.message : "Unable to load event."); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [slug]);
+
+  useEffect(() => {
+    if (!pass || !qrRef.current) return;
+    let cancelled = false;
+    const draw = () => {
+      if (cancelled || !qrRef.current) return;
+      const qrWindow = window as unknown as { QRCode?: new (element: HTMLElement, options: { text: string; width: number; height: number; colorDark: string; colorLight: string; correctLevel: number }) => unknown; QRCodeCorrectLevel?: { M: number } };
+      if (!qrWindow.QRCode) return;
+      qrRef.current.replaceChildren();
+      new qrWindow.QRCode(qrRef.current, {
+        text: JSON.stringify(pass.qr),
+        width: 224,
+        height: 224,
+        colorDark: "#102A43",
+        colorLight: "#FFFFFF",
+        correctLevel: qrWindow.QRCodeCorrectLevel?.M ?? 0,
+      });
+    };
+    const qrWindow = window as unknown as { QRCode?: unknown };
+    if (qrWindow.QRCode) draw();
+    else {
+      let script = document.querySelector<HTMLScriptElement>('script[data-engineering-hub-qr="true"]');
+      if (!script) {
+        script = document.createElement("script");
+        script.src = "/vendor/qrcode.js";
+        script.async = true;
+        script.dataset.engineeringHubQr = "true";
+        document.head.appendChild(script);
+      }
+      script.addEventListener("load", draw, { once: true });
+      script.addEventListener("error", () => { if (!cancelled) setMessage("Unable to load the event pass QR generator. Please refresh the page."); }, { once: true });
+    }
+    return () => { cancelled = true; };
+  }, [pass]);
 
   async function register() {
     if (!event) return;
@@ -179,7 +214,7 @@ export function EventDetailClient({ slug }: Props) {
           {authRequired && <div className="mt-4 rounded-xl border border-[#D9E2EC] p-3 text-sm"><p className="font-semibold">Sign in required</p><div className="mt-2 flex gap-3"><Link href="/login" className="font-bold text-[#0F766E] underline">Login</Link><Link href="/student/login" className="font-bold text-[#0F766E] underline">Student portal</Link></div></div>}
           {message && <p role="status" className="mt-4 rounded-xl bg-[#CBF3EF] p-3 text-sm text-[#0F766E]">{message}</p>}
         </section>
-        {pass && <section className="rounded-2xl border border-[#D9E2EC] bg-white p-5"><h2 className="text-sm font-semibold">Your event pass</h2><p className="mt-2 break-all text-xs text-[#627D98]">Registration ID: {pass.registration.id}</p><p className="mt-2 break-all text-[11px] text-[#627D98]">Check-in signature: {pass.qr.signature}</p><button onClick={() => navigator.clipboard.writeText(pass.qr.registrationId + ":" + pass.qr.signature)} className="mt-3 text-xs font-bold text-[#0F766E] underline">Copy check-in code</button><p className="mt-2 text-[11px] text-slate-500">Keep this code private. Event staff can use it to verify your check-in.</p></section>}
+        {pass && <section className="rounded-2xl border border-[#D9E2EC] bg-white p-5"><h2 className="text-sm font-semibold">Your event pass</h2><p className="mt-1 text-xs text-[#627D98]">Present this QR code at the event entrance.</p><div className="mx-auto mt-4 flex w-fit rounded-2xl border border-[#D9E2EC] bg-white p-3"><div ref={qrRef} aria-label="Secure event check-in QR code" /></div><p className="mt-3 break-all text-center text-[11px] text-[#627D98]">Registration ID: {pass.registration.id}</p><button onClick={() => navigator.clipboard.writeText(JSON.stringify(pass.qr))} className="mt-3 w-full text-xs font-bold text-[#0F766E] underline">Copy backup check-in code</button><p className="mt-2 text-center text-[11px] text-slate-500">Keep this pass private. It can be scanned once at the event entrance.</p></section>}
         {registrationStatus === "REGISTERED" && <section className="rounded-2xl border border-[#D9E2EC] bg-white p-5"><h2 className="text-sm font-semibold">Save this event to your calendar</h2><p className="mt-2 text-xs leading-5 text-[#627D98]">Add the confirmed event details to Google Calendar or download a calendar file for Outlook, Apple Calendar and other apps.</p><button onClick={addToGoogleCalendar} className="mt-4 w-full rounded-xl bg-[#102A43] px-4 py-3 text-sm font-bold text-white">Add to Google Calendar</button><button onClick={downloadCalendarFile} className="mt-2 w-full rounded-xl border border-[#D9E2EC] px-4 py-3 text-sm font-bold text-[#102A43]">Download .ics file</button></section>}
         {finance && <section className="rounded-2xl border border-[#D9E2EC] bg-white p-6"><div className="flex items-center gap-2"><ShieldCheck size={18} className="text-[#0F766E]"/><h2 className="text-lg font-semibold">Event contribution</h2></div><p className="mt-2 text-sm text-[#627D98]">{finance.mode === "SAVINGS_GOAL" ? "Contribution target" : "Registration contribution"}</p><p className="mt-1 text-2xl font-semibold">KES {Number(finance.targetAmount).toLocaleString("en-KE")}</p>{finance.minimumDeposit && <p className="mt-1 text-xs text-slate-500">Minimum deposit: KES {Number(finance.minimumDeposit).toLocaleString("en-KE")}</p>}
           {!pass && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Register for this event first to unlock payments.</p>}
