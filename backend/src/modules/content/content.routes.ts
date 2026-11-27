@@ -69,7 +69,8 @@ router.post("/events/:id/payments/stk", authMiddleware, asyncHandler(eventEcosys
 router.post("/events/:id/payments/manual", authMiddleware, asyncHandler(eventEcosystem.manualPayment));
 router.patch("/events/payments/:paymentId/review", authMiddleware, asyncHandler(eventEcosystem.reviewPayment));
 router.post("/events/payments/:paymentId/refunds", authMiddleware, asyncHandler(eventEcosystem.requestRefund));
-router.patch("/events/refunds/:refundId/review", authMiddleware, asyncHandler(eventEcosystem.reviewRefund));\nrouter.patch("/events/refunds/:refundId/process", authMiddleware, asyncHandler(eventEcosystem.processRefund));
+router.patch("/events/refunds/:refundId/review", authMiddleware, asyncHandler(eventEcosystem.reviewRefund));
+router.patch("/events/refunds/:refundId/process", authMiddleware, asyncHandler(eventEcosystem.processRefund));
 
 // Registration passes, check-in and attendance.
 router.get("/events/:id/pass", authMiddleware, asyncHandler(eventEcosystem.myPass));
