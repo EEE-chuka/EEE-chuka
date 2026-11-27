@@ -1180,7 +1180,6 @@ model EventCertificateConfig {
   event                    Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
   enabled                  Boolean  @default(false)
   requireAttendance        Boolean  @default(true)
-  minimumAttendancePercent Int      @default(100)
   certificateTitle         String   @default("Certificate of Participation")
   issuerName               String?
   signerName               String?
