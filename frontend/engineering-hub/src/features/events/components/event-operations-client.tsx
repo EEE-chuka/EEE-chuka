@@ -1,0 +1,107 @@
+"use client";
+
+import Link from "next/link";
+import { FormEvent, useEffect, useState } from "react";
+import { ArrowLeft, BadgeCheck, Banknote, Camera, ClipboardCheck, RefreshCw, Users } from "lucide-react";
+
+type Row = Record<string, any>;
+const inputClass = "mt-1 w-full rounded-lg border border-[#D9E2EC] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#2EC4B6]";
+async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  const response = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined, cache: "no-store" });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || "Request failed.");
+  return data.data as T;
+}
+export function EventOperationsClient({ eventId }: { eventId: string }) {
+  const [finance, setFinance] = useState<Row | null>(null);
+  const [registrations, setRegistrations] = useState<Row[]>([]);
+  const [attendance, setAttendance] = useState<Row[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  async function load() {
+    setLoading(true); setError("");
+    try {
+      const [f, r, a] = await Promise.all([
+        api<Row>(`/api/content/events/${eventId}/finance/report`),
+        api<Row[]>(`/api/content/events/${eventId}/registrations`),
+        api<Row[]>(`/api/content/events/${eventId}/attendance`),
+      ]);
+      setFinance(f); setRegistrations(r); setAttendance(a);
+    } catch (e) { setError(e instanceof Error ? e.message : "Unable to load event operations."); }
+    finally { setLoading(false); }
+  }
+  useEffect(() => { void load(); }, [eventId]);
+  async function submit(e: FormEvent<HTMLFormElement>, path: string, method: string, success: string) {
+    e.preventDefault(); const form = e.currentTarget; const values = Object.fromEntries(new FormData(form).entries());
+    setBusy(true); setError(""); setNotice("");
+    try { await api(path, method, values); setNotice(success); form.reset(); await load(); }
+    catch (err) { setError(err instanceof Error ? err.message : "Action failed."); }
+    finally { setBusy(false); }
+  }
+  async function issueCertificates() {
+    setBusy(true); setError(""); setNotice("");
+    try { const result = await api<{ issued: Row[]; skipped: number }>(`/api/content/events/${eventId}/certificates/issue`, "POST", {}); setNotice(`Issued ${result.issued.length} certificates. Skipped ${result.skipped} registrations.`); }
+    catch (e) { setError(e instanceof Error ? e.message : "Certificate issuance failed."); }
+    finally { setBusy(false); }
+  }
+  async function reviewPayment(paymentId: string, status: "CONFIRMED" | "FAILED") {
+    setBusy(true); setError(""); setNotice("");
+    try { await api(`/api/content/events/payments/${paymentId}/review`, "PATCH", { status }); setNotice(`Payment marked ${status.toLowerCase()}.`); await load(); }
+    catch (e) { setError(e instanceof Error ? e.message : "Payment review failed."); }
+    finally { setBusy(false); }
+  }
+  if (loading) return <main className="min-h-[60vh] bg-[#F0F4F8] p-10 text-[#102A43]">Loading event operations…</main>;
+  return <main className="min-h-screen bg-[#F0F4F8] px-5 py-10 text-[#102A43] sm:px-8"><div className="mx-auto max-w-7xl">
+    <Link href="/events/manage" className="inline-flex items-center gap-2 text-sm font-semibold text-[#0F766E]"><ArrowLeft size={16}/> Event management</Link>
+    <div className="mt-7 flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-[#0F766E]">Organizer workspace</p><h1 className="mt-2 text-3xl font-semibold">Event operations</h1><p className="mt-2 text-sm text-[#627D98]">Registration, collections, attendance and certificates.</p></div><button onClick={() => void load()} className="inline-flex items-center gap-2 rounded-xl border border-[#D9E2EC] bg-white px-4 py-2.5 text-sm font-semibold"><RefreshCw size={15}/> Refresh</button></div>
+    {notice && <p role="status" className="mt-5 rounded-xl bg-[#CBF3EF] p-4 text-sm text-[#0F766E]">{notice}</p>}
+    {error && <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
+    <div className="mt-8 grid gap-6 lg:grid-cols-2">
+      <section className="rounded-2xl border border-[#D9E2EC] bg-white p-6"><div className="flex items-center gap-2"><Banknote size={18} className="text-[#0F766E]"/><h2 className="text-lg font-semibold">Configure event finances</h2></div>
+        <form className="mt-5 space-y-4" onSubmit={(e) => void submit(e, `/api/content/events/${eventId}/finance`, "PUT", "Financial settings saved.")}>
+          <label className="block text-xs font-semibold">Collection type<select name="mode" className={inputClass}><option value="REGISTRATION_FEE">Registration fee</option><option value="SAVINGS_GOAL">Group savings goal</option></select></label>
+          <label className="block text-xs font-semibold">Target amount (KES)<input name="targetAmount" type="number" min="1" step="0.01" required className={inputClass}/></label>
+          <label className="block text-xs font-semibold">Minimum deposit (optional)<input name="minimumDeposit" type="number" min="0" step="0.01" className={inputClass}/></label>
+          <label className="block text-xs font-semibold">Payment due date<input name="dueAt" type="datetime-local" className={inputClass}/></label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="allowInstallments" defaultChecked/> Allow instalments</label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="allowSavings"/> Allow additional savings</label>
+          <label className="block text-xs font-semibold">Refund policy<textarea name="refundPolicy" rows={2} className={inputClass}/></label>
+          <button disabled={busy} className="rounded-xl bg-[#102A43] px-5 py-3 text-sm font-bold text-white disabled:opacity-50">Save financial settings</button>
+        </form>
+      </section>
+      <section className="rounded-2xl border border-[#D9E2EC] bg-white p-6"><div className="flex items-center gap-2"><BadgeCheck size={18} className="text-[#0F766E]"/><h2 className="text-lg font-semibold">Certificates</h2></div>
+        <form className="mt-5 space-y-4" onSubmit={(e) => void submit(e, `/api/content/events/${eventId}/certificates/config`, "PUT", "Certificate settings saved.")}>
+          <label className="block text-xs font-semibold">Certificate title<input name="certificateTitle" defaultValue="Certificate of Participation" className={inputClass}/></label>
+          <label className="block text-xs font-semibold">Issuer name<input name="issuerName" className={inputClass}/></label>
+          <label className="block text-xs font-semibold">Signatory name<input name="signerName" className={inputClass}/></label>
+          <label className="block text-xs font-semibold">Minimum attendance (%)<input name="minimumAttendancePercent" type="number" min="0" max="100" defaultValue="100" className={inputClass}/></label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" defaultChecked/> Enable certificates</label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="requireAttendance" defaultChecked/> Require attendance</label>
+          <button disabled={busy} className="rounded-xl border border-[#D9E2EC] px-5 py-3 text-sm font-bold">Save certificate settings</button>
+        </form>
+        <div className="mt-5 border-t border-[#D9E2EC] pt-5"><button disabled={busy} onClick={() => void issueCertificates()} className="w-full rounded-xl bg-[#2EC4B6] px-5 py-3 text-sm font-bold text-[#102A43]">Issue certificates to eligible attendees</button><p className="mt-2 text-xs leading-5 text-slate-500">Certificates are issued to registered participants who satisfy the configured attendance requirement.</p></div>
+      </section>
+      <section className="rounded-2xl border border-[#D9E2EC] bg-white p-6"><div className="flex items-center gap-2"><ClipboardCheck size={18} className="text-[#0F766E]"/><h2 className="text-lg font-semibold">Attendance check-in</h2></div>
+        <form className="mt-5 space-y-3" onSubmit={(e) => void submit(e, `/api/content/events/${eventId}/check-in/manual`, "POST", "Participant checked in.")}>
+          <label className="block text-xs font-semibold">Registration ID<input name="registrationId" required className={inputClass} placeholder="Paste registration ID"/></label>
+          <label className="block text-xs font-semibold">Check-in note (optional)<input name="notes" className={inputClass}/></label>
+          <button disabled={busy} className="rounded-xl bg-[#102A43] px-5 py-3 text-sm font-bold text-white">Record manual check-in</button>
+        </form>
+        <p className="mt-4 text-xs text-slate-500">QR check-in endpoint is available for a scanner integration. Manual check-in is available here.</p>
+        <h3 className="mt-6 font-semibold">Attendance ({attendance.length})</h3>
+        <div className="mt-3 max-h-56 space-y-2 overflow-y-auto">{attendance.map((row) => <div key={row.id} className="rounded-lg bg-[#F0F4F8] p-3 text-sm"><p className="font-semibold">{row.user?.name || row.userId}</p><p className="mt-1 text-xs text-slate-500">{new Date(row.checkedInAt).toLocaleString("en-KE")} · {row.method}</p></div>)}</div>
+      </section>
+      <section className="rounded-2xl border border-[#D9E2EC] bg-white p-6"><div className="flex items-center gap-2"><Users size={18} className="text-[#0F766E]"/><h2 className="text-lg font-semibold">Registrations & collections</h2></div>
+        <div className="mt-5 grid grid-cols-2 gap-3"><div className="rounded-xl bg-[#F0F4F8] p-4"><p className="text-xs text-slate-500">Registrations</p><p className="mt-1 text-2xl font-semibold">{registrations.length}</p></div><div className="rounded-xl bg-[#F0F4F8] p-4"><p className="text-xs text-slate-500">Confirmed payments</p><p className="mt-1 text-2xl font-semibold">KES {Number(finance?.totals?.confirmed || 0).toLocaleString("en-KE")}</p></div></div>
+        <div className="mt-5 max-h-80 space-y-2 overflow-y-auto">{registrations.map((row) => <div key={row.id} className="rounded-xl border border-[#D9E2EC] p-3"><div className="flex justify-between gap-2"><div><p className="text-sm font-semibold">{row.user?.name || row.userId}</p><p className="mt-1 text-xs text-slate-500">{row.user?.email || "No email"} · {row.status}</p></div><span className="text-[10px] font-bold text-[#0F766E]">{row.attendance ? "ATTENDED" : "NOT CHECKED IN"}</span></div></div>)}</div>
+        <h3 className="mt-6 font-semibold">Manual payments awaiting review</h3>
+        <div className="mt-3 space-y-2">{(finance?.payments || []).filter((p: Row) => p.status === "PENDING" && p.method !== "MPESA_STK").map((p: Row) => <div key={p.id} className="rounded-xl bg-[#F0F4F8] p-3"><p className="text-sm font-semibold">KES {Number(p.amount).toLocaleString("en-KE")} · {p.method}</p><p className="mt-1 text-xs text-slate-500">{p.account?.user?.name || "Participant"} · {p.transactionCode || "No reference"}</p><div className="mt-3 flex gap-3"><button onClick={() => void reviewPayment(p.id, "CONFIRMED")} className="text-xs font-bold text-[#0F766E]">Confirm</button><button onClick={() => void reviewPayment(p.id, "FAILED")} className="text-xs font-bold text-red-600">Reject</button></div></div>)}</div>
+      </section>
+    </div>
+    <section className="mt-6 rounded-2xl border border-[#D9E2EC] bg-white p-6"><div className="flex items-center gap-2"><Camera size={18} className="text-[#0F766E]"/><h2 className="text-lg font-semibold">Create an event album</h2></div>
+      <form className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto]" onSubmit={(e) => void submit(e, `/api/content/events/${eventId}/albums`, "POST", "Album created.")}><input name="title" required placeholder="Album title" className={inputClass}/><input name="description" placeholder="Short description" className={inputClass}/><button disabled={busy} className="rounded-xl bg-[#102A43] px-5 py-3 text-sm font-bold text-white">Create album</button></form>
+    </section>
+  </div></main>;
+}
