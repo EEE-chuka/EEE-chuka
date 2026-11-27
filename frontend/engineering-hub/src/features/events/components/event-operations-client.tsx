@@ -46,6 +46,7 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
     let stopped = false;
     let stream: MediaStream | null = null;
     let frame = 0;
+    let handling = false;
     let detector: { detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue: string }>> } | null = null;
     const stop = () => {
       stopped = true;
@@ -69,7 +70,7 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
           try {
             const codes = await detector.detect(videoRef.current);
             const raw = codes[0]?.rawValue;
-            if (raw && !scanBusy) {
+            if (raw && !handling) {
               let payload: { registrationId: string; signature: string } | null = null;
               try {
                 const parsed = JSON.parse(raw);
@@ -80,6 +81,7 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
               }
               if (!payload) setScannerStatus("QR code detected, but it is not a valid Engineering Hub event pass.");
               else {
+                handling = true;
                 setScanBusy(true);
                 try {
                   const result = await api<Row>(`/api/content/events/${eventId}/check-in/qr`, "POST", payload);
@@ -88,7 +90,7 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
                   await load();
                 } catch (error) {
                   setScannerStatus(error instanceof Error ? error.message : "Unable to verify this QR pass.");
-                } finally { setScanBusy(false); }
+                } finally { handling = false; setScanBusy(false); }
               }
             }
           } catch { /* Ignore transient camera frames and continue scanning. */ }
