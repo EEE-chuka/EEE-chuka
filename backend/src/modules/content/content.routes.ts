@@ -34,6 +34,11 @@ router.post(
   authMiddleware,
   asyncHandler(controller.register),
 );
+router.post(
+  "/events/:id/register/cancel",
+  authMiddleware,
+  asyncHandler(controller.cancelEventRegistration),
+);
 
 // Event resource management
 router.get(
