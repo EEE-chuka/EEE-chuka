@@ -41,6 +41,9 @@ jobs:
   frontend:
     name: Frontend TypeScript and production build
     runs-on: ubuntu-latest
+    env:
+      # Build-time placeholder only; deployment must provide the real API URL.
+      NEXT_PUBLIC_API_URL: https://api.example.invalid
     defaults:
       run:
         working-directory: frontend/engineering-hub
