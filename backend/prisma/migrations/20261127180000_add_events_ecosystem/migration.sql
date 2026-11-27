@@ -105,7 +105,6 @@ CREATE TABLE "EventCertificateConfig" (
   "eventId" TEXT NOT NULL,
   "enabled" BOOLEAN NOT NULL DEFAULT false,
   "requireAttendance" BOOLEAN NOT NULL DEFAULT true,
-  "minimumAttendancePercent" INTEGER NOT NULL DEFAULT 100,
   "certificateTitle" TEXT NOT NULL DEFAULT 'Certificate of Participation',
   "issuerName" TEXT,
   "signerName" TEXT,
