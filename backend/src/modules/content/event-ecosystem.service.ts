@@ -116,6 +116,7 @@ export async function startEventStkPayment(eventId: string, input: any, actor: A
   const config = await prisma.eventFinancialConfig.findUnique({ where: { eventId } });
   if (!config) throw new AppError("Event payments are not configured.", 409);
   const amount = positiveAmount(input.amount);
+  if (!Number.isSafeInteger(amount)) throw new AppError("M-Pesa STK payments must be whole Kenyan shillings.", 400, "INVALID_STK_AMOUNT");
   const minimum = Number(config.minimumDeposit || 0);
   if (amount < minimum) throw new AppError(`The minimum payment is KES ${minimum}.`, 400);
   if (!config.allowInstallments && amount < Number(config.targetAmount)) throw new AppError("This event requires payment in full.", 400);
