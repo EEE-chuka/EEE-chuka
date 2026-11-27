@@ -71,3 +71,7 @@ export async function updateAlbum(req: AuthenticatedRequest, res: Response) {
 export async function createReminder(req: AuthenticatedRequest, res: Response) {
   res.status(201).json({ success: true, data: await service.createEventReminder(getParam(req, "id"), req.body, actor(req)) });
 }
+
+export async function processRefund(req: AuthenticatedRequest, res: Response) {
+  res.json({ success: true, data: await service.processEventRefund(getParam(req, "refundId"), req.body, actor(req)) });
+}
