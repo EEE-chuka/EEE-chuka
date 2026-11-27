@@ -22,7 +22,8 @@ export function EventManagementClient() {
   useEffect(() => { void load(); }, []);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); setSaving(true); setNotice(""); setError("");
-    const form = new FormData(e.currentTarget);
+    const formElement = e.currentTarget;
+    const form = new FormData(formElement);
     const payload = Object.fromEntries(form.entries());
     try {
       await createEvent({
