@@ -86,7 +86,7 @@ router.patch("/events/certificates/:certificateId/revoke", authMiddleware, async
 router.get("/events/certificates/verify/:code", asyncHandler(eventEcosystem.verifyCertificate));
 
 // Event albums and reminders.
-router.get("/events/:id/albums", asyncHandler(eventEcosystem.publicAlbums));
+router.get("/events/:id/albums/manage", authMiddleware, asyncHandler(eventEcosystem.managedAlbums));\nrouter.get("/events/:id/albums", asyncHandler(eventEcosystem.publicAlbums));
 router.post("/events/:id/albums", authMiddleware, asyncHandler(eventEcosystem.createAlbum));
 router.patch("/events/albums/:albumId", authMiddleware, asyncHandler(eventEcosystem.updateAlbum));
 router.post("/events/:id/reminders", authMiddleware, asyncHandler(eventEcosystem.createReminder));
