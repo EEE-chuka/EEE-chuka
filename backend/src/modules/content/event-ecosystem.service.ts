@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
-import { sendStkPush, normalizeKenyanPhoneNumber } from "../payments/daraja.gateway";
+import { sendStkPush, normalizeKenyanPhoneNumber, queryStkPush } from "../payments/daraja.gateway";
 
 type Actor = { id: string; platformRole: string; organizationRoles: string[] };
 const canManage = (u: Actor) =>
@@ -171,6 +171,15 @@ export async function processEventDarajaCallback(payload: any) {
   const amount = Number(value("Amount"));
   const phone = value("PhoneNumber");
   if (!receipt || amount !== Number(payment.amount) || Number(phone) !== Number(payment.phoneNumber)) throw new AppError("Daraja callback details do not match the event payment.", 400, "EVENT_PAYMENT_MISMATCH");
+  let queryResult: Awaited<ReturnType<typeof queryStkPush>>;
+  try {
+    queryResult = await queryStkPush(checkoutRequestId);
+  } catch {
+    throw new AppError("Unable to verify the event payment with Daraja. It remains pending.", 502, "EVENT_DARAJA_VERIFICATION_FAILED");
+  }
+  if (queryResult.ResponseCode !== "0" || Number(queryResult.ResultCode) !== 0) {
+    throw new AppError("Daraja has not confirmed successful event payment.", 409, "EVENT_PAYMENT_NOT_VERIFIED");
+  }
   return prisma.$transaction(async (tx: any) => {
     const updated = await tx.eventPayment.updateMany({ where: { id: payment.id, status: "PENDING" }, data: { status: "CONFIRMED", mpesaReceiptNumber: String(receipt), transactionCode: String(receipt), paidAt: new Date(), verifiedAt: new Date() } });
     if (updated.count) await refreshAccountStatus(tx, payment.accountId);
