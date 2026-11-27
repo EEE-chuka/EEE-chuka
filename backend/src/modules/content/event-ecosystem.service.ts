@@ -295,8 +295,8 @@ export async function configureEventCertificates(eventId: string, input: any, ac
   assertManager(actor); await getEvent(eventId);
   return prisma.eventCertificateConfig.upsert({
     where: { eventId },
-    create: { eventId, enabled: input.enabled === true, requireAttendance: input.requireAttendance !== false, minimumAttendancePercent: percent, certificateTitle: input.certificateTitle || "Certificate of Participation", issuerName: input.issuerName || null, signerName: input.signerName || null, signatureUrl: input.signatureUrl || null, backgroundUrl: input.backgroundUrl || null },
-    update: { enabled: input.enabled === true, requireAttendance: input.requireAttendance !== false, minimumAttendancePercent: percent, certificateTitle: input.certificateTitle || "Certificate of Participation", issuerName: input.issuerName || null, signerName: input.signerName || null, signatureUrl: input.signatureUrl || null, backgroundUrl: input.backgroundUrl || null },
+    create: { eventId, enabled: input.enabled === true, requireAttendance: input.requireAttendance !== false, certificateTitle: input.certificateTitle || "Certificate of Participation", issuerName: input.issuerName || null, signerName: input.signerName || null, signatureUrl: input.signatureUrl || null, backgroundUrl: input.backgroundUrl || null },
+    update: { enabled: input.enabled === true, requireAttendance: input.requireAttendance !== false, certificateTitle: input.certificateTitle || "Certificate of Participation", issuerName: input.issuerName || null, signerName: input.signerName || null, signatureUrl: input.signatureUrl || null, backgroundUrl: input.backgroundUrl || null },
   });
 }
 
