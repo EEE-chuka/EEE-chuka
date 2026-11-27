@@ -143,7 +143,7 @@ export async function submitManualEventPayment(eventId: string, input: any, acto
   const method = ["MPESA_MANUAL", "BANK_TRANSFER", "CASH", "OTHER"].includes(input.method) ? input.method : null;
   if (!method) throw new AppError("Select a supported manual payment method.", 400);
   const account = await ensureAccount(eventId, actor.id, registration.id, config);
-  const paid = await prisma.eventPayment.aggregate({ where: { accountId: account.id, status: "CONFIRMED" }, _sum: { amount: true } });
+  const paid = await prisma.eventPayment.aggregate({ where: { accountId: account.id, status: { in: ["CONFIRMED", "PENDING"] } }, _sum: { amount: true } });
   const outstanding = Math.max(0, Number(config.targetAmount) - Number(paid._sum.amount || 0));
   if (amount > outstanding) throw new AppError("Payment exceeds the outstanding balance.", 400);
   if (config.minimumDeposit && amount < Number(config.minimumDeposit)) throw new AppError(`The minimum payment is KES ${config.minimumDeposit}.`, 400);
