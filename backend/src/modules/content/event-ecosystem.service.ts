@@ -26,12 +26,15 @@ function positiveAmount(value: unknown, field = "amount") {
 async function refreshAccountStatus(tx: any, accountId: string) {
   const account = await tx.eventFinancialAccount.findUnique({
     where: { id: accountId },
-    include: { payments: { where: { status: "CONFIRMED" }, select: { amount: true } } },
+    include: { payments: { include: { refunds: { where: { status: "PROCESSED" }, select: { amount: true } } } } },
   });
   if (!account) return;
-  const paid = account.payments.reduce((sum: number, p: any) => sum + Number(p.amount), 0);
+  const paid = account.payments
+    .filter((p: any) => p.status === "CONFIRMED" || p.status === "REFUNDED")
+    .reduce((sum: number, p: any) => sum + Number(p.amount) - p.refunds.reduce((r: number, refund: any) => r + Number(refund.amount), 0), 0);
+  const refunded = account.payments.reduce((sum: number, p: any) => sum + p.refunds.reduce((r: number, refund: any) => r + Number(refund.amount), 0), 0);
   const target = Number(account.targetAmount);
-  const status = paid >= target ? "PAID" : paid > 0 ? "PARTIALLY_PAID" : "PENDING";
+  const status = paid >= target ? "PAID" : paid > 0 ? "PARTIALLY_PAID" : refunded > 0 ? "REFUNDED" : account.dueAt && account.dueAt < new Date() ? "OVERDUE" : "PENDING";
   await tx.eventFinancialAccount.update({ where: { id: accountId }, data: { status } });
 }
 function qrSignature(registrationId: string) {
@@ -130,9 +133,13 @@ export async function submitManualEventPayment(eventId: string, input: any, acto
   const method = ["MPESA_MANUAL", "BANK_TRANSFER", "CASH", "OTHER"].includes(input.method) ? input.method : null;
   if (!method) throw new AppError("Select a supported manual payment method.", 400);
   const account = await ensureAccount(eventId, actor.id, registration.id, config);
+  const paid = await prisma.eventPayment.aggregate({ where: { accountId: account.id, status: "CONFIRMED" }, _sum: { amount: true } });
+  const outstanding = Math.max(0, Number(config.targetAmount) - Number(paid._sum.amount || 0));
+  if (amount > outstanding) throw new AppError("Payment exceeds the outstanding balance.", 400);
+  if (config.minimumDeposit && amount < Number(config.minimumDeposit)) throw new AppError(`The minimum payment is KES ${config.minimumDeposit}.`, 400);
+  if (!config.allowInstallments && amount < outstanding) throw new AppError("This event requires payment in full.", 400);
   return prisma.eventPayment.create({ data: { accountId: account.id, amount, currency: config.currency, method, status: "PENDING", transactionCode: input.transactionCode ? String(input.transactionCode).trim() : null } });
 }
-
 export async function reviewEventPayment(paymentId: string, input: any, actor: Actor) {
   assertManager(actor);
   const payment = await prisma.eventPayment.findUnique({ where: { id: paymentId }, include: { account: true } });
@@ -176,8 +183,13 @@ export async function requestEventRefund(paymentId: string, input: any, actor: A
   if (!payment || (payment.account.userId !== actor.id && !canManage(actor))) throw new AppError("Payment not found.", 404);
   if (payment.status !== "CONFIRMED") throw new AppError("Only confirmed payments can be refunded.", 409);
   const amount = positiveAmount(input.amount ?? payment.amount, "refund amount");
-  if (amount > Number(payment.amount)) throw new AppError("Refund cannot exceed the payment amount.", 400);
-  return prisma.eventPaymentRefund.create({ data: { paymentId, amount, reason: String(input.reason || "").trim(), requestedById: actor.id } });
+  if (!String(input.reason || "").trim()) throw new AppError("A refund reason is required.", 400);
+  const prior = await prisma.eventPaymentRefund.aggregate({
+    where: { paymentId, status: { in: ["PENDING", "APPROVED", "PROCESSED"] } },
+    _sum: { amount: true },
+  });
+  if (amount + Number(prior._sum.amount || 0) > Number(payment.amount)) throw new AppError("Total requested refunds cannot exceed the payment amount.", 400);
+  return prisma.eventPaymentRefund.create({ data: { paymentId, amount, reason: String(input.reason).trim(), requestedById: actor.id } });
 }
 export async function reviewEventRefund(refundId: string, input: any, actor: Actor) {
   assertManager(actor);
@@ -186,6 +198,29 @@ export async function reviewEventRefund(refundId: string, input: any, actor: Act
   if (refund.status !== "PENDING") throw new AppError("Refund request has already been reviewed.", 409);
   if (!["APPROVED", "REJECTED"].includes(input.status)) throw new AppError("Choose APPROVED or REJECTED.", 400);
   return prisma.eventPaymentRefund.update({ where: { id: refundId }, data: { status: input.status, reviewedById: actor.id, reviewedAt: new Date(), reference: input.reference || null } });
+}
+
+export async function processEventRefund(refundId: string, input: any, actor: Actor) {
+  assertManager(actor);
+  const refund = await prisma.eventPaymentRefund.findUnique({ where: { id: refundId }, include: { payment: { include: { account: true } } } });
+  if (!refund) throw new AppError("Refund request not found.", 404);
+  if (refund.status !== "APPROVED") throw new AppError("Only approved refunds can be marked as processed.", 409);
+  if (!String(input.reference || "").trim()) throw new AppError("A refund transaction reference is required.", 400);
+  return prisma.$transaction(async (tx: any) => {
+    const updated = await tx.eventPaymentRefund.update({
+      where: { id: refundId },
+      data: { status: "PROCESSED", reference: String(input.reference).trim(), processedAt: new Date() },
+    });
+    const allRefunds = await tx.eventPaymentRefund.aggregate({
+      where: { paymentId: refund.paymentId, status: "PROCESSED" },
+      _sum: { amount: true },
+    });
+    if (Number(allRefunds._sum.amount || 0) >= Number(refund.payment.amount)) {
+      await tx.eventPayment.update({ where: { id: refund.paymentId }, data: { status: "REFUNDED" } });
+    }
+    await refreshAccountStatus(tx, refund.payment.accountId);
+    return updated;
+  });
 }
 
 export async function checkInEventRegistration(eventId: string, input: any, actor: Actor) {
