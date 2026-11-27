@@ -103,12 +103,20 @@ export async function createEvent(input: any, user: Actor) {
       400,
       "EVENT_FIELDS_REQUIRED",
     );
+  if (input.registrationMode && !["INTERNAL", "EXTERNAL", "BOTH"].includes(input.registrationMode))
+    throw new AppError("Invalid event registration mode.", 400, "INVALID_REGISTRATION_MODE");
   if (input.registrationMode === "EXTERNAL" && !input.registrationUrl)
     throw new AppError(
       "An external registration URL is required.",
       400,
       "REGISTRATION_URL_REQUIRED",
     );
+  if (input.registrationUrl) {
+    try { new URL(input.registrationUrl); } catch { throw new AppError("Registration URL must be a valid absolute URL.", 400, "INVALID_REGISTRATION_URL"); }
+  }
+  const capacity = input.capacity === undefined || input.capacity === null || input.capacity === "" ? null : Number(input.capacity);
+  if (capacity !== null && (!Number.isInteger(capacity) || capacity < 1))
+    throw new AppError("Capacity must be a positive whole number.", 400, "INVALID_CAPACITY");
   const slug =
     slugify(input.slug || input.title) +
     "-" +
@@ -129,7 +137,7 @@ export async function createEvent(input: any, user: Actor) {
       coverImagePublicId: input.coverImagePublicId || null,
       registrationMode: input.registrationMode || "INTERNAL",
       registrationUrl: input.registrationUrl || null,
-      capacity: input.capacity !== undefined && input.capacity !== null && input.capacity !== "" ? Number(input.capacity) : null,
+      capacity,
       classListId: input.classListId || null,
       createdById: user.id,
       publicationStatus: "DRAFT",
