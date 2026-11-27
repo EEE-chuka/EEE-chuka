@@ -48,10 +48,10 @@ export async function listEvents() {
     .findMany({
       where: { publicationStatus: "PUBLISHED" },
       include: {
-        resources: {
-          where: { isPublished: true },
-          orderBy: { sortOrder: "asc" },
-        },
+        resources: { where: { isPublished: true }, orderBy: { sortOrder: "asc" } },
+        financialConfig: true,
+        certificateConfig: { select: { enabled: true, certificateTitle: true } },
+        _count: { select: { registrations: { where: { status: "REGISTERED" } } } },
       },
       orderBy: { startsAt: "asc" },
     })
@@ -72,10 +72,11 @@ export async function getEvent(slug: string) {
   const event = await prisma.event.findFirst({
     where: { slug, publicationStatus: "PUBLISHED" },
     include: {
-      resources: {
-        where: { isPublished: true },
-        orderBy: { sortOrder: "asc" },
-      },
+      resources: { where: { isPublished: true }, orderBy: { sortOrder: "asc" } },
+      financialConfig: true,
+      certificateConfig: { select: { enabled: true, certificateTitle: true } },
+      albums: { where: { isPublished: true }, include: { resources: { where: { isPublished: true }, orderBy: { sortOrder: "asc" } } }, orderBy: { createdAt: "desc" } },
+      _count: { select: { registrations: { where: { status: "REGISTERED" } } } },
     },
   });
   if (!event) throw new AppError("Event not found.", 404, "EVENT_NOT_FOUND");
@@ -123,9 +124,12 @@ export async function createEvent(input: any, user: Actor) {
       onlineUrl: input.onlineUrl || null,
       startsAt,
       endsAt,
+      timezone: input.timezone || "Africa/Nairobi",
+      coverImageUrl: input.coverImageUrl || null,
+      coverImagePublicId: input.coverImagePublicId || null,
       registrationMode: input.registrationMode || "INTERNAL",
       registrationUrl: input.registrationUrl || null,
-      capacity: input.capacity ? Number(input.capacity) : null,
+      capacity: input.capacity !== undefined && input.capacity !== null && input.capacity !== "" ? Number(input.capacity) : null,
       classListId: input.classListId || null,
       createdById: user.id,
       publicationStatus: "DRAFT",
