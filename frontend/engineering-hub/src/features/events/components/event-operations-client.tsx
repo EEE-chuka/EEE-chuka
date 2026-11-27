@@ -56,7 +56,7 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
     async function start() {
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera access requires HTTPS (or localhost) and a supported browser.");
-        const BarcodeDetectorApi = (window as unknown as { BarcodeDetector?: new (options?: { formats: string[] }) => typeof detector }).BarcodeDetector;
+        const BarcodeDetectorApi = (window as unknown as { BarcodeDetector?: new (options?: { formats: string[] }) => { detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue: string }>> } }).BarcodeDetector;
         if (!BarcodeDetectorApi) throw new Error("This browser does not support native QR scanning. Use the manual check-in field below or open this page in a current Chrome browser.");
         detector = new BarcodeDetectorApi({ formats: ["qr_code"] });
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
