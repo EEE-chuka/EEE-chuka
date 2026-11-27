@@ -58,6 +58,39 @@ router.delete(
   asyncHandler(controller.deleteEventResource),
 );
 
+
+import * as eventEcosystem from "./event-ecosystem.controller";
+
+// Event finance and payment workflows.
+router.put("/events/:id/finance", authMiddleware, asyncHandler(eventEcosystem.configureFinance));
+router.get("/events/:id/finance/me", authMiddleware, asyncHandler(eventEcosystem.myFinance));
+router.get("/events/:id/finance/report", authMiddleware, asyncHandler(eventEcosystem.financeReport));
+router.post("/events/:id/payments/stk", authMiddleware, asyncHandler(eventEcosystem.startStk));
+router.post("/events/:id/payments/manual", authMiddleware, asyncHandler(eventEcosystem.manualPayment));
+router.patch("/events/payments/:paymentId/review", authMiddleware, asyncHandler(eventEcosystem.reviewPayment));
+router.post("/events/payments/:paymentId/refunds", authMiddleware, asyncHandler(eventEcosystem.requestRefund));
+router.patch("/events/refunds/:refundId/review", authMiddleware, asyncHandler(eventEcosystem.reviewRefund));
+
+// Registration passes, check-in and attendance.
+router.get("/events/:id/pass", authMiddleware, asyncHandler(eventEcosystem.myPass));
+router.get("/events/:id/registrations", authMiddleware, asyncHandler(eventEcosystem.registrations));
+router.get("/events/:id/attendance", authMiddleware, asyncHandler(eventEcosystem.attendance));
+router.post("/events/:id/check-in/qr", authMiddleware, asyncHandler(eventEcosystem.checkIn));
+router.post("/events/:id/check-in/manual", authMiddleware, asyncHandler(eventEcosystem.manualCheckIn));
+
+// Certificates and public verification.
+router.put("/events/:id/certificates/config", authMiddleware, asyncHandler(eventEcosystem.configureCertificates));
+router.post("/events/:id/certificates/issue", authMiddleware, asyncHandler(eventEcosystem.issueCertificates));
+router.patch("/events/certificates/:certificateId/revoke", authMiddleware, asyncHandler(eventEcosystem.revokeCertificate));
+router.get("/events/certificates/verify/:code", asyncHandler(eventEcosystem.verifyCertificate));
+
+// Event albums and reminders.
+router.get("/events/:id/albums", asyncHandler(eventEcosystem.publicAlbums));
+router.post("/events/:id/albums", authMiddleware, asyncHandler(eventEcosystem.createAlbum));
+router.patch("/events/albums/:albumId", authMiddleware, asyncHandler(eventEcosystem.updateAlbum));
+router.post("/events/:id/reminders", authMiddleware, asyncHandler(eventEcosystem.createReminder));
+
+
 // News public routes
 router.get("/news", asyncHandler(controller.news));
 
