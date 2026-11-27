@@ -37,7 +37,7 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
   useEffect(() => { void load(); }, [eventId]);
   async function submit(e: FormEvent<HTMLFormElement>, path: string, method: string, success: string) {
     e.preventDefault(); const form = e.currentTarget; const values: Record<string, FormDataEntryValue | boolean> = Object.fromEntries(new FormData(form).entries());
-    for (const key of ["allowInstallments", "allowSavings", "enabled", "requireAttendance"]) {
+    for (const key of ["allowInstallments", "allowSavings", "enabled", "requireAttendance", "isPublished"]) {
       const checkbox = form.elements.namedItem(key);
       if (checkbox instanceof HTMLInputElement && checkbox.type === "checkbox") values[key] = checkbox.checked;
     }
@@ -50,6 +50,7 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
     e.preventDefault();
     const form = e.currentTarget;
     const data = new FormData(form);
+    if (data.get("isPublished") === "on") data.set("isPublished", "true");
     setBusy(true); setError(""); setNotice("");
     try {
       const response = await fetch(`/api/content/events/${eventId}/resources`, { method: "POST", body: data });
