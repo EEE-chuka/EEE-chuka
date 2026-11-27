@@ -104,6 +104,10 @@ export async function createEventResource(eventId: string, input: any, actor: Ac
   assertManager(actor);
   await assertEventExists(eventId);
   validateResourceInput(input, file);
+  if (input.albumId) {
+    const album = await prisma.eventAlbum.findFirst({ where: { id: String(input.albumId), eventId } });
+    if (!album) throw new AppError("The selected album does not belong to this event.", 400, "INVALID_EVENT_ALBUM");
+  }
   const type = input.type as EventResourceType;
   let uploaded: { publicId: string; url: string; resourceType: string } | undefined;
   if (file) uploaded = await uploadToCloudinary(file, type);
@@ -112,6 +116,7 @@ export async function createEventResource(eventId: string, input: any, actor: Ac
     return await prisma.eventResource.create({
       data: {
         eventId,
+        albumId: input.albumId ? String(input.albumId) : null,
         type,
         title: String(input.title).trim(),
         description: input.description ? String(input.description).trim() : null,
@@ -142,6 +147,15 @@ export async function updateEventResource(eventId: string, resourceId: string, i
   }
   if (input.description !== undefined) data.description = input.description ? String(input.description).trim() : null;
   if (input.url !== undefined) data.url = input.url ? String(input.url).trim() : null;
+  if (input.albumId !== undefined) {
+    if (input.albumId) {
+      const album = await prisma.eventAlbum.findFirst({ where: { id: String(input.albumId), eventId } });
+      if (!album) throw new AppError("The selected album does not belong to this event.", 400, "INVALID_EVENT_ALBUM");
+      data.albumId = String(input.albumId);
+    } else {
+      data.albumId = null;
+    }
+  }
   if (input.metadata !== undefined) data.metadata = input.metadata;
   if (input.sortOrder !== undefined) {
     const order = Number(input.sortOrder);
