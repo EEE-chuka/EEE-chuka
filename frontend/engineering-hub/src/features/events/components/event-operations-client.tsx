@@ -169,7 +169,6 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
           <label className="block text-xs font-semibold">Certificate title<input name="certificateTitle" defaultValue="Certificate of Participation" className={inputClass}/></label>
           <label className="block text-xs font-semibold">Issuer name<input name="issuerName" className={inputClass}/></label>
           <label className="block text-xs font-semibold">Signatory name<input name="signerName" className={inputClass}/></label>
-          <label className="block text-xs font-semibold">Minimum attendance (%)<input name="minimumAttendancePercent" type="number" min="0" max="100" defaultValue="100" className={inputClass}/></label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" defaultChecked/> Enable certificates</label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="requireAttendance" defaultChecked/> Require attendance</label>
           <button disabled={busy} className="rounded-xl border border-[#D9E2EC] px-5 py-3 text-sm font-bold">Save certificate settings</button>
