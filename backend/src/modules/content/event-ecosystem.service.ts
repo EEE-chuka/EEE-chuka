@@ -293,8 +293,6 @@ export async function getMyEventPass(eventId: string, actor: Actor) {
 
 export async function configureEventCertificates(eventId: string, input: any, actor: Actor) {
   assertManager(actor); await getEvent(eventId);
-  const percent = Number(input.minimumAttendancePercent ?? 100);
-  if (!Number.isInteger(percent) || percent < 0 || percent > 100) throw new AppError("Attendance percentage must be between 0 and 100.", 400);
   return prisma.eventCertificateConfig.upsert({
     where: { eventId },
     create: { eventId, enabled: input.enabled === true, requireAttendance: input.requireAttendance !== false, minimumAttendancePercent: percent, certificateTitle: input.certificateTitle || "Certificate of Participation", issuerName: input.issuerName || null, signerName: input.signerName || null, signatureUrl: input.signatureUrl || null, backgroundUrl: input.backgroundUrl || null },
