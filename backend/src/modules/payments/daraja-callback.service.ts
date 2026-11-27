@@ -35,7 +35,7 @@ export async function processDarajaCallbackByCheckout(
     );
   }
 
-  const [marketplacePayment, inquiryPayment] = await Promise.all([
+  const [marketplacePayment, inquiryPayment, eventPayment] = await Promise.all([
     prisma.advertisementPayment.findUnique({
       where: { checkoutRequestId },
       select: { id: true },
@@ -46,7 +46,7 @@ export async function processDarajaCallbackByCheckout(
     }),
   ]);
 
-  if (marketplacePayment && inquiryPayment) {
+  const matchedCount = [marketplacePayment, inquiryPayment, eventPayment].filter(Boolean).length;\n  if (matchedCount > 1) {
     throw new AppError(
       "The checkout request matches multiple payment records.",
       409,
