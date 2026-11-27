@@ -17,6 +17,7 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
   const [registrations, setRegistrations] = useState<Row[]>([]);
   const [attendance, setAttendance] = useState<Row[]>([]);
   const [resources, setResources] = useState<Row[]>([]);
+  const [albums, setAlbums] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -24,13 +25,14 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
   async function load() {
     setLoading(true); setError("");
     try {
-      const [f, r, a, media] = await Promise.all([
+      const [f, r, a, media, albumRows] = await Promise.all([
         api<Row>(`/api/content/events/${eventId}/finance/report`),
         api<Row[]>(`/api/content/events/${eventId}/registrations`),
         api<Row[]>(`/api/content/events/${eventId}/attendance`),
         api<Row[]>(`/api/content/events/${eventId}/resources`),
+        api<Row[]>(`/api/content/events/${eventId}/albums/manage`),
       ]);
-      setFinance(f); setRegistrations(r); setAttendance(a); setResources(media);
+      setFinance(f); setRegistrations(r); setAttendance(a); setResources(media); setAlbums(albumRows);
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to load event operations."); }
     finally { setLoading(false); }
   }
@@ -132,6 +134,7 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
           <label className="block text-xs font-semibold">Resource type<select name="type" className={inputClass}><option value="IMAGE">Image</option><option value="VIDEO">Video</option><option value="DOCUMENT">Document</option><option value="CERTIFICATE">Certificate file</option><option value="OTHER">Other file</option><option value="LINK">External link</option><option value="CONTACT">Contact information</option></select></label>
           <label className="block text-xs font-semibold">Title<input name="title" required className={inputClass}/></label>
           <label className="block text-xs font-semibold">Description<input name="description" className={inputClass}/></label>
+          <label className="block text-xs font-semibold">Album (optional)<select name="albumId" className={inputClass}><option value="">No album</option>{albums.map((album) => <option key={album.id} value={album.id}>{album.title}</option>)}</select></label>
           <label className="block text-xs font-semibold">File<input name="file" type="file" className={inputClass}/></label>
           <label className="block text-xs font-semibold">URL<input name="url" type="url" className={inputClass}/></label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="isPublished"/> Publish resource immediately</label>
