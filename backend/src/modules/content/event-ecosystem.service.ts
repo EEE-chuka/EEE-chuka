@@ -57,11 +57,21 @@ export async function configureEventFinance(eventId: string, input: any, actor: 
   if (minimumDeposit && minimumDeposit > targetAmount) throw new AppError("Minimum deposit cannot exceed the target amount.", 400);
   const dueAt = input.dueAt ? new Date(input.dueAt) : null;
   if (dueAt && Number.isNaN(dueAt.getTime())) throw new AppError("Invalid payment due date.", 400);
-  return prisma.eventFinancialConfig.upsert({
+  const existing = await prisma.eventFinancialConfig.findUnique({ where: { eventId } });
+  if (existing && (existing.mode !== mode || Number(existing.targetAmount) !== targetAmount)) {
+    const paymentCount = await prisma.eventPayment.count({ where: { account: { eventId } } });
+    if (paymentCount > 0) throw new AppError("Collection mode and target amount cannot be changed after participants have started paying.", 409, "EVENT_FINANCE_LOCKED");
+  }
+  const saved = await prisma.eventFinancialConfig.upsert({
     where: { eventId },
     create: { eventId, mode, targetAmount, currency: "KES", minimumDeposit, allowInstallments: input.allowInstallments !== false, dueAt, refundPolicy: input.refundPolicy || null, allowSavings: input.allowSavings === true },
     update: { mode, targetAmount, minimumDeposit, allowInstallments: input.allowInstallments !== false, dueAt, refundPolicy: input.refundPolicy || null, allowSavings: input.allowSavings === true },
   });
+  await prisma.eventFinancialAccount.updateMany({
+    where: { eventId },
+    data: { targetAmount, minimumDeposit, allowInstallments: input.allowInstallments !== false, dueAt },
+  });
+  return saved;
 }
 
 export async function getMyEventFinance(eventId: string, actor: Actor) {
