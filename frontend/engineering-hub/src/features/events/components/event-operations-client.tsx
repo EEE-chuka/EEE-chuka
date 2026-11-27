@@ -34,7 +34,11 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
   }
   useEffect(() => { void load(); }, [eventId]);
   async function submit(e: FormEvent<HTMLFormElement>, path: string, method: string, success: string) {
-    e.preventDefault(); const form = e.currentTarget; const values: Record<string, FormDataEntryValue | boolean> = Object.fromEntries(new FormData(form).entries());\n    for (const key of ["allowInstallments", "allowSavings", "enabled", "requireAttendance"]) {\n      const checkbox = form.elements.namedItem(key);\n      if (checkbox instanceof HTMLInputElement && checkbox.type === "checkbox") values[key] = checkbox.checked;\n    }
+    e.preventDefault(); const form = e.currentTarget; const values: Record<string, FormDataEntryValue | boolean> = Object.fromEntries(new FormData(form).entries());
+    for (const key of ["allowInstallments", "allowSavings", "enabled", "requireAttendance"]) {
+      const checkbox = form.elements.namedItem(key);
+      if (checkbox instanceof HTMLInputElement && checkbox.type === "checkbox") values[key] = checkbox.checked;
+    }
     setBusy(true); setError(""); setNotice("");
     try { await api(path, method, values); setNotice(success); form.reset(); await load(); }
     catch (err) { setError(err instanceof Error ? err.message : "Action failed."); }
