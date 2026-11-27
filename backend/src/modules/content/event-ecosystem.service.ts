@@ -50,7 +50,7 @@ export async function configureEventFinance(eventId: string, input: any, actor: 
   assertManager(actor); await getEvent(eventId);
   const targetAmount = positiveAmount(input.targetAmount, "target amount");
   const mode = input.mode === "SAVINGS_GOAL" ? "SAVINGS_GOAL" : "REGISTRATION_FEE";
-  const minimumDeposit = input.minimumDeposit == null ? null : positiveAmount(input.minimumDeposit, "minimum deposit");
+  const minimumDeposit = input.minimumDeposit == null || input.minimumDeposit === "" ? null : positiveAmount(input.minimumDeposit, "minimum deposit");
   if (minimumDeposit && minimumDeposit > targetAmount) throw new AppError("Minimum deposit cannot exceed the target amount.", 400);
   const dueAt = input.dueAt ? new Date(input.dueAt) : null;
   if (dueAt && Number.isNaN(dueAt.getTime())) throw new AppError("Invalid payment due date.", 400);
