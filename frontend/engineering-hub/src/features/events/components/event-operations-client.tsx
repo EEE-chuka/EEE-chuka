@@ -16,6 +16,7 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
   const [finance, setFinance] = useState<Row | null>(null);
   const [registrations, setRegistrations] = useState<Row[]>([]);
   const [attendance, setAttendance] = useState<Row[]>([]);
+  const [resources, setResources] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -23,12 +24,13 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
   async function load() {
     setLoading(true); setError("");
     try {
-      const [f, r, a] = await Promise.all([
+      const [f, r, a, media] = await Promise.all([
         api<Row>(`/api/content/events/${eventId}/finance/report`),
         api<Row[]>(`/api/content/events/${eventId}/registrations`),
         api<Row[]>(`/api/content/events/${eventId}/attendance`),
+        api<Row[]>(`/api/content/events/${eventId}/resources`),
       ]);
-      setFinance(f); setRegistrations(r); setAttendance(a);
+      setFinance(f); setRegistrations(r); setAttendance(a); setResources(media);
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to load event operations."); }
     finally { setLoading(false); }
   }
@@ -42,6 +44,21 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
     setBusy(true); setError(""); setNotice("");
     try { await api(path, method, values); setNotice(success); form.reset(); await load(); }
     catch (err) { setError(err instanceof Error ? err.message : "Action failed."); }
+    finally { setBusy(false); }
+  }
+  async function uploadResource(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const data = new FormData(form);
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const response = await fetch(`/api/content/events/${eventId}/resources`, { method: "POST", body: data });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || "Media upload failed.");
+      setNotice("Event resource uploaded.");
+      form.reset();
+      await load();
+    } catch (err) { setError(err instanceof Error ? err.message : "Media upload failed."); }
     finally { setBusy(false); }
   }
   async function issueCertificates() {
@@ -106,6 +123,21 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
     </div>
     <section className="mt-6 rounded-2xl border border-[#D9E2EC] bg-white p-6"><div className="flex items-center gap-2"><Camera size={18} className="text-[#0F766E]"/><h2 className="text-lg font-semibold">Create an event album</h2></div>
       <form className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto]" onSubmit={(e) => void submit(e, `/api/content/events/${eventId}/albums`, "POST", "Album created.")}><input name="title" required placeholder="Album title" className={inputClass}/><input name="description" placeholder="Short description" className={inputClass}/><button disabled={busy} className="rounded-xl bg-[#102A43] px-5 py-3 text-sm font-bold text-white">Create album</button></form>
+    </section>
+    <section className="mt-6 grid gap-6 lg:grid-cols-2">
+      <div className="rounded-2xl border border-[#D9E2EC] bg-white p-6">
+        <h2 className="text-lg font-semibold">Upload event media</h2>
+        <form className="mt-4 space-y-3" onSubmit={(e) => void uploadResource(e)}>
+          <label className="block text-xs font-semibold">Resource type<select name="type" className={inputClass}><option value="IMAGE">Image</option><option value="VIDEO">Video</option><option value="DOCUMENT">Document</option><option value="CERTIFICATE">Certificate file</option><option value="OTHER">Other file</option><option value="LINK">External link</option><option value="CONTACT">Contact information</option></select></label>
+          <label className="block text-xs font-semibold">Title<input name="title" required className={inputClass}/></label>
+          <label className="block text-xs font-semibold">Description<input name="description" className={inputClass}/></label>
+          <label className="block text-xs font-semibold">File<input name="file" type="file" className={inputClass}/></label>
+          <label className="block text-xs font-semibold">URL<input name="url" type="url" className={inputClass}/></label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="isPublished"/> Publish resource immediately</label>
+          <button disabled={busy} className="rounded-xl bg-[#2EC4B6] px-5 py-3 text-sm font-bold text-[#102A43]">Upload / add resource</button>
+        </form>
+      </div>
+      <div className="rounded-2xl border border-[#D9E2EC] bg-white p-6"><h2 className="text-lg font-semibold">Event resources ({resources.length})</h2><div className="mt-4 space-y-2">{resources.map((resource) => <div key={resource.id} className="rounded-xl bg-[#F0F4F8] p-3"><p className="text-sm font-semibold">{resource.title}</p><p className="mt-1 text-xs text-slate-500">{resource.type} · {resource.isPublished ? "Published" : "Hidden"}</p>{resource.url && <a href={resource.url} target="_blank" rel="noreferrer" className="mt-2 block break-all text-xs font-semibold text-[#0F766E]">Open resource</a>}</div>)}</div></div>
     </section>
   </div></main>;
 }
