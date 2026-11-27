@@ -20,8 +20,26 @@ export function EventDetailClient({ slug }: Props) {
   const [manualMethod, setManualMethod] = useState("MPESA_MANUAL");
   const [reference, setReference] = useState("");
   const [reminderAt, setReminderAt] = useState("");
+  const [registrationStatus, setRegistrationStatus] = useState<"REGISTERED" | "WAITLISTED" | "CANCELLED" | null>(null);
+  const [waitlistPosition, setWaitlistPosition] = useState<number | null>(null);
+  const [pass, setPass] = useState<{ registration: { id: string }; qr: { registrationId: string; signature: string } } | null>(null);
+  const [authRequired, setAuthRequired] = useState(false);
   useEffect(() => {
-    getEventBySlug(slug).then(setEvent).catch((e) => setMessage(e instanceof Error ? e.message : "Unable to load event.")).finally(() => setLoading(false));
+    let active = true;
+    getEventBySlug(slug).then(async (loaded) => {
+      if (!active) return;
+      setEvent(loaded);
+      try {
+        const response = await fetch("/api/content/events/" + loaded.id + "/pass", { cache: "no-store" });
+        if (!response.ok) return;
+        const result = await response.json();
+        if (active && result.data?.registration) {
+          setPass(result.data);
+          setRegistrationStatus("REGISTERED");
+        }
+      } catch { /* Public event details remain available without a session. */ }
+    }).catch((e) => { if (active) setMessage(e instanceof Error ? e.message : "Unable to load event."); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [slug]);
 
   async function register() {
@@ -30,9 +48,30 @@ export function EventDetailClient({ slug }: Props) {
     try {
       const response = await fetch(`/api/content/events/${event.id}/register`, { method: "POST" });
       const data = await response.json();
+      if (response.status === 401) { setAuthRequired(true); throw new Error("Sign in to register for this event."); }
       if (!response.ok) throw new Error(data.message || "Registration failed.");
-      setMessage(data.data?.status === "WAITLISTED" ? `You are on the waitlist (position ${data.data.waitlistPosition}).` : "Your registration is confirmed.");
+      const status = data.data?.status;
+      setRegistrationStatus(status === "WAITLISTED" ? "WAITLISTED" : "REGISTERED");
+      setWaitlistPosition(data.data?.waitlistPosition ?? null);
+      setMessage(status === "WAITLISTED" ? "You are on the waitlist (position " + data.data.waitlistPosition + ")." : "Your registration is confirmed.");
+      if (status !== "WAITLISTED") {
+        const passResponse = await fetch("/api/content/events/" + event.id + "/pass", { cache: "no-store" });
+        if (passResponse.ok) { const passData = await passResponse.json(); setPass(passData.data); }
+      }
     } catch (e) { setMessage(e instanceof Error ? e.message : "Registration failed."); }
+    finally { setBusy(false); }
+  }
+  async function cancelRegistration() {
+    if (!event) return;
+    setBusy(true); setMessage("");
+    try {
+      const response = await fetch("/api/content/events/" + event.id + "/register/cancel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason: "Cancelled by participant" }) });
+      const data = await response.json();
+      if (response.status === 401) { setAuthRequired(true); throw new Error("Sign in to manage your registration."); }
+      if (!response.ok) throw new Error(data.message || "Could not cancel registration.");
+      setRegistrationStatus("CANCELLED"); setPass(null); setWaitlistPosition(null);
+      setMessage("Your registration has been cancelled.");
+    } catch (e) { setMessage(e instanceof Error ? e.message : "Cancellation failed."); }
     finally { setBusy(false); }
   }
   async function pay() {
@@ -41,6 +80,7 @@ export function EventDetailClient({ slug }: Props) {
     try {
       const response = await fetch(`/api/content/events/${event.id}/payments/stk`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phoneNumber: phone, amount: Number(amount) }) });
       const data = await response.json();
+      if (response.status === 401) { setAuthRequired(true); throw new Error("Sign in before making a payment."); }
       if (!response.ok) throw new Error(data.message || "Could not start payment.");
       setMessage("M-Pesa prompt sent. Complete the payment on your phone, then wait for confirmation.");
     } catch (e) { setMessage(e instanceof Error ? e.message : "Payment could not be started."); }
@@ -56,6 +96,7 @@ export function EventDetailClient({ slug }: Props) {
         body: JSON.stringify({ amount: Number(amount), method: manualMethod, transactionCode: reference }),
       });
       const data = await response.json();
+      if (response.status === 401) { setAuthRequired(true); throw new Error("Sign in before submitting a payment."); }
       if (!response.ok) throw new Error(data.message || "Could not submit payment.");
       setMessage("Payment details submitted. An event organizer must verify this payment.");
       setReference("");
@@ -71,6 +112,7 @@ export function EventDetailClient({ slug }: Props) {
         body: JSON.stringify({ remindAt: new Date(reminderAt).toISOString() }),
       });
       const data = await response.json();
+      if (response.status === 401) { setAuthRequired(true); throw new Error("Sign in before setting a reminder."); }
       if (!response.ok) throw new Error(data.message || "Could not schedule reminder.");
       setMessage("Reminder scheduled.");
       setReminderAt("");
@@ -102,23 +144,29 @@ export function EventDetailClient({ slug }: Props) {
       </div>
       <aside className="space-y-5">
         <section className="rounded-2xl border border-[#D9E2EC] bg-white p-6 shadow-sm"><h2 className="text-lg font-semibold">Take part</h2><p className="mt-2 text-sm leading-6 text-[#627D98]">{event._count?.registrations ?? 0} registered{event.capacity ? ` · ${event.capacity} places` : ""}</p>
-          {event.registrationMode === "EXTERNAL" ? <a href={event.registrationUrl || "#"} target="_blank" rel="noreferrer" className="mt-5 flex items-center justify-center gap-2 rounded-xl bg-[#102A43] px-4 py-3 text-sm font-bold text-white">Register externally <ExternalLink size={15}/></a> : <button disabled={busy} onClick={() => void register()} className="mt-5 w-full rounded-xl bg-[#102A43] px-4 py-3 text-sm font-bold text-white disabled:opacity-50">{busy ? "Please wait…" : "Register for this event"}</button>}
+          {registrationStatus === "REGISTERED" ? <div className="mt-5 rounded-xl bg-[#CBF3EF] p-4"><p className="text-sm font-bold text-[#0F766E]">You’re registered</p><p className="mt-1 text-xs text-[#486581]">Your place at this event is confirmed.</p><button disabled={busy} onClick={() => void cancelRegistration()} className="mt-3 text-xs font-semibold text-red-700 underline">Cancel registration</button></div> :
+            registrationStatus === "WAITLISTED" ? <div className="mt-5 rounded-xl bg-amber-50 p-4"><p className="text-sm font-bold text-amber-800">You’re on the waitlist</p><p className="mt-1 text-xs text-amber-700">{waitlistPosition ? "Position " + waitlistPosition : "We’ll update your place if a seat opens."}</p><button disabled={busy} onClick={() => void cancelRegistration()} className="mt-3 text-xs font-semibold text-red-700 underline">Leave waitlist</button></div> :
+            event.registrationMode === "EXTERNAL" ? <a href={event.registrationUrl || "#"} target="_blank" rel="noreferrer" className="mt-5 flex items-center justify-center gap-2 rounded-xl bg-[#102A43] px-4 py-3 text-sm font-bold text-white">Register externally <ExternalLink size={15}/></a> :
+            <button disabled={busy || event.lifecycle === "COMPLETED" || event.lifecycle === "CANCELLED"} onClick={() => void register()} className="mt-5 w-full rounded-xl bg-[#102A43] px-4 py-3 text-sm font-bold text-white disabled:opacity-50">{busy ? "Please wait…" : event.lifecycle === "COMPLETED" ? "Registration closed" : event.lifecycle === "CANCELLED" ? "Event cancelled" : "Register for this event"}</button>}
           {event.registrationMode === "BOTH" && event.registrationUrl && <a href={event.registrationUrl} target="_blank" rel="noreferrer" className="mt-3 block text-center text-sm font-semibold text-[#0F766E]">Or register using external link</a>}
+          {authRequired && <div className="mt-4 rounded-xl border border-[#D9E2EC] p-3 text-sm"><p className="font-semibold">Sign in required</p><div className="mt-2 flex gap-3"><Link href="/login" className="font-bold text-[#0F766E] underline">Login</Link><Link href="/student/login" className="font-bold text-[#0F766E] underline">Student portal</Link></div></div>}
           {message && <p role="status" className="mt-4 rounded-xl bg-[#CBF3EF] p-3 text-sm text-[#0F766E]">{message}</p>}
         </section>
+        {pass && <section className="rounded-2xl border border-[#D9E2EC] bg-white p-5"><h2 className="text-sm font-semibold">Your event pass</h2><p className="mt-2 break-all text-xs text-[#627D98]">Registration ID: {pass.registration.id}</p><p className="mt-2 break-all text-[11px] text-[#627D98]">Check-in signature: {pass.qr.signature}</p><button onClick={() => navigator.clipboard.writeText(pass.qr.registrationId + ":" + pass.qr.signature)} className="mt-3 text-xs font-bold text-[#0F766E] underline">Copy check-in code</button><p className="mt-2 text-[11px] text-slate-500">Keep this code private. Event staff can use it to verify your check-in.</p></section>}
         {finance && <section className="rounded-2xl border border-[#D9E2EC] bg-white p-6"><div className="flex items-center gap-2"><ShieldCheck size={18} className="text-[#0F766E]"/><h2 className="text-lg font-semibold">Event contribution</h2></div><p className="mt-2 text-sm text-[#627D98]">{finance.mode === "SAVINGS_GOAL" ? "Contribution target" : "Registration contribution"}</p><p className="mt-1 text-2xl font-semibold">KES {Number(finance.targetAmount).toLocaleString("en-KE")}</p>{finance.minimumDeposit && <p className="mt-1 text-xs text-slate-500">Minimum deposit: KES {Number(finance.minimumDeposit).toLocaleString("en-KE")}</p>}
+          {!pass && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Register for this event first to unlock payments.</p>}
           <label className="mt-5 block text-xs font-semibold text-[#486581]">M-Pesa phone number<input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="07XXXXXXXX" className="mt-2 w-full rounded-lg border border-[#D9E2EC] px-3 py-2.5 text-sm outline-none focus:border-[#2EC4B6]"/></label>
           <label className="mt-3 block text-xs font-semibold text-[#486581]">Amount (KES)<input type="number" min="1" step="1" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={String(finance.minimumDeposit || finance.targetAmount)} className="mt-2 w-full rounded-lg border border-[#D9E2EC] px-3 py-2.5 text-sm outline-none focus:border-[#2EC4B6]"/></label>
-          <button onClick={() => void pay()} disabled={busy || !phone.trim() || !amount} className="mt-4 w-full rounded-xl bg-[#2EC4B6] px-4 py-3 text-sm font-bold text-[#102A43] disabled:opacity-50">Pay with M-Pesa</button>
+          <button onClick={() => void pay()} disabled={busy || !pass || !phone.trim() || !amount} className="mt-4 w-full rounded-xl bg-[#2EC4B6] px-4 py-3 text-sm font-bold text-[#102A43] disabled:opacity-50">Pay with M-Pesa</button>
           <p className="mt-3 text-xs leading-5 text-slate-500">You must be registered before making a payment. Confirmation is recorded after the payment provider confirms the transaction.</p>
           <div className="mt-5 border-t border-[#D9E2EC] pt-5">
             <p className="text-sm font-semibold">Or submit an offline payment</p>
             <select value={manualMethod} onChange={(e) => setManualMethod(e.target.value)} className="mt-3 w-full rounded-lg border border-[#D9E2EC] px-3 py-2.5 text-sm"><option value="MPESA_MANUAL">M-Pesa (manual receipt)</option><option value="BANK_TRANSFER">Bank transfer</option><option value="CASH">Cash</option><option value="OTHER">Other</option></select>
             <input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Transaction reference / receipt number" className="mt-3 w-full rounded-lg border border-[#D9E2EC] px-3 py-2.5 text-sm"/>
-            <button onClick={() => void submitManualPayment()} disabled={busy || !amount} className="mt-3 w-full rounded-xl border border-[#D9E2EC] px-4 py-3 text-sm font-bold">Submit payment for review</button>
+            <button onClick={() => void submitManualPayment()} disabled={busy || !pass || !amount} className="mt-3 w-full rounded-xl border border-[#D9E2EC] px-4 py-3 text-sm font-bold">Submit payment for review</button>
           </div>
         </section>}
-        <section className="rounded-2xl border border-[#D9E2EC] bg-white p-5"><h2 className="text-sm font-semibold">Set an event reminder</h2><input type="datetime-local" value={reminderAt} onChange={(e) => setReminderAt(e.target.value)} className="mt-3 w-full rounded-lg border border-[#D9E2EC] px-3 py-2.5 text-sm"/><button onClick={() => void scheduleReminder()} disabled={busy || !reminderAt} className="mt-3 w-full rounded-xl bg-[#102A43] px-4 py-3 text-sm font-bold text-white">Schedule reminder</button><p className="mt-2 text-xs leading-5 text-slate-500">This saves a reminder request. Delivery notifications will be enabled when the platform notification worker is connected.</p></section>
+        <section className="rounded-2xl border border-[#D9E2EC] bg-white p-5"><h2 className="text-sm font-semibold">Set an event reminder</h2><input type="datetime-local" value={reminderAt} onChange={(e) => setReminderAt(e.target.value)} className="mt-3 w-full rounded-lg border border-[#D9E2EC] px-3 py-2.5 text-sm"/><button onClick={() => void scheduleReminder()} disabled={busy || !pass || !reminderAt} className="mt-3 w-full rounded-xl bg-[#102A43] px-4 py-3 text-sm font-bold text-white">Schedule reminder</button><p className="mt-2 text-xs leading-5 text-slate-500">This saves a reminder request. Delivery notifications will be enabled when the platform notification worker is connected.</p></section>
         <div className="rounded-2xl bg-[#CBF3EF] p-5"><div className="flex items-center gap-2 text-sm font-bold text-[#0F766E]"><Users size={17}/> Stay connected</div><p className="mt-2 text-sm leading-6 text-[#243B53]">Keep your registration details and event updates accessible through Engineering Hub.</p></div>
       </aside>
     </div>
