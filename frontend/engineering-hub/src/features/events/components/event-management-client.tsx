@@ -32,7 +32,7 @@ export function EventManagementClient() {
         registrationMode: String(payload.registrationMode) as EventItem["registrationMode"],
         registrationUrl: String(payload.registrationUrl || ""), capacity: payload.capacity ? Number(payload.capacity) : null,
       });
-      e.currentTarget.reset(); setNotice("Event saved as a draft. Review it and publish when it is ready."); await load();
+      formElement.reset(); setNotice("Event saved as a draft. Review it and publish when it is ready."); await load();
     } catch (err) { setError(err instanceof Error ? err.message : "Could not create event."); }
     finally { setSaving(false); }
   }
