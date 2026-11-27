@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { ArrowLeft, BadgeCheck, Banknote, Camera, ClipboardCheck, RefreshCw, Users } from "lucide-react";
 
 type Row = Record<string, any>;
@@ -18,6 +18,10 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
   const [attendance, setAttendance] = useState<Row[]>([]);
   const [resources, setResources] = useState<Row[]>([]);
   const [albums, setAlbums] = useState<Row[]>([]);
+  const [scannerActive, setScannerActive] = useState(false);
+  const [scannerStatus, setScannerStatus] = useState("Camera scanner is off.");
+  const [scanBusy, setScanBusy] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -37,6 +41,69 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
     finally { setLoading(false); }
   }
   useEffect(() => { void load(); }, [eventId]);
+  useEffect(() => {
+    if (!scannerActive) return;
+    let stopped = false;
+    let stream: MediaStream | null = null;
+    let frame = 0;
+    let detector: { detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue: string }>> } | null = null;
+    const stop = () => {
+      stopped = true;
+      if (frame) cancelAnimationFrame(frame);
+      stream?.getTracks().forEach((track) => track.stop());
+    };
+    async function start() {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera access requires HTTPS (or localhost) and a supported browser.");
+        const BarcodeDetectorApi = (window as unknown as { BarcodeDetector?: new (options?: { formats: string[] }) => typeof detector }).BarcodeDetector;
+        if (!BarcodeDetectorApi) throw new Error("This browser does not support native QR scanning. Use the manual check-in field below or open this page in a current Chrome browser.");
+        detector = new BarcodeDetectorApi({ formats: ["qr_code"] });
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+        if (stopped) { stream.getTracks().forEach((track) => track.stop()); return; }
+        if (!videoRef.current) return;
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+        setScannerStatus("Camera ready. Point it at an attendee's event QR pass.");
+        const scan = async () => {
+          if (stopped || !videoRef.current || !detector) return;
+          try {
+            const codes = await detector.detect(videoRef.current);
+            const raw = codes[0]?.rawValue;
+            if (raw && !scanBusy) {
+              let payload: { registrationId: string; signature: string } | null = null;
+              try {
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed.registrationId === "string" && typeof parsed.signature === "string") payload = parsed;
+              } catch {
+                const [registrationId, signature] = raw.split(":");
+                if (registrationId && signature) payload = { registrationId, signature };
+              }
+              if (!payload) setScannerStatus("QR code detected, but it is not a valid Engineering Hub event pass.");
+              else {
+                setScanBusy(true);
+                try {
+                  const result = await api<Row>(`/api/content/events/${eventId}/check-in/qr`, "POST", payload);
+                  setScannerStatus(result.alreadyCheckedIn ? "This attendee was already checked in." : "Check-in successful. Attendee marked as present.");
+                  setScannerActive(false);
+                  await load();
+                } catch (error) {
+                  setScannerStatus(error instanceof Error ? error.message : "Unable to verify this QR pass.");
+                } finally { setScanBusy(false); }
+              }
+            }
+          } catch { /* Ignore transient camera frames and continue scanning. */ }
+          if (!stopped) frame = requestAnimationFrame(() => void scan());
+        };
+        frame = requestAnimationFrame(() => void scan());
+      } catch (error) {
+        setScannerStatus(error instanceof Error ? error.message : "Unable to start the camera.");
+        setScannerActive(false);
+      }
+    }
+    void start();
+    return stop;
+  }, [scannerActive, eventId]);
+
   async function submit(e: FormEvent<HTMLFormElement>, path: string, method: string, success: string) {
     e.preventDefault(); const form = e.currentTarget; const values: Record<string, FormDataEntryValue | boolean> = Object.fromEntries(new FormData(form).entries());
     for (const key of ["allowInstallments", "allowSavings", "enabled", "requireAttendance", "isPublished"]) {
@@ -113,7 +180,11 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
           <label className="block text-xs font-semibold">Check-in note (optional)<input name="notes" className={inputClass}/></label>
           <button disabled={busy} className="rounded-xl bg-[#102A43] px-5 py-3 text-sm font-bold text-white">Record manual check-in</button>
         </form>
-        <p className="mt-4 text-xs text-slate-500">QR check-in endpoint is available for a scanner integration. Manual check-in is available here.</p>
+        <div className="mt-5 rounded-xl border border-[#D9E2EC] bg-[#F0F4F8] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm font-semibold">Camera QR scanner</p><p className="mt-1 text-xs text-slate-500">Use the rear camera on a phone or tablet. Camera access requires HTTPS.</p></div><button type="button" onClick={() => { setScannerStatus("Starting camera…"); setScannerActive((value) => !value); }} className="rounded-lg bg-[#102A43] px-4 py-2.5 text-xs font-bold text-white">{scannerActive ? "Stop camera" : "Start camera scanner"}</button></div>
+          {scannerActive && <video ref={videoRef} muted playsInline className="mt-4 aspect-video w-full rounded-xl bg-slate-950 object-cover" />}
+          <p role="status" className="mt-3 text-xs leading-5 text-[#486581]">{scanBusy ? "Verifying pass…" : scannerStatus}</p>
+        </div>
         <h3 className="mt-6 font-semibold">Attendance ({attendance.length})</h3>
         <div className="mt-3 max-h-56 space-y-2 overflow-y-auto">{attendance.map((row) => <div key={row.id} className="rounded-lg bg-[#F0F4F8] p-3 text-sm"><p className="font-semibold">{row.user?.name || row.userId}</p><p className="mt-1 text-xs text-slate-500">{new Date(row.checkedInAt).toLocaleString("en-KE")} · {row.method}</p></div>)}</div>
       </section>
