@@ -249,13 +249,17 @@ export async function checkInEventRegistration(eventId: string, input: any, acto
   if (!registrationId || !verifyQr(registrationId, String(input.signature || ""))) throw new AppError("Invalid event check-in QR code.", 400, "INVALID_QR_CODE");
   const registration = await prisma.eventRegistration.findFirst({ where: { id: registrationId, eventId, status: "REGISTERED" } });
   if (!registration) throw new AppError("Active registration not found.", 404);
+  const existingAttendance = await prisma.eventAttendance.findUnique({
+    where: { eventId_userId: { eventId, userId: registration.userId } },
+  });
+  if (existingAttendance) return { ...existingAttendance, alreadyCheckedIn: true };
   const attendance = await prisma.eventAttendance.upsert({
     where: { eventId_userId: { eventId, userId: registration.userId } },
     create: { eventId, registrationId, userId: registration.userId, method: "QR_CODE", checkedInById: actor.id },
     update: {},
   });
   await prisma.eventRegistration.update({ where: { id: registrationId }, data: { checkedInAt: attendance.checkedInAt } });
-  return attendance;
+  return { ...attendance, alreadyCheckedIn: false };
 }
 
 export async function manualEventCheckIn(eventId: string, input: any, actor: Actor) {
