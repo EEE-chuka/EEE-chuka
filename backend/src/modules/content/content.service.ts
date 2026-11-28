@@ -494,11 +494,29 @@ export async function listReports(user: Actor) {
 // Event management operations
 export async function listManagedEvents(user: Actor) {
   assertManager(user);
-  return prisma.event.findMany({
+  const now = new Date();
+  const rows = await prisma.event.findMany({
     where: manager(user) ? {} : { createdById: user.id },
-    include: { _count: { select: { registrations: true, resources: true } } },
+    include: {
+      _count: {
+        select: {
+          registrations: { where: { status: "REGISTERED" } },
+          resources: true,
+        },
+      },
+    },
     orderBy: { startsAt: "desc" },
   });
+  return rows.map((event) => ({
+    ...event,
+    lifecycle: event.cancelledAt
+      ? "CANCELLED"
+      : event.endsAt < now
+        ? "COMPLETED"
+        : event.startsAt <= now
+          ? "ONGOING"
+          : "UPCOMING",
+  }));
 }
 
 export async function updateEvent(id: string, input: any, user: Actor) {
