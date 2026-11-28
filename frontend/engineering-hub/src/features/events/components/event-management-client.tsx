@@ -249,7 +249,7 @@ export function EventManagementClient() {
             <h1 className="mt-2 text-3xl font-semibold">Event management</h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-[#627D98]">Create an event, give it a visual identity, preview the result and publish when it is ready.</p>
           </div>
-          <button type="button" onClick={() => void load()} className="inline-flex items-center gap-2 self-start rounded-xl border border-[#D9E2EC] bg-white px-4 py-2.5 text-sm font-semibold transition hover:-translate-y-0.5 hover:shadow-md">
+          <button type="button" onClick={() => void load()} className="inline-flex items-center gap-2 self-start rounded-xl border border-[#D9E2EC] bg-white px-4 py-2.5 text-sm font-semibold transition hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none motion-reduce:transition-none">
             <RefreshCw size={15}/> Refresh
           </button>
         </div>
@@ -290,7 +290,7 @@ export function EventManagementClient() {
                     <Check size={16} className="mt-0.5 shrink-0 text-[#0F766E]"/>
                     <p>Your event is saved as a private draft first. You can add its poster and supporting files before making it public.</p>
                   </div>
-                  <button disabled={saving} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#102A43] px-5 py-3.5 text-sm font-bold text-white transition hover:-translate-y-0.5 hover:bg-[#173B5C] hover:shadow-lg disabled:translate-y-0 disabled:opacity-50">
+                  <button disabled={saving} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#102A43] px-5 py-3.5 text-sm font-bold text-white transition hover:-translate-y-0.5 hover:bg-[#173B5C] hover:shadow-lg motion-reduce:transform-none motion-reduce:transition-none disabled:translate-y-0 disabled:opacity-50">
                     {saving ? <><Loader2 size={16} className="animate-spin"/> Saving draft…</> : <>Save and continue <ArrowRight size={16}/></>}
                   </button>
                 </form>
@@ -322,7 +322,7 @@ export function EventManagementClient() {
                           <div className="space-y-2">
                             <p className="text-xs font-semibold">Event card preview</p>
                             <div className="overflow-hidden rounded-xl border border-[#D9E2EC] bg-white shadow-sm">
-                              <div className="aspect-[4/3] overflow-hidden bg-[#E2E8F0]"><img src={posterPreview} alt="" className="h-full w-full object-cover transition duration-500 hover:scale-105"/></div>
+                              <div className="aspect-[4/3] overflow-hidden bg-[#E2E8F0]"><img src={posterPreview} alt="" className="h-full w-full object-cover transition duration-500 hover:scale-105 motion-reduce:transform-none motion-reduce:transition-none"/></div>
                               <div className="p-3"><p className="line-clamp-2 text-xs font-bold">{activeEvent.title}</p><p className="mt-1 text-[10px] text-[#829AB1]">{activeEvent.category}</p></div>
                             </div>
                             <p className="break-all text-[10px] text-[#829AB1]">{poster.name}</p>
@@ -375,8 +375,8 @@ export function EventManagementClient() {
               {loading ? <p className="mt-6 text-sm text-slate-500">Loading events…</p> : events.length === 0 ? <p className="mt-6 rounded-xl bg-[#F0F4F8] p-4 text-sm text-slate-500">Your created events will appear here.</p> : (
                 <div className="mt-5 space-y-3">
                   {events.map((event) => (
-                    <article key={event.id} className="group overflow-hidden rounded-xl border border-[#D9E2EC] transition duration-200 hover:-translate-y-0.5 hover:border-[#9CCFC9] hover:shadow-md">
-                      {event.coverImageUrl && <img src={event.coverImageUrl} alt="" className="h-24 w-full object-cover transition duration-500 group-hover:scale-[1.02]"/>}
+                    <article key={event.id} className="group overflow-hidden rounded-xl border border-[#D9E2EC] transition duration-200 hover:-translate-y-0.5 hover:border-[#9CCFC9] hover:shadow-md motion-reduce:transform-none motion-reduce:transition-none">
+                      {event.coverImageUrl && <img src={event.coverImageUrl} alt="" className="h-24 w-full object-cover transition duration-500 group-hover:scale-[1.02] motion-reduce:transform-none motion-reduce:transition-none"/>}
                       <div className="p-3">
                         <div className="flex items-start justify-between gap-2"><h3 className="line-clamp-2 text-sm font-semibold">{event.title}</h3><span className="shrink-0 rounded-full bg-[#F0F4F8] px-2 py-1 text-[9px] font-bold uppercase text-[#486581]">{event.publicationStatus}</span></div>
                         <p className="mt-1 text-[11px] text-[#829AB1]">{event.category} · {new Date(event.startsAt).toLocaleDateString("en-KE")}</p>
