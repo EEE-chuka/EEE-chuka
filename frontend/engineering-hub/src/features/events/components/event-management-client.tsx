@@ -325,7 +325,7 @@ export function EventManagementClient() {
                               <div className="aspect-[4/3] overflow-hidden bg-[#E2E8F0]"><img src={posterPreview} alt="" className="h-full w-full object-cover transition duration-500 hover:scale-105 motion-reduce:transform-none motion-reduce:transition-none"/></div>
                               <div className="p-3"><p className="line-clamp-2 text-xs font-bold">{activeEvent.title}</p><p className="mt-1 text-[10px] text-[#829AB1]">{activeEvent.category}</p></div>
                             </div>
-                            <p className="break-all text-[10px] text-[#829AB1]">{poster.name}</p>
+                            <p className="break-all text-[10px] text-[#829AB1]">{poster?.name || "Selected poster"}</p>
                           </div>
                         </div>
                       </div>
