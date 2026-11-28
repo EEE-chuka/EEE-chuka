@@ -7,6 +7,6 @@ export interface EventItem {
   coverImageUrl?: string | null; coverImagePublicId?: string | null; registrationMode: EventRegistrationMode; registrationUrl?: string | null;
   capacity?: number | null; publicationStatus: string; cancelledAt?: string | null;
   lifecycle?: EventLifecycle; resources?: EventResource[];
-  _count?: { registrations?: number };
+  _count?: { registrations?: number; resources?: number };
 }
 export interface ApiEnvelope<T> { success: boolean; data: T; message?: string; }
