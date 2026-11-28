@@ -105,7 +105,7 @@ export function EventsPageClient() {
         error ? <div className="mt-10 rounded-2xl border bg-white p-8 text-center" style={{ borderColor: theme.border }}><p className="font-semibold">Events could not be loaded</p><p className="mt-2 text-sm" style={{ color: theme.muted }}>{error}</p><button onClick={() => void load()} className="mt-5 rounded-lg px-4 py-2 text-sm font-semibold text-white" style={{ background: theme.navy }}>Try again</button></div> :
         filtered.length === 0 ? <div className="mt-10 rounded-2xl border bg-white px-6 py-16 text-center" style={{ borderColor: theme.border }}><CalendarDays className="mx-auto" size={30} style={{ color: theme.aquaText }} /><h3 className="mt-4 text-lg font-semibold">No matching events</h3><p className="mt-2 text-sm" style={{ color: theme.muted }}>Try a different search or category.</p><button onClick={() => { setQuery(""); setCategory("All events"); setView("all"); }} className="mt-5 text-sm font-bold" style={{ color: theme.aquaText }}>Clear filters</button></div> :
         <div className="mt-10">
-          {featured && <Link href={`/events/${featured.slug}`} className="group grid overflow-hidden rounded-3xl border bg-white shadow-sm transition hover:shadow-lg lg:grid-cols-[.95fr_1.05fr]" style={{ borderColor: theme.border }}>
+          {featured && <Link href={`/events/${featured.slug}`} className="group grid overflow-hidden rounded-3xl border bg-white shadow-sm transition hover:shadow-lg motion-reduce:transition-none lg:grid-cols-[.95fr_1.05fr]" style={{ borderColor: theme.border }}>
             <div className="relative min-h-64 overflow-hidden" style={{ background: featured.coverImageUrl ? `linear-gradient(0deg,rgba(16,42,67,.12),rgba(16,42,67,.12)),url("${featured.coverImageUrl}") center/cover` : `linear-gradient(135deg, ${theme.navy}, ${theme.navy2})` }}>
               <span className="absolute left-6 top-6 rounded-full px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider" style={{ background: theme.pale, color: theme.aquaText }}>Featured event</span>
               <div className="absolute bottom-6 left-6 right-6"><p className="text-sm font-semibold text-white/75">{featured.category}</p><p className="mt-2 text-2xl font-semibold text-white sm:text-3xl">{featured.title}</p></div>
@@ -119,11 +119,11 @@ export function EventsPageClient() {
                 <span className="flex items-center gap-2" style={{ color: theme.muted }}><MapPin size={16} />{featured.venue || "Venue to be announced"}</span>
                 <span className="flex items-center gap-2" style={{ color: theme.muted }}><Clock3 size={16} />{timeLabel(featured.startsAt)} EAT</span>
               </div>
-              <span className="mt-8 inline-flex items-center gap-2 text-sm font-bold" style={{ color: theme.aquaText }}>View event details <ArrowRight size={16} className="transition group-hover:translate-x-1" /></span>
+              <span className="mt-8 inline-flex items-center gap-2 text-sm font-bold" style={{ color: theme.aquaText }}>View event details <ArrowRight size={16} className="transition group-hover:translate-x-1 motion-reduce:transform-none motion-reduce:transition-none" /></span>
             </div>
           </Link>}
           {remaining.length > 0 && <div className="mt-8 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {remaining.map((event) => <Link key={event.id} href={`/events/${event.slug}`} className="group overflow-hidden rounded-2xl border bg-white transition hover:-translate-y-1 hover:shadow-lg" style={{ borderColor: theme.border }}>
+            {remaining.map((event) => <Link key={event.id} href={`/events/${event.slug}`} className="group overflow-hidden rounded-2xl border bg-white transition hover:-translate-y-1 hover:shadow-lg motion-reduce:transform-none motion-reduce:transition-none" style={{ borderColor: theme.border }}>
               <div className="relative h-44" style={{ background: event.coverImageUrl ? `url("${event.coverImageUrl}") center/cover` : `linear-gradient(135deg, ${theme.navy2}, ${theme.navy})` }}>
                 <span className="absolute left-4 top-4 rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider" style={{ background: theme.pale, color: theme.aquaText }}>{event.category}</span>
               </div>
