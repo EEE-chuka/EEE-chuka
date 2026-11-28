@@ -3,15 +3,44 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
-  ArrowLeft, ArrowRight, CalendarPlus, Check, ExternalLink, FileImage,
-  FileText, Film, ImagePlus, Loader2, RefreshCw, Sparkles, UploadCloud,
-  X, Eye, PencilLine,
+  ArrowLeft, ArrowRight, CalendarPlus, CalendarClock, Check, ExternalLink, FileImage,
+  FileText, Film, ImagePlus, Loader2, MapPin, RefreshCw, Search, Sparkles,
+  Users, X, Eye, PencilLine,
 } from "lucide-react";
 import type { EventItem } from "../types/event.types";
 import { createEvent, getManagedEvents, publishEvent, updateEvent } from "../services/events-api";
 
 const field = "mt-1 w-full rounded-xl border border-[#D9E2EC] bg-white px-3 py-2.5 text-sm text-[#102A43] outline-none transition focus:border-[#2EC4B6] focus:ring-4 focus:ring-[#2EC4B6]/10";
 const steps = ["Event details", "Media & poster", "Review & publish"];
+const eventFilters = ["All", "Drafts", "Published", "Upcoming", "Completed", "Cancelled"] as const;
+type EventFilter = (typeof eventFilters)[number];
+
+function formatEventDate(start: string, end: string) {
+  const date = new Intl.DateTimeFormat("en-KE", {
+    weekday: "short", day: "numeric", month: "short", year: "numeric",
+    timeZone: "Africa/Nairobi",
+  }).format(new Date(start));
+  const time = (value: string) => new Intl.DateTimeFormat("en-KE", {
+    hour: "numeric", minute: "2-digit", timeZone: "Africa/Nairobi",
+  }).format(new Date(value));
+  return { date, time: `${time(start)} – ${time(end)}` };
+}
+
+function eventStatus(event: EventItem) {
+  if (event.lifecycle === "CANCELLED" || event.cancelledAt) return "Cancelled";
+  if (event.lifecycle === "COMPLETED") return "Completed";
+  if (event.publicationStatus === "DRAFT") return "Draft";
+  if (event.publicationStatus === "PUBLISHED" && event.lifecycle === "ONGOING") return "Ongoing";
+  if (event.publicationStatus === "PUBLISHED") return "Published";
+  return event.publicationStatus.toLowerCase().replaceAll("_", " ");
+}
+
+function statusStyle(status: string) {
+  if (status === "Published" || status === "Ongoing") return "bg-[#CBF3EF] text-[#0F766E]";
+  if (status === "Cancelled") return "bg-red-50 text-red-700";
+  if (status === "Completed") return "bg-slate-100 text-slate-600";
+  return "bg-[#FFF4E5] text-[#9A5B12]";
+}
 
 type MediaKind = "VIDEO" | "DOCUMENT";
 type UploadItem = { file: File; kind: MediaKind; title: string };
@@ -33,6 +62,8 @@ function StepIndicator({ current }: { current: number }) {
 
 export function EventManagementClient() {
   const [events, setEvents] = useState<EventItem[]>([]);
+  const [eventSearch, setEventSearch] = useState("");
+  const [eventFilter, setEventFilter] = useState<EventFilter>("All");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -46,6 +77,18 @@ export function EventManagementClient() {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [savedMedia, setSavedMedia] = useState<string[]>([]);
   const [draftFormKey, setDraftFormKey] = useState(0);
+
+  const filteredEvents = useMemo(() => events.filter((event) => {
+    const status = eventStatus(event);
+    const matchesSearch = `${event.title} ${event.summary} ${event.category} ${event.venue || ""}`.toLowerCase().includes(eventSearch.trim().toLowerCase());
+    const matchesFilter = eventFilter === "All"
+      || (eventFilter === "Drafts" && status === "Draft")
+      || (eventFilter === "Published" && ["Published", "Ongoing"].includes(status))
+      || (eventFilter === "Upcoming" && status === "Published")
+      || (eventFilter === "Completed" && status === "Completed")
+      || (eventFilter === "Cancelled" && status === "Cancelled");
+    return matchesSearch && matchesFilter;
+  }), [events, eventSearch, eventFilter]);
 
   const eventPreviewDate = useMemo(() => activeEvent ? new Intl.DateTimeFormat("en-KE", {
     weekday: "short", day: "numeric", month: "short", year: "numeric",
@@ -369,21 +412,66 @@ export function EventManagementClient() {
           </section>
 
           <aside className="space-y-5">
-            <section className="rounded-2xl border border-[#D9E2EC] bg-white p-5">
-              <div className="flex items-center justify-between"><h2 className="text-base font-semibold">Your events</h2><span className="rounded-full bg-[#F0F4F8] px-2.5 py-1 text-[10px] font-bold text-[#486581]">{events.length}</span></div>
-              <p className="mt-1 text-xs text-[#829AB1]">Drafts and published events available to your account.</p>
-              {loading ? <p className="mt-6 text-sm text-slate-500">Loading events…</p> : events.length === 0 ? <p className="mt-6 rounded-xl bg-[#F0F4F8] p-4 text-sm text-slate-500">Your created events will appear here.</p> : (
-                <div className="mt-5 space-y-3">
-                  {events.map((event) => (
-                    <article key={event.id} className="group overflow-hidden rounded-xl border border-[#D9E2EC] transition duration-200 hover:-translate-y-0.5 hover:border-[#9CCFC9] hover:shadow-md motion-reduce:transform-none motion-reduce:transition-none">
-                      {event.coverImageUrl && <img src={event.coverImageUrl} alt="" className="h-24 w-full object-cover transition duration-500 group-hover:scale-[1.02] motion-reduce:transform-none motion-reduce:transition-none"/>}
-                      <div className="p-3">
-                        <div className="flex items-start justify-between gap-2"><h3 className="line-clamp-2 text-sm font-semibold">{event.title}</h3><span className="shrink-0 rounded-full bg-[#F0F4F8] px-2 py-1 text-[9px] font-bold uppercase text-[#486581]">{event.publicationStatus}</span></div>
-                        <p className="mt-1 text-[11px] text-[#829AB1]">{event.category} · {new Date(event.startsAt).toLocaleDateString("en-KE")}</p>
-                        <div className="mt-3 flex flex-wrap gap-3">{event.publicationStatus === "PUBLISHED" ? <Link href={`/events/${event.slug}`} className="inline-flex items-center gap-1 text-xs font-bold text-[#0F766E]">View public <ExternalLink size={12}/></Link> : <button type="button" onClick={() => { setActiveEvent(event); setStep(2); clearMessages(); }} className="text-xs font-bold text-[#0F766E]">Continue review</button>}<Link href={`/events/manage/${event.id}`} className="text-xs font-semibold text-[#486581]">Manage</Link></div>
-                      </div>
-                    </article>
-                  ))}
+            <section className="rounded-2xl border border-[#D9E2EC] bg-white p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-3">
+                <div><h2 className="text-base font-semibold">Your events</h2><p className="mt-1 text-xs text-[#829AB1]">A quick view of everything you manage.</p></div>
+                <span className="rounded-full bg-[#F0F4F8] px-3 py-1.5 text-xs font-bold text-[#486581]">{events.length} total</span>
+              </div>
+              <label className="mt-4 flex items-center gap-2 rounded-xl border border-[#D9E2EC] bg-[#F8FAFC] px-3 py-2.5 focus-within:border-[#2EC4B6]">
+                <Search size={15} className="shrink-0 text-[#829AB1]"/>
+                <input value={eventSearch} onChange={(e) => setEventSearch(e.target.value)} placeholder="Search your events…" className="w-full bg-transparent text-xs text-[#102A43] outline-none placeholder:text-[#9FB3C8]" aria-label="Search managed events"/>
+              </label>
+              <div className="mt-3 flex gap-2 overflow-x-auto pb-1" aria-label="Filter events">
+                {eventFilters.map((filter) => {
+                  const count = filter === "All" ? events.length : events.filter((event) => {
+                    const status = eventStatus(event);
+                    if (filter === "Drafts") return status === "Draft";
+                    if (filter === "Published" || filter === "Upcoming") return status === "Published" || (filter === "Published" && status === "Ongoing");
+                    if (filter === "Completed") return status === "Completed";
+                    return status === "Cancelled";
+                  }).length;
+                  return <button key={filter} type="button" onClick={() => setEventFilter(filter)} aria-pressed={eventFilter === filter} className={`shrink-0 rounded-full px-3 py-1.5 text-[10px] font-semibold transition motion-reduce:transition-none ${eventFilter === filter ? "bg-[#102A43] text-white" : "bg-[#F0F4F8] text-[#627D98] hover:bg-[#E2E8F0]"}`}>{filter} <span className="ml-1 opacity-70">{count}</span></button>;
+                })}
+              </div>
+              {loading ? <p className="mt-6 text-sm text-slate-500">Loading events…</p> : events.length === 0 ? <p className="mt-5 rounded-xl bg-[#F0F4F8] p-4 text-sm text-slate-500">Your created events will appear here.</p> : filteredEvents.length === 0 ? <p className="mt-5 rounded-xl bg-[#F0F4F8] p-4 text-sm text-slate-500">No events match this search or filter.</p> : (
+                <div className="mt-4 space-y-4">
+                  {filteredEvents.map((event) => {
+                    const status = eventStatus(event);
+                    const dates = formatEventDate(event.startsAt, event.endsAt);
+                    const registrations = event._count?.registrations ?? 0;
+                    const capacity = event.capacity;
+                    const fill = capacity ? Math.min(100, Math.round((registrations / capacity) * 100)) : null;
+                    const cancelled = status === "Cancelled";
+                    const draft = status === "Draft";
+                    return (
+                      <article key={event.id} className="group overflow-hidden rounded-2xl border border-[#D9E2EC] bg-white transition duration-200 hover:border-[#9CCFC9] hover:shadow-md motion-reduce:transition-none">
+                        <Link href={event.publicationStatus === "PUBLISHED" && !cancelled ? `/events/${event.slug}` : `/events/manage/${event.id}`} aria-label={`Open ${event.title}`} className="relative block overflow-hidden bg-[#152A3A]">
+                          {event.coverImageUrl ? <img src={event.coverImageUrl} alt={`${event.title} poster`} loading="lazy" className="h-36 w-full object-contain transition-transform duration-500 group-hover:scale-[1.015] motion-reduce:transform-none motion-reduce:transition-none"/> : <div className="flex h-36 flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#102A43] via-[#174C5B] to-[#0F766E] text-white"><CalendarPlus size={30} className="opacity-80"/><span className="text-xs font-semibold tracking-wide">{event.category} EVENT</span></div>}
+                          <span className={`absolute right-3 top-3 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase shadow-sm ${statusStyle(status)}`}>{status}</span>
+                        </Link>
+                        <div className="p-3.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <h3 className="min-w-0 text-sm font-bold leading-5 text-[#102A43]">{event.title}</h3>
+                            <span className="shrink-0 rounded-full bg-[#F0F4F8] px-2 py-1 text-[9px] font-semibold text-[#627D98]">{event.category}</span>
+                          </div>
+                          <p className="mt-1.5 line-clamp-2 text-xs leading-5 text-[#627D98]">{event.summary}</p>
+                          <div className="mt-3 space-y-2.5 border-t border-[#E2E8F0] pt-3">
+                            <div className="flex items-start gap-2 text-xs text-[#486581]"><CalendarClock size={14} className="mt-0.5 shrink-0 text-[#0F766E]"/><span><strong className="font-semibold text-[#102A43]">{dates.date}</strong><span className="block text-[11px] text-[#829AB1]">{dates.time}</span></span></div>
+                            <div className="flex items-start gap-2 text-xs text-[#486581]"><MapPin size={14} className="mt-0.5 shrink-0 text-[#0F766E]"/><span className="line-clamp-2">{event.onlineUrl ? "Online event" : event.venue || "Venue to be announced"}</span></div>
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <span className="flex items-center gap-2 text-[#486581]"><Users size={14} className="text-[#0F766E]"/><strong className="text-[#102A43]">{registrations}{capacity ? ` / ${capacity}` : ""}</strong><span className="text-[#829AB1]">registered</span></span>
+                              {capacity && <span className="text-[10px] text-[#829AB1]">{fill}% full</span>}
+                            </div>
+                            {capacity && <div className="h-1.5 overflow-hidden rounded-full bg-[#E2E8F0]"><div className="h-full rounded-full bg-[#0F766E] transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${fill}%` }}/></div>}
+                          </div>
+                          <div className="mt-3 flex items-center justify-between gap-3 border-t border-[#E2E8F0] pt-3">
+                            {draft ? <button type="button" onClick={() => { setActiveEvent(event); setStep(2); clearMessages(); }} className="text-xs font-bold text-[#0F766E] hover:underline">Continue review</button> : <Link href={`/events/${event.slug}`} className="inline-flex items-center gap-1 text-xs font-bold text-[#0F766E] hover:underline">View public <ExternalLink size={12}/></Link>}
+                            <Link href={`/events/manage/${event.id}`} className="inline-flex items-center gap-1 text-xs font-semibold text-[#486581] hover:text-[#0F766E]">Manage <ArrowRight size={12}/></Link>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
               )}
             </section>
