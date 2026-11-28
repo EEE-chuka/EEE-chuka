@@ -150,6 +150,12 @@ export function EventManagementClient() {
     const tasks: Array<{ file: File; type: "IMAGE" | MediaKind; title: string; cover: boolean }> = [];
     if (poster) tasks.push({ file: poster, type: "IMAGE", title: "Event poster", cover: true });
     for (const item of uploads) tasks.push({ file: item.file, type: item.kind, title: item.title, cover: false });
+    const oversized = tasks.find((task) => task.file.size > 50 * 1024 * 1024);
+    if (oversized) {
+      setError(`${oversized.file.name} exceeds the 50 MB upload limit.`);
+      setSaving(false);
+      return;
+    }
     if (tasks.length === 0) {
       setStep(2);
       setNotice("No media added. You can still review and publish this event.");
@@ -174,8 +180,13 @@ export function EventManagementClient() {
       setNotice("Your media has been uploaded and attached to the event.");
       await load();
     } catch (err) {
+      if (completed.includes(poster?.name || "")) setPoster(null);
+      if (completed.length) {
+        setSavedMedia((current) => [...current, ...completed]);
+        setUploads((current) => current.filter((item) => !completed.includes(item.file.name)));
+      }
       setError(err instanceof Error ? err.message : "One or more media uploads failed. You can retry.");
-      setNotice(completed.length ? `Uploaded: ${completed.join(", ")}. Retry the remaining files.` : "");
+      setNotice(completed.length ? `Uploaded: ${completed.join(", ")}. Only the remaining files need to be retried.` : "");
     } finally {
       setUploadStatus("");
       setSaving(false);
