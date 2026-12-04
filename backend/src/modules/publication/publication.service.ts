@@ -108,6 +108,9 @@ function validateArticleInput(input: any, partial = false) {
   if (input.category !== undefined && (typeof input.category !== "string" || !input.category.trim() || input.category.trim().length > 80)) {
     throw new AppError("A valid article category is required.", 400, "INVALID_ARTICLE_CATEGORY");
   }
+  if (input.format !== undefined && !["ARTICLE", "CONTRIBUTOR_COLUMN"].includes(input.format)) {
+    throw new AppError("Article format must be ARTICLE or CONTRIBUTOR_COLUMN.", 400, "INVALID_ARTICLE_FORMAT");
+  }
   const plainText = input.content !== undefined ? extractDocumentText(input.content) : undefined;
   if (input.tags !== undefined && (!Array.isArray(input.tags) || input.tags.length > 20 || input.tags.some((tag: unknown) => typeof tag !== "string" || tag.trim().length > 40))) {
     throw new AppError("Tags must be an array of at most 20 strings, each no longer than 40 characters.", 400, "INVALID_ARTICLE_TAGS");
@@ -144,6 +147,7 @@ function canEdit(article: { createdById: string }, actor: Actor) {
 export async function listPublicArticles(query: any) {
   const where: any = { status: "PUBLISHED" };
   if (typeof query.category === "string" && query.category.trim()) where.category = query.category.trim();
+  if (typeof query.format === "string" && ["ARTICLE", "CONTRIBUTOR_COLUMN"].includes(query.format)) where.format = query.format;
   if (typeof query.topic === "string" && query.topic.trim()) where.topics = { some: { topic: { slug: query.topic.trim() } } };
   if (typeof query.q === "string" && query.q.trim()) {
     const q = query.q.trim();
@@ -212,6 +216,7 @@ export async function createNewsDraft(input: any, actor: Actor) {
       excerpt: input.excerpt.trim(),
       body: input.body.trim(),
       category: input.category.trim(),
+      format: input.format || "ARTICLE",
       tags: Array.isArray(input.tags) ? input.tags.filter((tag: unknown) => typeof tag === "string").map((tag: string) => tag.trim()).filter(Boolean) : [],
       coverImageUrl: input.coverImageUrl || null,
       coverImagePublicId: input.coverImagePublicId || null,
@@ -262,6 +267,166 @@ export async function submitNews(id: string, input: any, actor: Actor) {
     data: { entityType: "NEWS", entityId: news.id, category: news.category, message: typeof input.message === "string" ? input.message.trim() : null, submittedById: actor.id },
   });
   await audit(actor.id, "NEWS_SUBMITTED", news.id, "Submitted a News article for editorial review.", { submissionId: submission.id });
+  return submission;
+}
+
+export async function listPublicNewsletterIssues() {
+  return prisma.newsletterIssue.findMany({
+    where: { status: "PUBLISHED" },
+    orderBy: [{ issueDate: "desc" }, { publishedAt: "desc" }],
+    select: { id: true, title: true, slug: true, summary: true, category: true, issueNumber: true, issueDate: true, pdfUrl: true, publishedAt: true },
+  });
+}
+
+export async function getPublicNewsletterIssue(slug: string) {
+  const issue = await prisma.newsletterIssue.findFirst({ where: { slug, status: "PUBLISHED" } });
+  if (!issue) throw new AppError("Newsletter issue not found.", 404, "NEWSLETTER_NOT_FOUND");
+  return issue;
+}
+
+export async function listWorkspaceNewsletterIssues(actor: Actor) {
+  await requireContributor(actor);
+  return prisma.newsletterIssue.findMany({ where: { createdById: actor.id }, orderBy: { updatedAt: "desc" } });
+}
+
+export async function createNewsletterIssue(input: any, actor: Actor) {
+  await requireContributor(actor);
+  const plainText = extractDocumentText(input.content);
+  const title = String(input.title || "").trim();
+  const summary = String(input.summary || "").trim();
+  const category = String(input.category || "").trim();
+  if (title.length < 5 || title.length > 180 || summary.length < 20 || summary.length > 500 || !category) {
+    throw new AppError("Newsletter title, a 20–500 character summary, and category are required.", 400, "NEWSLETTER_FIELDS_REQUIRED");
+  }
+  const issueNumber = input.issueNumber === undefined || input.issueNumber === null || input.issueNumber === "" ? null : Number(input.issueNumber);
+  if (issueNumber !== null && (!Number.isInteger(issueNumber) || issueNumber < 1)) throw new AppError("Issue number must be a positive whole number.", 400, "INVALID_NEWSLETTER_ISSUE_NUMBER");
+  const issueDate = input.issueDate ? new Date(input.issueDate) : null;
+  if (issueDate && Number.isNaN(issueDate.getTime())) throw new AppError("Issue date must be a valid date.", 400, "INVALID_NEWSLETTER_ISSUE_DATE");
+  const issue = await prisma.newsletterIssue.create({
+    data: { title, slug: `${slugify(input.slug || title)}-${randomUUID().slice(0, 7)}`, summary, content: input.content, plainText, category, issueNumber, issueDate, pdfUrl: input.pdfUrl || null, createdById: actor.id },
+  });
+  await audit(actor.id, "NEWSLETTER_DRAFT_CREATED", issue.id, "Created a newsletter issue draft.");
+  return issue;
+}
+
+export async function updateNewsletterIssue(id: string, input: any, actor: Actor) {
+  const issue = await prisma.newsletterIssue.findUnique({ where: { id } });
+  if (!issue) throw new AppError("Newsletter issue not found.", 404, "NEWSLETTER_NOT_FOUND");
+  if (!canEdit(issue, actor)) throw new AppError("You can only edit your own newsletter drafts.", 403, "PUBLICATION_OWNERSHIP_REQUIRED");
+  if (!["DRAFT", "CHANGES_REQUESTED"].includes(issue.status)) throw new AppError("This newsletter issue is not editable.", 409, "PUBLICATION_NOT_EDITABLE");
+  const data: any = {};
+  for (const key of ["title", "summary", "category", "pdfUrl"]) {
+    if (input[key] !== undefined) data[key] = input[key] === "" ? null : String(input[key]).trim();
+  }
+  if (data.title !== undefined && data.title.length < 5) throw new AppError("Newsletter title is too short.", 400, "INVALID_NEWSLETTER_TITLE");
+  if (data.summary !== undefined && data.summary.length < 20) throw new AppError("Newsletter summary is too short.", 400, "INVALID_NEWSLETTER_SUMMARY");
+  if (input.content !== undefined) { data.content = input.content; data.plainText = extractDocumentText(input.content); }
+  if (input.issueNumber !== undefined) {
+    const value = input.issueNumber === null || input.issueNumber === "" ? null : Number(input.issueNumber);
+    if (value !== null && (!Number.isInteger(value) || value < 1)) throw new AppError("Issue number must be a positive whole number.", 400, "INVALID_NEWSLETTER_ISSUE_NUMBER");
+    data.issueNumber = value;
+  }
+  if (input.issueDate !== undefined) {
+    const value = input.issueDate ? new Date(input.issueDate) : null;
+    if (value && Number.isNaN(value.getTime())) throw new AppError("Issue date must be a valid date.", 400, "INVALID_NEWSLETTER_ISSUE_DATE");
+    data.issueDate = value;
+  }
+  const updated = await prisma.newsletterIssue.update({ where: { id }, data });
+  await audit(actor.id, "NEWSLETTER_DRAFT_UPDATED", id, "Updated a newsletter issue draft.");
+  return updated;
+}
+
+export async function submitNewsletterIssue(id: string, input: any, actor: Actor) {
+  await requireContributor(actor);
+  const issue = await prisma.newsletterIssue.findUnique({ where: { id } });
+  if (!issue) throw new AppError("Newsletter issue not found.", 404, "NEWSLETTER_NOT_FOUND");
+  if (!canEdit(issue, actor)) throw new AppError("You can only submit your own newsletter issues.", 403, "PUBLICATION_OWNERSHIP_REQUIRED");
+  if (!["DRAFT", "CHANGES_REQUESTED"].includes(issue.status)) throw new AppError("This newsletter issue is already in the editorial workflow.", 409, "PUBLICATION_ALREADY_SUBMITTED");
+  const submission = await prisma.editorialSubmission.create({ data: { entityType: "NEWSLETTER", entityId: id, category: issue.category, message: typeof input.message === "string" ? input.message.trim() : null, submittedById: actor.id } });
+  await prisma.newsletterIssue.update({ where: { id }, data: { status: "SUBMITTED" } });
+  await audit(actor.id, "NEWSLETTER_SUBMITTED", id, "Submitted a newsletter issue for editorial review.", { submissionId: submission.id });
+  return submission;
+}
+
+export async function listPublicCallsForPapers() {
+  return prisma.callForPapers.findMany({
+    where: { status: "PUBLISHED" },
+    orderBy: [{ submissionDeadline: "asc" }, { publishedAt: "desc" }],
+  });
+}
+
+export async function getPublicCallForPapers(slug: string) {
+  const call = await prisma.callForPapers.findFirst({ where: { slug, status: "PUBLISHED" } });
+  if (!call) throw new AppError("Call for Papers not found.", 404, "CALL_FOR_PAPERS_NOT_FOUND");
+  return call;
+}
+
+export async function listWorkspaceCallsForPapers(actor: Actor) {
+  await requireContributor(actor);
+  return prisma.callForPapers.findMany({ where: { createdById: actor.id }, orderBy: { updatedAt: "desc" } });
+}
+
+export async function createCallForPapers(input: any, actor: Actor) {
+  await requireContributor(actor);
+  const title = String(input.title || "").trim();
+  const summary = String(input.summary || "").trim();
+  const scope = String(input.scope || "").trim();
+  const submissionGuidelines = String(input.submissionGuidelines || "").trim();
+  const organizer = String(input.organizer || "").trim();
+  const category = String(input.category || "").trim();
+  const deadline = new Date(input.submissionDeadline);
+  if (title.length < 5 || summary.length < 20 || !scope || !submissionGuidelines || !organizer || !category || !input.submissionDeadline || Number.isNaN(deadline.getTime())) {
+    throw new AppError("Title, summary, scope, submission guidelines, organizer, category and a valid deadline are required.", 400, "CALL_FOR_PAPERS_FIELDS_REQUIRED");
+  }
+  const submissionUrl = input.submissionUrl ? String(input.submissionUrl).trim() : null;
+  const submissionEmail = input.submissionEmail ? String(input.submissionEmail).trim().toLowerCase() : null;
+  if (!submissionUrl && !submissionEmail) throw new AppError("Provide a submission URL or email address.", 400, "CALL_FOR_PAPERS_CONTACT_REQUIRED");
+  if (submissionUrl && !/^https?:\/\//i.test(submissionUrl)) throw new AppError("Submission URL must use HTTP or HTTPS.", 400, "INVALID_SUBMISSION_URL");
+  if (submissionEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(submissionEmail)) throw new AppError("Submission email is invalid.", 400, "INVALID_SUBMISSION_EMAIL");
+  const call = await prisma.callForPapers.create({
+    data: { title, slug: `${slugify(input.slug || title)}-${randomUUID().slice(0, 7)}`, summary, scope, submissionGuidelines, organizer, category, submissionDeadline: deadline, submissionUrl, submissionEmail, tags: Array.isArray(input.tags) ? input.tags.filter((x: unknown) => typeof x === "string").map((x: string) => x.trim()).filter(Boolean) : [], createdById: actor.id },
+  });
+  await audit(actor.id, "CALL_FOR_PAPERS_CREATED", call.id, "Created a Call for Papers draft.");
+  return call;
+}
+
+export async function updateCallForPapers(id: string, input: any, actor: Actor) {
+  const existing = await prisma.callForPapers.findUnique({ where: { id } });
+  if (!existing) throw new AppError("Call for Papers not found.", 404, "CALL_FOR_PAPERS_NOT_FOUND");
+  if (!canEdit(existing, actor)) throw new AppError("You can only edit your own Calls for Papers.", 403, "PUBLICATION_OWNERSHIP_REQUIRED");
+  if (!["DRAFT", "CHANGES_REQUESTED"].includes(existing.status)) throw new AppError("This Call for Papers is not editable.", 409, "PUBLICATION_NOT_EDITABLE");
+  const data: any = {};
+  for (const key of ["title", "summary", "scope", "submissionGuidelines", "organizer", "category", "submissionUrl", "submissionEmail"]) {
+    if (input[key] !== undefined) data[key] = input[key] === "" ? null : String(input[key]).trim();
+  }
+  if (input.submissionDeadline !== undefined) {
+    const deadline = new Date(input.submissionDeadline);
+    if (Number.isNaN(deadline.getTime())) throw new AppError("Submission deadline must be a valid date.", 400, "INVALID_SUBMISSION_DEADLINE");
+    data.submissionDeadline = deadline;
+  }
+  if (input.tags !== undefined) {
+    if (!Array.isArray(input.tags)) throw new AppError("Tags must be an array.", 400, "INVALID_ARTICLE_TAGS");
+    data.tags = input.tags.filter((x: unknown) => typeof x === "string").map((x: string) => x.trim()).filter(Boolean);
+  }
+  const nextUrl = data.submissionUrl === undefined ? existing.submissionUrl : data.submissionUrl;
+  const nextEmail = data.submissionEmail === undefined ? existing.submissionEmail : data.submissionEmail;
+  if (!nextUrl && !nextEmail) throw new AppError("Provide a submission URL or email address.", 400, "CALL_FOR_PAPERS_CONTACT_REQUIRED");
+  if (nextUrl && !/^https?:\/\//i.test(nextUrl)) throw new AppError("Submission URL must use HTTP or HTTPS.", 400, "INVALID_SUBMISSION_URL");
+  if (nextEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) throw new AppError("Submission email is invalid.", 400, "INVALID_SUBMISSION_EMAIL");
+  const updated = await prisma.callForPapers.update({ where: { id }, data });
+  await audit(actor.id, "CALL_FOR_PAPERS_UPDATED", id, "Updated a Call for Papers draft.");
+  return updated;
+}
+
+export async function submitCallForPapers(id: string, input: any, actor: Actor) {
+  await requireContributor(actor);
+  const call = await prisma.callForPapers.findUnique({ where: { id } });
+  if (!call) throw new AppError("Call for Papers not found.", 404, "CALL_FOR_PAPERS_NOT_FOUND");
+  if (!canEdit(call, actor)) throw new AppError("You can only submit your own Calls for Papers.", 403, "PUBLICATION_OWNERSHIP_REQUIRED");
+  if (!["DRAFT", "CHANGES_REQUESTED"].includes(call.status)) throw new AppError("This Call for Papers is already in the editorial workflow.", 409, "PUBLICATION_ALREADY_SUBMITTED");
+  const submission = await prisma.editorialSubmission.create({ data: { entityType: "CALL_FOR_PAPERS", entityId: id, category: call.category, message: typeof input.message === "string" ? input.message.trim() : null, submittedById: actor.id } });
+  await prisma.callForPapers.update({ where: { id }, data: { status: "SUBMITTED" } });
+  await audit(actor.id, "CALL_FOR_PAPERS_SUBMITTED", id, "Submitted a Call for Papers for editorial review.", { submissionId: submission.id });
   return submission;
 }
 
