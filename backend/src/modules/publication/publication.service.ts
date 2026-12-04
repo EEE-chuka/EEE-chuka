@@ -549,7 +549,11 @@ export async function listEditorialSubmissions(actor: Actor) {
   const rows = await Promise.all(submissions.map(async (submission) => {
     const item = submission.entityType === "ARTICLE"
       ? await prisma.article.findUnique({ where: { id: submission.entityId }, select: { id: true, title: true, slug: true, excerpt: true, category: true, status: true, updatedAt: true } })
-      : await prisma.newsArticle.findUnique({ where: { id: submission.entityId }, select: { id: true, title: true, slug: true, excerpt: true, category: true, publicationStatus: true, updatedAt: true } });
+      : submission.entityType === "NEWS"
+        ? await prisma.newsArticle.findUnique({ where: { id: submission.entityId }, select: { id: true, title: true, slug: true, excerpt: true, category: true, publicationStatus: true, updatedAt: true } })
+        : submission.entityType === "NEWSLETTER"
+          ? await prisma.newsletterIssue.findUnique({ where: { id: submission.entityId }, select: { id: true, title: true, slug: true, summary: true, category: true, status: true, updatedAt: true } })
+          : await prisma.callForPapers.findUnique({ where: { id: submission.entityId }, select: { id: true, title: true, slug: true, summary: true, category: true, status: true, updatedAt: true } });
     return { ...submission, item };
   }));
   return rows.filter((row) => row.item && roles.some((role) =>
@@ -561,13 +565,11 @@ export async function listEditorialSubmissions(actor: Actor) {
 export async function reviewSubmission(id: string, input: any, actor: Actor) {
   const submission = await prisma.editorialSubmission.findUnique({ where: { id } });
   if (!submission) throw new AppError("Editorial submission not found.", 404, "SUBMISSION_NOT_FOUND");
-  const article = submission.entityType === "ARTICLE"
-    ? await prisma.article.findUnique({ where: { id: submission.entityId } })
-    : null;
-  const news = submission.entityType === "NEWS"
-    ? await prisma.newsArticle.findUnique({ where: { id: submission.entityId } })
-    : null;
-  const category = article?.category ?? news?.category;
+  const article = submission.entityType === "ARTICLE" ? await prisma.article.findUnique({ where: { id: submission.entityId } }) : null;
+  const news = submission.entityType === "NEWS" ? await prisma.newsArticle.findUnique({ where: { id: submission.entityId } }) : null;
+  const newsletter = submission.entityType === "NEWSLETTER" ? await prisma.newsletterIssue.findUnique({ where: { id: submission.entityId } }) : null;
+  const callForPapers = submission.entityType === "CALL_FOR_PAPERS" ? await prisma.callForPapers.findUnique({ where: { id: submission.entityId } }) : null;
+  const category = article?.category ?? news?.category ?? newsletter?.category ?? callForPapers?.category;
   if (!category) throw new AppError("Submitted publication not found.", 404, "PUBLICATION_NOT_FOUND");
   await requireEditor(actor, category);
   if (submission.assignedEditorId && submission.assignedEditorId !== actor.id && !isAdmin(actor)) {
@@ -585,6 +587,8 @@ export async function reviewSubmission(id: string, input: any, actor: Actor) {
       data: { status: nextStatus, assignedEditorId: submission.assignedEditorId || actor.id, resolvedAt: decision === "COMMENT" ? null : new Date() },
     });
     if (article) await tx.article.update({ where: { id: article.id }, data: { status: nextStatus } });
+    if (newsletter) await tx.newsletterIssue.update({ where: { id: newsletter.id }, data: { status: nextStatus } });
+    if (callForPapers) await tx.callForPapers.update({ where: { id: callForPapers.id }, data: { status: nextStatus } });
     await tx.auditLog.create({ data: { actorId: actor.id, action: `PUBLICATION_REVIEW_${decision}`, entityType: "PUBLICATION", entityId: submission.entityId, description: `Editorial decision: ${decision}.`, metadata: { submissionId: id, entityType: submission.entityType } } });
     return review;
   });
@@ -603,11 +607,27 @@ export async function publishSubmission(id: string, actor: Actor) {
     await audit(actor.id, "ARTICLE_PUBLISHED", article.id, "Published an approved article.");
     return published;
   }
-  const news = await prisma.newsArticle.findUnique({ where: { id: submission.entityId } });
-  if (!news) throw new AppError("News article not found.", 404, "ARTICLE_NOT_FOUND");
-  await requireEditor(actor, news.category);
-  const published = await prisma.newsArticle.update({ where: { id: news.id }, data: { publicationStatus: "PUBLISHED", publishedAt: news.publishedAt || new Date() } });
-  await audit(actor.id, "NEWS_PUBLISHED", news.id, "Published an approved News article.");
+  if (submission.entityType === "NEWS") {
+    const news = await prisma.newsArticle.findUnique({ where: { id: submission.entityId } });
+    if (!news) throw new AppError("News article not found.", 404, "ARTICLE_NOT_FOUND");
+    await requireEditor(actor, news.category);
+    const published = await prisma.newsArticle.update({ where: { id: news.id }, data: { publicationStatus: "PUBLISHED", publishedAt: news.publishedAt || new Date() } });
+    await audit(actor.id, "NEWS_PUBLISHED", news.id, "Published an approved News article.");
+    return published;
+  }
+  if (submission.entityType === "NEWSLETTER") {
+    const issue = await prisma.newsletterIssue.findUnique({ where: { id: submission.entityId } });
+    if (!issue) throw new AppError("Newsletter issue not found.", 404, "NEWSLETTER_NOT_FOUND");
+    await requireEditor(actor, issue.category);
+    const published = await prisma.newsletterIssue.update({ where: { id: issue.id }, data: { status: "PUBLISHED", publishedAt: new Date() } });
+    await audit(actor.id, "NEWSLETTER_PUBLISHED", issue.id, "Published an approved newsletter issue.");
+    return published;
+  }
+  const call = await prisma.callForPapers.findUnique({ where: { id: submission.entityId } });
+  if (!call) throw new AppError("Call for Papers not found.", 404, "CALL_FOR_PAPERS_NOT_FOUND");
+  await requireEditor(actor, call.category);
+  const published = await prisma.callForPapers.update({ where: { id: call.id }, data: { status: "PUBLISHED", publishedAt: new Date() } });
+  await audit(actor.id, "CALL_FOR_PAPERS_PUBLISHED", call.id, "Published an approved Call for Papers.");
   return published;
 }
 
