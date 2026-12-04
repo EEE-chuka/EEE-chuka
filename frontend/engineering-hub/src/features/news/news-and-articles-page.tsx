@@ -131,13 +131,10 @@ export function NewsAndArticlesPage({ articles, initialFormat = "all" }: { artic
     });
   }, [activeCategory, activeFormat, articles, query]);
 
-  const featured = articles[0];
-  // Keep the hero story out of the grid only in the unfiltered default view.
-  // When a reader searches or selects a category, every matching story must remain visible.
   const isDefaultView = activeCategory === "all" && activeFormat === "all" && query.trim() === "";
-  const remaining = isDefaultView
-    ? filteredArticles.filter((article) => article.id !== featured?.id)
-    : filteredArticles;
+  const featured = filteredArticles[0] ?? (isDefaultView ? articles[0] : undefined);
+  // The hero always represents the first matching result, so filtering never hides a match.
+  const remaining = filteredArticles.filter((article) => article.id !== featured?.id);
 
   return (
     <main className="min-h-screen bg-[#f7f8fc] text-slate-900">
@@ -200,7 +197,7 @@ export function NewsAndArticlesPage({ articles, initialFormat = "all" }: { artic
                 {formatDate(featured.publishedAt)}
               </div>
               <Link href={`/news-and-articles/${featured.slug}`} className="mt-8 inline-flex w-fit items-center gap-2 rounded-xl bg-[#252568] px-5 py-3 text-sm font-semibold text-white transition hover:bg-indigo-900">
-                Read featured story <ArrowUpRight size={16} />
+                Read latest story <ArrowUpRight size={16} />
               </Link>
             </div>
           </div>
