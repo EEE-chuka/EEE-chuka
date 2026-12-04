@@ -181,3 +181,22 @@ ALTER TABLE "EditorialReview" ADD CONSTRAINT "EditorialReview_reviewerId_fkey" F
 ALTER TABLE "PublicationAsset" ADD CONSTRAINT "PublicationAsset_articleId_fkey" FOREIGN KEY ("articleId") REFERENCES "Article"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "PublicationAsset" ADD CONSTRAINT "PublicationAsset_uploadedById_fkey" FOREIGN KEY ("uploadedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "NewsArticle" ADD CONSTRAINT "NewsArticle_contributorProfileId_fkey" FOREIGN KEY ("contributorProfileId") REFERENCES "ContributorProfile"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+CREATE TABLE "NewsArticleRevision" (
+  "id" TEXT NOT NULL,
+  "newsArticleId" TEXT NOT NULL,
+  "version" INTEGER NOT NULL,
+  "title" TEXT NOT NULL,
+  "excerpt" TEXT NOT NULL,
+  "body" TEXT NOT NULL,
+  "category" TEXT NOT NULL,
+  "tags" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+  "changeNote" TEXT,
+  "createdById" TEXT NOT NULL,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "NewsArticleRevision_pkey" PRIMARY KEY ("id")
+);
+CREATE UNIQUE INDEX "NewsArticleRevision_newsArticleId_version_key" ON "NewsArticleRevision"("newsArticleId", "version");
+CREATE INDEX "NewsArticleRevision_newsArticleId_createdAt_idx" ON "NewsArticleRevision"("newsArticleId", "createdAt");
+ALTER TABLE "NewsArticleRevision" ADD CONSTRAINT "NewsArticleRevision_newsArticleId_fkey" FOREIGN KEY ("newsArticleId") REFERENCES "NewsArticle"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "NewsArticleRevision" ADD CONSTRAINT "NewsArticleRevision_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
