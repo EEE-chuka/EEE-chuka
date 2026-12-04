@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -16,7 +17,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     : { title: "Call for Papers not found | Engineering Hub" };
 }
 
-export default async function CallForPapersDetailPage({ params }: PageProps) {
+async function CallForPapersDetailContent({ params }: PageProps) {
   const { slug } = await params;
   const call = await getPublishedCallForPapers(slug);
   if (!call) notFound();
@@ -60,5 +61,13 @@ export default async function CallForPapersDetailPage({ params }: PageProps) {
       </main>
       <PublicFooter />
     </>
+  );
+}
+
+export default function CallForPapersDetailPage(props: PageProps) {
+  return (
+    <Suspense fallback={<div className="flex min-h-[60vh] items-center justify-center bg-[#f7f8fc] text-sm text-slate-500">Loading publication…</div>}>
+      <CallForPapersDetailContent {...props} />
+    </Suspense>
   );
 }
