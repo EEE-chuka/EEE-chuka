@@ -262,7 +262,13 @@ export async function listWorkspaceArticles(actor: Actor) {
 export async function createArticle(input: any, actor: Actor) {
   await requireContributor(actor);
   const plainText = validateArticleInput(input);
-  const profile = await profileForUser(actor);
+  let profile = await profileForUser(actor);
+  if (input.authorProfileId && input.authorProfileId !== profile.id) {
+    await requireEditor(actor, input.category);
+    const selectedProfile = await prisma.contributorProfile.findUnique({ where: { id: String(input.authorProfileId) } });
+    if (!selectedProfile) throw new AppError("Contributor profile not found.", 404, "CONTRIBUTOR_NOT_FOUND");
+    profile = selectedProfile;
+  }
   const slug = `${slugify(input.slug || input.title)}-${randomUUID().slice(0, 7)}`;
   const topicIds: string[] = Array.isArray(input.topicIds) ? input.topicIds.filter((id: unknown) => typeof id === "string") : [];
   if (topicIds.length) {
@@ -450,6 +456,26 @@ export async function upsertContributorProfile(input: any, actor: Actor) {
   };
   if (current) return prisma.contributorProfile.update({ where: { id: current.id }, data });
   return prisma.contributorProfile.create({ data: { ...data, userId: actor.id, slug: `${slugify(displayName)}-${randomUUID().slice(0, 8)}` } });
+}
+
+export async function createExternalContributor(input: any, actor: Actor) {
+  await requireEditor(actor);
+  const displayName = String(input.displayName || "").trim();
+  if (displayName.length < 2 || displayName.length > 100) throw new AppError("Contributor display name must contain 2 to 100 characters.", 400, "INVALID_CONTRIBUTOR_NAME");
+  const email = input.email ? String(input.email).trim().toLowerCase() : null;
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AppError("A valid contributor email is required.", 400, "INVALID_CONTRIBUTOR_EMAIL");
+  return prisma.contributorProfile.create({
+    data: {
+      displayName,
+      slug: `${slugify(input.slug || displayName)}-${randomUUID().slice(0, 8)}`,
+      email,
+      bio: input.bio ? String(input.bio).slice(0, 2000) : null,
+      avatarUrl: input.avatarUrl || null,
+      websiteUrl: input.websiteUrl || null,
+      expertise: Array.isArray(input.expertise) ? input.expertise.filter((x: unknown) => typeof x === "string").map((x: string) => x.trim()).filter(Boolean).slice(0, 12) : [],
+      isPublic: input.isPublic !== false,
+    },
+  });
 }
 
 export async function getContributor(slug: string) {
