@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 
 "use client";
 
@@ -84,7 +85,7 @@ function isSupportedImage(file: File): boolean {
 const fieldClass =
   "w-full rounded-xl border border-[#E9DED0] bg-white px-4 py-3 outline-none transition focus:border-[#FF6115] focus:ring-2 focus:ring-[#FF6115]/15";
 
-export default function EditProductPage() {
+function EditProductPageContent() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const productId = params.id;
@@ -629,5 +630,13 @@ const product: Product | undefined =
         )}
       </div>
     </main>
+  );
+}
+
+export default function EditProductPage() {
+  return (
+    <Suspense fallback={<div className="flex min-h-[50vh] items-center justify-center text-sm text-slate-500">Loading product editor…</div>}>
+      <EditProductPageContent />
+    </Suspense>
   );
 }
