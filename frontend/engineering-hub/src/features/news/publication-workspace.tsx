@@ -167,6 +167,7 @@ export function PublicationWorkspace() {
       };
     } else {
       endpoint = "calls-for-papers";
+      const deadline = String(form.get("submissionDeadline") || "");
       payload = {
         title: form.get("title"),
         summary: form.get("summary"),
@@ -174,7 +175,7 @@ export function PublicationWorkspace() {
         submissionGuidelines: form.get("submissionGuidelines"),
         organizer: form.get("organizer"),
         category: form.get("category"),
-        submissionDeadline: form.get("submissionDeadline"),
+        submissionDeadline: deadline ? new Date(deadline).toISOString() : undefined,
         submissionUrl: form.get("submissionUrl"),
         submissionEmail: form.get("submissionEmail"),
         tags,
