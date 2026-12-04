@@ -28,6 +28,10 @@ let articleId = "";
 let submissionId = "";
 let newsId = "";
 let newsSubmissionId = "";
+let newsletterId = "";
+let newsletterSubmissionId = "";
+let callForPapersId = "";
+let callForPapersSubmissionId = "";
 const suffix = randomUUID().slice(0, 8);
 
 function auth(token: string) {
@@ -88,7 +92,10 @@ after(async () => {
   if (server) await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   if (articleId) await prisma.article.deleteMany({ where: { id: articleId } });
   if (newsId) await prisma.newsArticle.deleteMany({ where: { id: newsId } });
-  if (submissionId || newsSubmissionId) await prisma.editorialSubmission.deleteMany({ where: { id: { in: [submissionId, newsSubmissionId].filter(Boolean) } } });
+  if (newsletterId) await prisma.newsletterIssue.deleteMany({ where: { id: newsletterId } });
+  if (callForPapersId) await prisma.callForPapers.deleteMany({ where: { id: callForPapersId } });
+  const submissionIds = [submissionId, newsSubmissionId, newsletterSubmissionId, callForPapersSubmissionId].filter(Boolean);
+  if (submissionIds.length) await prisma.editorialSubmission.deleteMany({ where: { id: { in: submissionIds } } });
   await prisma.contributorProfile.deleteMany({ where: { userId: contributorId } });
   await prisma.publicationRoleAssignment.deleteMany({ where: { userId: { in: [contributorId, editorId, outsiderId] } } });
   await prisma.auditLog.deleteMany({ where: { actorId: { in: [contributorId, editorId, outsiderId] } } });
@@ -106,6 +113,7 @@ test("publication API enforces draft privacy, ownership, review and publication 
       title: "API integration article",
       excerpt: "A sufficiently descriptive excerpt for the publication API integration test.",
       category: "Engineering",
+      format: "CONTRIBUTOR_COLUMN",
       content: document,
       tags: ["api", "testing"],
     }),
@@ -114,6 +122,7 @@ test("publication API enforces draft privacy, ownership, review and publication 
   articleId = created.body.data.id;
   const slug = created.body.data.slug;
   assert.equal(created.body.data.status, "DRAFT");
+  assert.equal(created.body.data.format, "CONTRIBUTOR_COLUMN");
 
   const hiddenFromPublicList = await request("/api/publication/articles");
   assert.equal(hiddenFromPublicList.response.status, 200);
@@ -215,4 +224,65 @@ test("publication API enforces draft privacy, ownership, review and publication 
   const publicNews = await request("/api/content/news");
   assert.equal(publicNews.response.status, 200);
   assert.equal(publicNews.body.data.some((item: any) => item.id === newsId), true);
+
+  const newsletterDraft = await request("/api/publication/newsletters", contributorToken, {
+    method: "POST",
+    body: JSON.stringify({
+      title: "Engineering Hub Newsletter Issue 01",
+      summary: "A sufficiently detailed summary for the newsletter issue integration test.",
+      category: "Engineering",
+      issueNumber: 1,
+      issueDate: "2026-12-01T00:00:00.000Z",
+      content: document,
+    }),
+  });
+  assert.equal(newsletterDraft.response.status, 201, JSON.stringify(newsletterDraft.body));
+  newsletterId = newsletterDraft.body.data.id;
+  const newsletterSubmitted = await request(`/api/publication/newsletters/${newsletterId}/submit`, contributorToken, {
+    method: "POST",
+    body: JSON.stringify({ message: "Please review newsletter issue 01." }),
+  });
+  assert.equal(newsletterSubmitted.response.status, 201, JSON.stringify(newsletterSubmitted.body));
+  newsletterSubmissionId = newsletterSubmitted.body.data.id;
+  const newsletterReviewed = await request(`/api/publication/editorial/submissions/${newsletterSubmissionId}/reviews`, editorToken, {
+    method: "POST",
+    body: JSON.stringify({ decision: "APPROVE", comment: "Newsletter issue approved." }),
+  });
+  assert.equal(newsletterReviewed.response.status, 201, JSON.stringify(newsletterReviewed.body));
+  const newsletterPublished = await request(`/api/publication/editorial/submissions/${newsletterSubmissionId}/publish`, editorToken, { method: "POST" });
+  assert.equal(newsletterPublished.response.status, 200, JSON.stringify(newsletterPublished.body));
+  const publicNewsletter = await request(`/api/publication/newsletters/${newsletterDraft.body.data.slug}`);
+  assert.equal(publicNewsletter.response.status, 200, JSON.stringify(publicNewsletter.body));
+
+  const cfpDraft = await request("/api/publication/calls-for-papers", contributorToken, {
+    method: "POST",
+    body: JSON.stringify({
+      title: "Renewable Energy Research Call",
+      summary: "A detailed summary describing this renewable energy research call for papers.",
+      scope: "Renewable energy systems, storage, and rural electrification.",
+      submissionGuidelines: "Submit an original abstract and full paper using the portal.",
+      organizer: "Engineering Research Committee",
+      category: "Engineering",
+      submissionDeadline: "2030-06-30T23:59:59.000Z",
+      submissionUrl: "https://example.test/submissions",
+      tags: ["renewable-energy", "research"],
+    }),
+  });
+  assert.equal(cfpDraft.response.status, 201, JSON.stringify(cfpDraft.body));
+  callForPapersId = cfpDraft.body.data.id;
+  const cfpSubmitted = await request(`/api/publication/calls-for-papers/${callForPapersId}/submit`, contributorToken, {
+    method: "POST",
+    body: JSON.stringify({ message: "Please review this call." }),
+  });
+  assert.equal(cfpSubmitted.response.status, 201, JSON.stringify(cfpSubmitted.body));
+  callForPapersSubmissionId = cfpSubmitted.body.data.id;
+  const cfpReviewed = await request(`/api/publication/editorial/submissions/${callForPapersSubmissionId}/reviews`, editorToken, {
+    method: "POST",
+    body: JSON.stringify({ decision: "APPROVE", comment: "Call approved." }),
+  });
+  assert.equal(cfpReviewed.response.status, 201, JSON.stringify(cfpReviewed.body));
+  const cfpPublished = await request(`/api/publication/editorial/submissions/${callForPapersSubmissionId}/publish`, editorToken, { method: "POST" });
+  assert.equal(cfpPublished.response.status, 200, JSON.stringify(cfpPublished.body));
+  const publicCfp = await request(`/api/publication/calls-for-papers/${cfpDraft.body.data.slug}`);
+  assert.equal(publicCfp.response.status, 200, JSON.stringify(publicCfp.body));
 });
