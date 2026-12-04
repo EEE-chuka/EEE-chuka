@@ -173,6 +173,9 @@ test("publication API enforces draft privacy, ownership, review and publication 
     body: JSON.stringify({ decision: "APPROVE", comment: "Approved for publication." }),
   });
   assert.equal(reviewed.response.status, 201, JSON.stringify(reviewed.body));
+  const approvedQueue = await request("/api/publication/editorial/submissions", editorToken);
+  assert.equal(approvedQueue.response.status, 200);
+  assert.equal(approvedQueue.body.data.some((item: any) => item.id === submissionId && item.status === "APPROVED"), true);
 
   const contributorPublish = await request(`/api/publication/editorial/submissions/${submissionId}/publish`, contributorToken, { method: "POST" });
   assert.equal(contributorPublish.response.status, 403, "contributors cannot publish approved submissions");
