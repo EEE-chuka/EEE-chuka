@@ -19,6 +19,10 @@ Grant a role with POST /api/publication/roles using { "userId": "...", "role": "
 |---|---|---|
 | GET | /api/publication/articles | Published articles with q, category, topic, page, and limit filters |
 | GET | /api/publication/articles/:slug | Published article detail and public PDF reading copies |
+| GET | /api/publication/newsletters | Published newsletter issues |
+| GET | /api/publication/newsletters/:slug | Published newsletter issue detail |
+| GET | /api/publication/calls-for-papers | Published Calls for Papers |
+| GET | /api/publication/calls-for-papers/:slug | Published Call for Papers detail |
 | GET | /api/publication/contributors/:slug | Public contributor profile and published works |
 | GET | /api/publication/series | Series that contain at least one published article |
 | GET | /api/publication/series/:slug | Public series detail and published articles |
@@ -35,14 +39,22 @@ All routes below require a bearer token and the appropriate publication role.
 |---|---|---|
 | GET | /api/publication/workspace/articles | Own Article drafts and workflow state |
 | GET | /api/publication/workspace/news | Own News drafts and workflow state |
+| GET | /api/publication/workspace/newsletters | Own newsletter issue drafts |
+| GET | /api/publication/workspace/calls-for-papers | Own Calls for Papers drafts |
 | PUT | /api/publication/contributors/me | Create or update the signed-in contributor profile |
-| POST | /api/publication/articles | Create a structured rich-text Article draft |
+| POST | /api/publication/articles | Create a structured rich-text Article or CONTRIBUTOR_COLUMN draft |
 | PATCH | /api/publication/articles/:id | Update an editable own draft; snapshots the previous version |
 | POST | /api/publication/articles/:id/submit | Submit an Article for editorial review |
 | GET | /api/publication/articles/:id/revisions | Own/editorial Article revision history |
 | POST | /api/publication/news | Create a draft using the existing NewsArticle model |
 | PATCH | /api/publication/news/:id | Update a News draft; snapshots the previous version |
 | POST | /api/publication/news/:id/submit | Submit existing News data for editorial review |
+| POST | /api/publication/newsletters | Create a newsletter issue with its own issue metadata and rich-text content |
+| PATCH | /api/publication/newsletters/:id | Update an editable newsletter issue |
+| POST | /api/publication/newsletters/:id/submit | Submit a newsletter issue for editorial review |
+| POST | /api/publication/calls-for-papers | Create a Call for Papers with scope, guidelines, deadline, and submission contact |
+| PATCH | /api/publication/calls-for-papers/:id | Update an editable Call for Papers |
+| POST | /api/publication/calls-for-papers/:id/submit | Submit a Call for Papers for editorial review |
 | GET | /api/publication/news/:id/revisions | Own/editorial News revision history |
 | POST | /api/publication/articles/:id/assets | Upload an original PDF or DOCX |
 | GET | /api/publication/articles/:id/assets | List own/editorial article assets |
@@ -66,9 +78,9 @@ A section editor can only review and publish submissions whose category matches 
 
 ## Workflow states
 
-Article states are DRAFT → SUBMITTED → IN_REVIEW → APPROVED → PUBLISHED, with CHANGES_REQUESTED and REJECTED review outcomes. A contributor may edit a draft or a changes-requested Article and submit a new review request. News uses its existing publication status field and the same generic editorial submission/review records.
+Article and Contributor Column states are DRAFT → SUBMITTED → IN_REVIEW → APPROVED → PUBLISHED, with CHANGES_REQUESTED and REJECTED review outcomes. A contributor may edit a draft or a changes-requested item and submit a new review request. News keeps its existing publication status field; Newsletter Issues and Calls for Papers have their own domain-specific records and use the same generic editorial submission/review records. Newsletter Issues store issue number/date and structured content. Calls for Papers store scope, submission guidelines, organizer, deadline, and submission URL/email.
 
-Every create, edit, submit, review, and publish operation writes to the existing platform AuditLog. Article and News edits preserve prior versions in their respective revision tables.
+Every create, edit, submit, review, and publish operation writes to the existing platform AuditLog. Article and News edits preserve prior versions in their respective revision tables. Newsletter and Call for Papers content has distinct models and is audited through the shared platform audit log.
 
 ## Backend validation and API tests
 
