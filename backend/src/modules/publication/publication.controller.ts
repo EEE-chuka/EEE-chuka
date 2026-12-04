@@ -70,3 +70,19 @@ export async function submitNews(req: AuthenticatedRequest, res: Response) {
 export async function publishSubmission(req: AuthenticatedRequest, res: Response) {
   res.json({ success: true, data: await service.publishSubmission(getParam(req, "id"), req.user!) });
 }
+
+export async function publicSeries(req: Request, res: Response) {
+  res.json({ success: true, data: await service.getPublicSeries(getParam(req, "slug")) });
+}
+export async function articleRevisions(req: AuthenticatedRequest, res: Response) {
+  res.json({ success: true, data: await service.listArticleRevisions(getParam(req, "id"), req.user!) });
+}
+export async function newsRevisions(req: AuthenticatedRequest, res: Response) {
+  res.json({ success: true, data: await service.listNewsRevisions(getParam(req, "id"), req.user!) });
+}
+export async function articleAssets(req: AuthenticatedRequest, res: Response) {
+  res.json({ success: true, data: await service.listArticleAssets(getParam(req, "id"), req.user!) });
+}
+export async function deleteArticleAsset(req: AuthenticatedRequest, res: Response) {
+  res.json({ success: true, data: await service.deleteArticleAsset(getParam(req, "id"), getParam(req, "assetId"), req.user!) });
+}
