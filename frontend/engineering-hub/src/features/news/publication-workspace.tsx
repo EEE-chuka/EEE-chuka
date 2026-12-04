@@ -103,7 +103,8 @@ export function PublicationWorkspace() {
     setMessage("");
     setError("");
 
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     const text = String(form.get("body") || "");
     const tags = String(form.get("tags") || "").split(",").map((tag) => tag.trim()).filter(Boolean);
     let endpoint = "";
@@ -155,9 +156,16 @@ export function PublicationWorkspace() {
     }
 
     try {
-      await apiRequest(endpoint, { method: "POST", body: JSON.stringify(payload) });
+      const created = await apiRequest(endpoint, { method: "POST", body: JSON.stringify(payload) });
+      const attachment = form.get("attachment");
+      if (activeTab === "ARTICLE" && attachment instanceof File && attachment.size > 0) {
+        const upload = new FormData();
+        upload.append("file", attachment);
+        upload.append("type", String(form.get("assetType") || "SUPPORTING_DOCUMENT"));
+        await apiRequest(`articles/${created.id}/assets`, { method: "POST", body: upload });
+      }
       setMessage("Draft saved. You can review it below and submit it when ready.");
-      event.currentTarget.reset();
+      formElement.reset();
       await loadWorkspace();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to save this draft.");
@@ -223,6 +231,13 @@ export function PublicationWorkspace() {
 
               {activeTab === "ARTICLE" && (
                 <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-700">Publication format</span><select name="format" className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm"><option value="ARTICLE">Article</option><option value="CONTRIBUTOR_COLUMN">Contributor column</option></select></label>
+              )}
+
+              {activeTab === "ARTICLE" && (
+                <div className="grid gap-3 sm:grid-cols-[1fr_190px]">
+                  <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-700">Original PDF or DOCX (optional)</span><input name="attachment" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-indigo-800" /></label>
+                  <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-700">File purpose</span><select name="assetType" className="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs"><option value="SUPPORTING_DOCUMENT">Supporting file</option><option value="MANUSCRIPT">Manuscript</option><option value="PDF_READING_COPY">PDF reading copy</option></select></label>
+                </div>
               )}
 
               {activeTab === "NEWSLETTER" && (
