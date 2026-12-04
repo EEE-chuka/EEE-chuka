@@ -292,6 +292,7 @@ model User {
   assignedEditorialItems     EditorialSubmission[] @relation("SubmissionAssignee")
   editorialReviews           EditorialReview[] @relation("EditorialReviewReviewer")
   articleRevisions            ArticleRevision[] @relation("ArticleRevisionCreator")
+  newsArticleRevisions        NewsArticleRevision[] @relation("NewsArticleRevisionCreator")
   uploadedPublicationAssets  PublicationAsset[] @relation("PublicationAssetUploader")
 
   // Eligibility-removal audit relations.
@@ -1072,6 +1073,7 @@ model NewsArticle {
   @@index([publicationStatus, publishedAt])
   @@index([category, publishedAt])
   @@index([contributorProfileId])
+  revisions NewsArticleRevision[]
 }
 
 model ContributorProfile {
@@ -1173,6 +1175,25 @@ model ArticleTopic {
 
   @@id([articleId, topicId])
   @@index([topicId])
+}
+
+model NewsArticleRevision {
+  id          String     @id @default(cuid())
+  newsArticleId String
+  newsArticle NewsArticle @relation(fields: [newsArticleId], references: [id], onDelete: Cascade)
+  version     Int
+  title       String
+  excerpt     String
+  body        String
+  category    String
+  tags        String[]   @default([])
+  changeNote  String?
+  createdById String
+  createdBy   User       @relation("NewsArticleRevisionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime   @default(now())
+
+  @@unique([newsArticleId, version])
+  @@index([newsArticleId, createdAt])
 }
 
 model ArticleRevision {
