@@ -53,7 +53,7 @@ export default async function PublicationDetailRoute({ params }: PageProps) {
             <h1 className="mt-5 text-3xl font-bold leading-tight tracking-tight text-slate-950 sm:text-5xl">{item.title}</h1>
             <p className="mt-5 text-lg leading-8 text-slate-600">{item.excerpt}</p>
             <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3 border-y border-slate-200 py-4 text-xs text-slate-500">
-              <span className="inline-flex items-center gap-2"><UserRound size={15} /> {authorName}</span>
+              <span className="inline-flex items-center gap-2"><UserRound size={15} /> {!isNews && item.authorProfile ? <Link href={`/news-and-articles/contributors/${item.authorProfile.slug}`} className="font-semibold text-indigo-800 hover:underline">{authorName}</Link> : authorName}</span>
               <span className="inline-flex items-center gap-2"><CalendarDays size={15} /> {item.publishedAt ? new Intl.DateTimeFormat("en", { day: "numeric", month: "long", year: "numeric" }).format(new Date(item.publishedAt)) : "Recently published"}</span>
             </div>
           </header>
