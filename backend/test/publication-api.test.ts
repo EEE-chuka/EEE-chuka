@@ -125,6 +125,16 @@ test("publication API enforces draft privacy, ownership, review and publication 
   });
   assert.equal(outsiderEdit.response.status, 403);
 
+  const invalidPdfForm = new FormData();
+  invalidPdfForm.append("type", "PDF_READING_COPY");
+  invalidPdfForm.append("file", new Blob(["this is not a PDF"], { type: "application/pdf" }), "spoofed.pdf");
+  const invalidPdfResponse = await fetch(`${baseUrl}/api/publication/articles/${articleId}/assets`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${contributorToken}` },
+    body: invalidPdfForm,
+  });
+  assert.equal(invalidPdfResponse.status, 400, "MIME type alone must not bypass PDF signature validation");
+
   const contributorPublish = await request(`/api/publication/articles/${articleId}/publish`, contributorToken, { method: "POST" });
   assert.equal(contributorPublish.response.status, 403);
 
