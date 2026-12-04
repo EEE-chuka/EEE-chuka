@@ -21,7 +21,7 @@ export default async function CallForPapersDetailPage({ params }: PageProps) {
   const call = await getPublishedCallForPapers(slug);
   if (!call) notFound();
   const deadline = new Date(call.submissionDeadline);
-  const expired = deadline.getTime() < Date.now();
+  const expired = !call.isOpen;
 
   return (
     <>
