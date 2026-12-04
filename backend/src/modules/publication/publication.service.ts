@@ -465,6 +465,7 @@ export async function createArticle(input: any, actor: Actor) {
       content: input.content,
       plainText: plainText!,
       category: input.category.trim(),
+      format: input.format || "ARTICLE",
       tags: Array.isArray(input.tags) ? input.tags.map((tag: string) => tag.trim()) : [],
       coverImageUrl: input.coverImageUrl || null,
       coverImagePublicId: input.coverImagePublicId || null,
