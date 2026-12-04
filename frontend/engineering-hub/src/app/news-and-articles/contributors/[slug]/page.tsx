@@ -35,7 +35,7 @@ export default async function ContributorProfilePage({ params }: PageProps) {
             <Link href="/news-and-articles" className="inline-flex items-center gap-2 text-xs font-semibold text-indigo-200 hover:text-white"><ArrowLeft size={14} /> News & Articles</Link>
             <div className="mt-8 flex flex-col gap-5 sm:flex-row sm:items-center">
               {contributor.avatarUrl ? (
-                <img src={contributor.avatarUrl} alt="" className="h-20 w-20 rounded-2xl object-cover" />
+                <div role="img" aria-label={contributor.displayName} className="h-20 w-20 rounded-2xl bg-cover bg-center" style={{ backgroundImage: `url("${contributor.avatarUrl}")` }} />
               ) : (
                 <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-white/10 text-indigo-200"><UserRound size={34} /></div>
               )}
