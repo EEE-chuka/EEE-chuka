@@ -1,12 +1,14 @@
 -- Publication and editorial workflow. Existing NewsArticle rows and public routes are preserved.
 CREATE TYPE "PublicationRole" AS ENUM ('CONTRIBUTOR', 'EDITOR', 'SECTION_EDITOR');
 CREATE TYPE "ArticleStatus" AS ENUM ('DRAFT', 'SUBMITTED', 'IN_REVIEW', 'CHANGES_REQUESTED', 'APPROVED', 'PUBLISHED', 'REJECTED', 'ARCHIVED');
-CREATE TYPE "SubmissionEntityType" AS ENUM ('NEWS', 'ARTICLE');
+CREATE TYPE "SubmissionEntityType" AS ENUM ('NEWS', 'ARTICLE', 'NEWSLETTER', 'CALL_FOR_PAPERS');
+CREATE TYPE "ArticleFormat" AS ENUM ('ARTICLE', 'CONTRIBUTOR_COLUMN');
 CREATE TYPE "SubmissionStatus" AS ENUM ('PENDING', 'IN_REVIEW', 'CHANGES_REQUESTED', 'APPROVED', 'REJECTED', 'WITHDRAWN');
 CREATE TYPE "EditorialDecision" AS ENUM ('COMMENT', 'REQUEST_CHANGES', 'APPROVE', 'REJECT');
 CREATE TYPE "PublicationAssetType" AS ENUM ('MANUSCRIPT', 'SUPPORTING_DOCUMENT', 'PDF_READING_COPY');
 
 ALTER TABLE "NewsArticle" ADD COLUMN "contributorProfileId" TEXT;
+ALTER TABLE "Article" ADD COLUMN "format" "ArticleFormat" NOT NULL DEFAULT 'ARTICLE';
 
 CREATE TABLE "ContributorProfile" (
   "id" TEXT NOT NULL,
@@ -77,6 +79,57 @@ CREATE TABLE "Article" (
   CONSTRAINT "Article_pkey" PRIMARY KEY ("id")
 );
 
+
+CREATE TABLE "NewsletterIssue" (
+  "id" TEXT NOT NULL,
+  "title" TEXT NOT NULL,
+  "slug" TEXT NOT NULL,
+  "summary" TEXT NOT NULL,
+  "content" JSONB NOT NULL,
+  "plainText" TEXT NOT NULL,
+  "category" TEXT NOT NULL,
+  "issueNumber" INTEGER,
+  "issueDate" TIMESTAMP(3),
+  "pdfUrl" TEXT,
+  "status" "ArticleStatus" NOT NULL DEFAULT 'DRAFT',
+  "publishedAt" TIMESTAMP(3),
+  "createdById" TEXT NOT NULL,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
+  CONSTRAINT "NewsletterIssue_pkey" PRIMARY KEY ("id")
+);
+
+CREATE TABLE "CallForPapers" (
+  "id" TEXT NOT NULL,
+  "title" TEXT NOT NULL,
+  "slug" TEXT NOT NULL,
+  "summary" TEXT NOT NULL,
+  "scope" TEXT NOT NULL,
+  "submissionGuidelines" TEXT NOT NULL,
+  "organizer" TEXT NOT NULL,
+  "category" TEXT NOT NULL,
+  "submissionDeadline" TIMESTAMP(3) NOT NULL,
+  "submissionUrl" TEXT,
+  "submissionEmail" TEXT,
+  "tags" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+  "status" "ArticleStatus" NOT NULL DEFAULT 'DRAFT',
+  "publishedAt" TIMESTAMP(3),
+  "createdById" TEXT NOT NULL,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
+  CONSTRAINT "CallForPapers_pkey" PRIMARY KEY ("id")
+);
+
+CREATE UNIQUE INDEX "NewsletterIssue_slug_key" ON "NewsletterIssue"("slug");
+CREATE INDEX "NewsletterIssue_status_publishedAt_idx" ON "NewsletterIssue"("status", "publishedAt");
+CREATE INDEX "NewsletterIssue_category_status_idx" ON "NewsletterIssue"("category", "status");
+CREATE INDEX "NewsletterIssue_issueDate_idx" ON "NewsletterIssue"("issueDate");
+CREATE UNIQUE INDEX "CallForPapers_slug_key" ON "CallForPapers"("slug");
+CREATE INDEX "CallForPapers_status_submissionDeadline_idx" ON "CallForPapers"("status", "submissionDeadline");
+CREATE INDEX "CallForPapers_category_status_idx" ON "CallForPapers"("category", "status");
+
+ALTER TABLE "NewsletterIssue" ADD CONSTRAINT "NewsletterIssue_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "CallForPapers" ADD CONSTRAINT "CallForPapers_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 CREATE TABLE "ArticleTopic" (
   "articleId" TEXT NOT NULL,
   "topicId" TEXT NOT NULL,
