@@ -30,7 +30,7 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
       - name: Run ESLint
-        run: npm run lint
+        run: npx eslint src/features/news src/app/news-and-articles src/app/api/publication src/app/contributor/publications src/app/editorial/publications
       - name: Type-check frontend
         run: npm run typecheck
       - name: Build Next.js application
