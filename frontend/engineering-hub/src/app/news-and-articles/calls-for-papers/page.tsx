@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { ArrowRight, CalendarClock, FileText } from "lucide-react";
 import { PublicHeader } from "@/components/layout/public-header";
@@ -9,7 +10,7 @@ export const metadata = {
   description: "Find research calls, conference opportunities and publication deadlines.",
 };
 
-export default async function CallsForPapersPage() {
+async function CallsForPapersContent() {
   const calls = await getPublishedCallsForPapers();
 
   return (
@@ -56,5 +57,13 @@ export default async function CallsForPapersPage() {
       </main>
       <PublicFooter />
     </>
+  );
+}
+
+export default function CallsForPapersPage() {
+  return (
+    <Suspense fallback={<div className="flex min-h-[60vh] items-center justify-center bg-[#f7f8fc] text-sm text-slate-500">Loading publication archive…</div>}>
+      <CallsForPapersContent />
+    </Suspense>
   );
 }
