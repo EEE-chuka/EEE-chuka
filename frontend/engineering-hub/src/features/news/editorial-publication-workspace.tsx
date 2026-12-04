@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { CheckCircle2, Loader2, RefreshCw, Send, ShieldCheck, XCircle } from "lucide-react";
 
 type Submission = {
@@ -42,6 +42,7 @@ export function EditorialPublicationWorkspace() {
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [externalProfile, setExternalProfile] = useState<{ id: string; slug: string } | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -61,6 +62,31 @@ export function EditorialPublicationWorkspace() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void refresh();
   }, [refresh]);
+
+  async function createExternalContributor(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    setError("");
+    setMessage("");
+    try {
+      const profile = await apiRequest("contributors", {
+        method: "POST",
+        body: JSON.stringify({
+          displayName: form.get("displayName"),
+          email: form.get("email"),
+          bio: form.get("bio"),
+          websiteUrl: form.get("websiteUrl"),
+          expertise: String(form.get("expertise") || "").split(",").map((item) => item.trim()).filter(Boolean),
+        }),
+      });
+      setExternalProfile({ id: profile.id, slug: profile.slug });
+      setMessage("External contributor profile created. Copy its ID into the author profile field when creating their publication.");
+      formElement.reset();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to create external contributor profile.");
+    }
+  }
 
   async function review(submission: Submission, decision: "COMMENT" | "REQUEST_CHANGES" | "APPROVE" | "REJECT") {
     const comment = comments[submission.id]?.trim() || "";
@@ -113,6 +139,21 @@ export function EditorialPublicationWorkspace() {
         </div>
 
         {message && <p role="status" className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{message}</p>}
+        <details className="mt-7 rounded-2xl border border-slate-200 bg-white p-5">
+          <summary className="cursor-pointer text-sm font-semibold text-slate-900">Create an external contributor profile</summary>
+          <p className="mt-2 text-xs leading-5 text-slate-500">For invited authors who do not yet have an Engineering Hub account. Editors can assign this profile to a News or Article draft.</p>
+          <form onSubmit={createExternalContributor} className="mt-4 grid gap-3 sm:grid-cols-2">
+            <input name="displayName" required minLength={2} maxLength={100} placeholder="Contributor display name" className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm" />
+            <input name="email" type="email" placeholder="Email (optional)" className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm" />
+            <input name="websiteUrl" type="url" placeholder="Website URL (optional)" className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm" />
+            <input name="expertise" placeholder="Expertise, comma separated" className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm" />
+            <textarea name="bio" rows={2} placeholder="Short biography" className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm sm:col-span-2" />
+            <button type="submit" className="w-fit rounded-lg bg-indigo-900 px-4 py-2.5 text-xs font-semibold text-white hover:bg-indigo-800">Create contributor profile</button>
+          </form>
+          {externalProfile && <p className="mt-3 break-all rounded-lg bg-indigo-50 p-3 text-xs text-indigo-900">Profile ID: {externalProfile.id} · Public slug: {externalProfile.slug}</p>}
+        </details>
+
+
         {error && <p role="alert" className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
         {loading ? (
