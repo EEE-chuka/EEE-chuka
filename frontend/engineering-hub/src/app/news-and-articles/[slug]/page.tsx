@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CalendarDays, Clock3, UserRound } from "lucide-react";
+import { ArrowLeft, CalendarDays, UserRound } from "lucide-react";
 import { PublicHeader } from "@/components/layout/public-header";
 import { PublicFooter } from "@/components/layout/public-footer";
 import { getPublishedNewsArticle } from "@/features/news/news.data";
@@ -42,7 +42,6 @@ export default async function NewsArticleRoute({ params }: PageProps) {
             <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3 border-y border-slate-200 py-4 text-xs text-slate-500">
               <span className="inline-flex items-center gap-2"><UserRound size={15} /> {article.authorName || "Engineering Hub Editorial"}</span>
               <span className="inline-flex items-center gap-2"><CalendarDays size={15} /> {article.publishedAt ? new Intl.DateTimeFormat("en", { day: "numeric", month: "long", year: "numeric" }).format(new Date(article.publishedAt)) : "Recently published"}</span>
-              <span className="inline-flex items-center gap-2"><Clock3 size={15} /> Engineering Hub</span>
             </div>
           </header>
           {article.coverImageUrl && (
