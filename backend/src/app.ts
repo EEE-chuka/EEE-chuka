@@ -20,6 +20,7 @@ import superAdminDashboardRoutes from "./modules/super-admin/dashboard.routes";
 import classAssistantRoutes from "./modules/auth/class-assistant.routes";
 import auditLogRoutes from "./modules/audit-logs/audit-logs.routes";
 import contentRoutes from "./modules/content/content.routes";
+import publicationRoutes from "./modules/publication/publication.routes";
 
 
 
@@ -96,6 +97,7 @@ app.use("/api/super-admin/dashboard", superAdminDashboardRoutes);
 app.use("/api/classes", classAssistantRoutes);
 app.use("/api/audit-logs", auditLogRoutes);
 app.use("/api/content", contentRoutes);
+app.use("/api/publication", publicationRoutes);
 // -------------------------
 // 404
 // -------------------------
