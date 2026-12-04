@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { FileText, Loader2, Newspaper, Plus, RefreshCw, Send } from "lucide-react";
+import { FileText, Loader2, Newspaper, Plus, RefreshCw, Send, Pencil, X } from "lucide-react";
+import type { PublicationRichTextNode } from "./types/publication.types";
 
 type PublicationTab = "ARTICLE" | "NEWS" | "NEWSLETTER" | "CALL_FOR_PAPERS";
 type WorkspaceRecord = {
@@ -13,6 +14,19 @@ type WorkspaceRecord = {
   updatedAt?: string;
   excerpt?: string;
   summary?: string;
+  category?: string;
+  body?: string;
+  content?: PublicationRichTextNode;
+  tags?: string[];
+  format?: "ARTICLE" | "CONTRIBUTOR_COLUMN";
+  issueNumber?: number | null;
+  issueDate?: string | null;
+  scope?: string;
+  submissionGuidelines?: string;
+  organizer?: string;
+  submissionDeadline?: string;
+  submissionUrl?: string | null;
+  submissionEmail?: string | null;
 };
 type WorkspaceState = {
   articles: WorkspaceRecord[];
@@ -62,6 +76,13 @@ async function apiRequest(path: string, init?: RequestInit) {
   return payload.data;
 }
 
+function documentToText(node?: PublicationRichTextNode): string {
+  if (!node) return "";
+  if (node.type === "text") return node.text ?? "";
+  const children = node.content?.map((child) => documentToText(child)) ?? [];
+  return children.join(node.type === "doc" ? "\n\n" : "");
+}
+
 function statusOf(item: WorkspaceRecord) {
   return item.status || item.publicationStatus || "DRAFT";
 }
@@ -73,6 +94,7 @@ export function PublicationWorkspace() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [editing, setEditing] = useState<{ tab: PublicationTab; item: WorkspaceRecord } | null>(null);
 
   const loadWorkspace = useCallback(async () => {
     setLoading(true);
@@ -171,6 +193,63 @@ export function PublicationWorkspace() {
       await loadWorkspace();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to save this draft.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function openEdit(tab: PublicationTab, item: WorkspaceRecord) {
+    setEditing({ tab, item });
+    setError("");
+    setMessage("");
+  }
+
+  async function handleUpdate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editing || saving) return;
+    const form = new FormData(event.currentTarget);
+    const text = String(form.get("body") || "");
+    const tags = String(form.get("tags") || "").split(",").map((tag) => tag.trim()).filter(Boolean);
+    const title = String(form.get("title") || "");
+    const category = String(form.get("category") || "");
+    let endpoint = "";
+    let payload: Record<string, unknown> = { title, category };
+
+    if (editing.tab === "ARTICLE") {
+      endpoint = `articles/${editing.item.id}`;
+      payload = { ...payload, excerpt: form.get("excerpt"), format: form.get("format"), content: toRichTextDocument(text), tags };
+    } else if (editing.tab === "NEWS") {
+      endpoint = `news/${editing.item.id}`;
+      payload = { ...payload, excerpt: form.get("excerpt"), body: text, tags };
+    } else if (editing.tab === "NEWSLETTER") {
+      endpoint = `newsletters/${editing.item.id}`;
+      payload = { ...payload, summary: form.get("summary"), content: toRichTextDocument(text), issueNumber: form.get("issueNumber") || null, issueDate: form.get("issueDate") || null };
+    } else {
+      endpoint = `calls-for-papers/${editing.item.id}`;
+      const deadline = String(form.get("submissionDeadline") || "");
+      payload = {
+        ...payload,
+        summary: form.get("summary"),
+        scope: form.get("scope"),
+        submissionGuidelines: form.get("submissionGuidelines"),
+        organizer: form.get("organizer"),
+        submissionDeadline: deadline ? new Date(deadline).toISOString() : undefined,
+        submissionUrl: form.get("submissionUrl"),
+        submissionEmail: form.get("submissionEmail"),
+        tags,
+      };
+    }
+
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      await apiRequest(endpoint, { method: "PATCH", body: JSON.stringify(payload) });
+      setEditing(null);
+      setMessage("Draft changes saved.");
+      await loadWorkspace();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to update this draft.");
     } finally {
       setSaving(false);
     }
@@ -282,6 +361,22 @@ export function PublicationWorkspace() {
                 return <button key={tab.value} type="button" onClick={() => setActiveTab(tab.value)} className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold ${activeTab === tab.value ? "bg-indigo-50 text-indigo-800" : "text-slate-500 hover:bg-slate-50"}`}>{tab.label} ({count})</button>;
               })}
             </div>
+            {editing && editing.tab === activeTab && (
+              <form onSubmit={handleUpdate} className="mt-5 space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/50 p-4">
+                <div className="flex items-center justify-between"><h3 className="text-sm font-bold text-slate-900">Edit draft</h3><button type="button" onClick={() => setEditing(null)} aria-label="Close editor" className="rounded-lg p-1.5 text-slate-500 hover:bg-white"><X size={15} /></button></div>
+                <input name="title" required minLength={5} maxLength={180} defaultValue={editing.item.title} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Title" />
+                <input name="category" required defaultValue={editing.item.category || ""} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Category" />
+                {(editing.tab === "ARTICLE" || editing.tab === "NEWS") && <textarea name="excerpt" required minLength={20} maxLength={500} defaultValue={editing.item.excerpt || ""} rows={2} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Excerpt" />}
+                {(editing.tab === "NEWSLETTER" || editing.tab === "CALL_FOR_PAPERS") && <textarea name="summary" required minLength={20} maxLength={500} defaultValue={editing.item.summary || ""} rows={2} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Summary" />}
+                {editing.tab === "ARTICLE" && <select name="format" defaultValue={editing.item.format || "ARTICLE"} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ARTICLE">Article</option><option value="CONTRIBUTOR_COLUMN">Contributor column</option></select>}
+                {(editing.tab === "ARTICLE" || editing.tab === "NEWS" || editing.tab === "NEWSLETTER") && <textarea name="body" required defaultValue={editing.tab === "NEWS" ? editing.item.body || "" : documentToText(editing.item.content)} rows={7} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm leading-6" aria-label="Publication body" />}
+                {(editing.tab === "ARTICLE" || editing.tab === "NEWS") && <input name="tags" defaultValue={(editing.item.tags || []).join(", ")} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Tags" />}
+                {editing.tab === "NEWSLETTER" && <div className="grid gap-3 sm:grid-cols-2"><input name="issueNumber" type="number" min="1" defaultValue={editing.item.issueNumber || ""} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Issue number" /><input name="issueDate" type="date" defaultValue={editing.item.issueDate?.slice(0, 10) || ""} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Issue date" /></div>}
+                {editing.tab === "CALL_FOR_PAPERS" && <div className="space-y-3"><input name="organizer" required defaultValue={editing.item.organizer || ""} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Organizer" /><textarea name="scope" required defaultValue={editing.item.scope || ""} rows={2} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Scope" /><textarea name="submissionGuidelines" required defaultValue={editing.item.submissionGuidelines || ""} rows={2} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Submission guidelines" /><input name="submissionDeadline" type="datetime-local" required defaultValue={editing.item.submissionDeadline ? new Date(editing.item.submissionDeadline).toISOString().slice(0, 16) : ""} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Submission deadline" /><div className="grid gap-3 sm:grid-cols-2"><input name="submissionUrl" type="url" defaultValue={editing.item.submissionUrl || ""} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Submission URL" /><input name="submissionEmail" type="email" defaultValue={editing.item.submissionEmail || ""} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Submission email" /></div><input name="tags" defaultValue={(editing.item.tags || []).join(", ")} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Tags" /></div>}
+                <div className="flex gap-2"><button type="submit" disabled={saving} className="rounded-lg bg-indigo-900 px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-60">{saving ? "Saving…" : "Save changes"}</button><button type="button" onClick={() => setEditing(null)} className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-600">Cancel</button></div>
+              </form>
+            )}
+
             {loading ? (
               <div className="flex items-center gap-2 py-12 text-sm text-slate-500"><Loader2 size={16} className="animate-spin" /> Loading your workspace…</div>
             ) : currentItems.length ? (
@@ -295,7 +390,7 @@ export function PublicationWorkspace() {
                         <div><h3 className="font-semibold text-slate-900">{item.title}</h3><p className="mt-1 line-clamp-2 text-xs leading-5 text-slate-500">{item.excerpt || item.summary || item.slug}</p></div>
                         <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${status === "PUBLISHED" ? "bg-emerald-50 text-emerald-800" : status === "CHANGES_REQUESTED" ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-600"}`}>{status.replaceAll("_", " ")}</span>
                       </div>
-                      {editable && <button type="button" onClick={() => void submitForReview(activeTab, item.id)} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-indigo-900 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-800"><Send size={13} /> Submit for review</button>}
+                      {editable && <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => openEdit(activeTab, item)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"><Pencil size={13} /> Edit draft</button><button type="button" onClick={() => void submitForReview(activeTab, item.id)} className="inline-flex items-center gap-2 rounded-lg bg-indigo-900 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-800"><Send size={13} /> Submit for review</button></div>}
                     </div>
                   );
                 })}
