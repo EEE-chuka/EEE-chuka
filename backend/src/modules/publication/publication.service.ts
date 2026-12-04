@@ -538,7 +538,7 @@ export async function submitArticle(id: string, input: any, actor: Actor) {
 export async function listEditorialSubmissions(actor: Actor) {
   const roles = await requireEditor(actor);
   const submissions = await prisma.editorialSubmission.findMany({
-    where: { status: { in: ["PENDING", "IN_REVIEW"] } },
+    where: { status: { in: ["PENDING", "IN_REVIEW", "APPROVED"] } },
     include: {
       submittedBy: { select: { id: true, name: true, email: true } },
       assignedEditor: { select: { id: true, name: true } },
