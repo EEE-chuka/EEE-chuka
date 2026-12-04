@@ -12,6 +12,7 @@ router.get("/articles/:slug", asyncHandler(controller.article));
 router.get("/contributors/:slug", asyncHandler(controller.contributor));
 router.get("/topics", asyncHandler(controller.topics));
 router.get("/series", asyncHandler(controller.series));
+router.get("/series/:slug", asyncHandler(controller.publicSeries));
 
 // Authenticated contributor workspace.
 router.get("/workspace/articles", authMiddleware, asyncHandler(controller.workspaceArticles));
@@ -23,7 +24,11 @@ router.patch("/news/:id", authMiddleware, asyncHandler(controller.updateNewsDraf
 router.post("/news/:id/submit", authMiddleware, asyncHandler(controller.submitNews));
 router.patch("/articles/:id", authMiddleware, asyncHandler(controller.updateArticle));
 router.post("/articles/:id/submit", authMiddleware, asyncHandler(controller.submitArticle));
+router.get("/articles/:id/revisions", authMiddleware, asyncHandler(controller.articleRevisions));
+router.get("/articles/:id/assets", authMiddleware, asyncHandler(controller.articleAssets));
 router.post("/articles/:id/assets", authMiddleware, publicationUpload.single("file"), asyncHandler(controller.uploadAsset));
+router.delete("/articles/:id/assets/:assetId", authMiddleware, asyncHandler(controller.deleteArticleAsset));
+router.get("/news/:id/revisions", authMiddleware, asyncHandler(controller.newsRevisions));
 
 // Editorial workspace.
 router.get("/editorial/submissions", authMiddleware, asyncHandler(controller.editorialSubmissions));
