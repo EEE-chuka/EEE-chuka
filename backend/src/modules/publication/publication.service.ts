@@ -180,8 +180,8 @@ export async function listWorkspaceArticles(actor: Actor) {
   return prisma.article.findMany({
     where: { createdById: actor.id },
     orderBy: { updatedAt: "desc" },
-    include: { submissions: false },
-  } as any);
+    include: { authorProfile: { select: { displayName: true, slug: true } }, series: { select: { title: true, slug: true } } },
+  });
 }
 
 export async function createArticle(input: any, actor: Actor) {
