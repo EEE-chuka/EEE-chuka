@@ -107,10 +107,10 @@ function CollectionCard({
   );
 }
 
-export function NewsAndArticlesPage({ articles }: { articles: EditorialFeedItem[] }) {
+export function NewsAndArticlesPage({ articles, initialFormat = "all" }: { articles: EditorialFeedItem[]; initialFormat?: string }) {
   const [activeCategory, setActiveCategory] = useState("all");
   const [query, setQuery] = useState("");
-  const [activeFormat, setActiveFormat] = useState("all");
+  const [activeFormat, setActiveFormat] = useState(initialFormat);
 
   const categories = useMemo(() => {
     const available = new Set(articles.map((article) => article.category).filter(Boolean));
@@ -265,10 +265,10 @@ export function NewsAndArticlesPage({ articles }: { articles: EditorialFeedItem[
             <p className="mt-4 text-sm leading-7 text-slate-600">We are shaping a publication space for deeper technical writing, recurring voices and research opportunities—not just announcements.</p>
           </div>
           <div className="mt-9 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            <CollectionCard icon={BookOpen} href="#latest" eyebrow="Long-form" title="Articles & insights" description="Technical explainers, research stories, professional perspectives and student contributions." />
+            <CollectionCard icon={BookOpen} href="/news-and-articles?format=ARTICLE" eyebrow="Long-form" title="Articles & insights" description="Technical explainers, research stories, professional perspectives and student contributions." />
             <CollectionCard icon={Mail} href="/news-and-articles/newsletters" eyebrow="Recurring editions" title="Engineering newsletters" description="Weekly digests and curated editions, with a permanent archive of every issue." />
             <CollectionCard icon={FileText} href="/news-and-articles/calls-for-papers" eyebrow="Research calls" title="Calls for papers" description="Conferences, journals and research opportunities with clear themes and deadlines." />
-            <CollectionCard icon={UserRound} href="#latest" eyebrow="People & ideas" title="Contributor columns" description="Personal series and recurring columns from engineers, lecturers, students and invited voices." />
+            <CollectionCard icon={UserRound} href="/news-and-articles?format=CONTRIBUTOR_COLUMN" eyebrow="People & ideas" title="Contributor columns" description="Personal series and recurring columns from engineers, lecturers, students and invited voices." />
           </div>
         </div>
       </section>
@@ -278,11 +278,12 @@ export function NewsAndArticlesPage({ articles }: { articles: EditorialFeedItem[
           <div className="max-w-2xl">
             <p className="text-xs font-bold uppercase tracking-[.2em] text-indigo-800">Have something worth sharing?</p>
             <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-950">Engineering knowledge grows when it is shared.</h2>
-            <p className="mt-2 text-sm leading-6 text-slate-600">We welcome thoughtful contributions from the engineering community. Contributor submissions will be introduced as the editorial workspace comes online.</p>
+            <p className="mt-2 text-sm leading-6 text-slate-600">We welcome thoughtful contributions from the engineering community. Submit articles, contributor columns, newsletter issues and research calls for editorial review.</p>
           </div>
           <Link href="/contributor/publications" className="inline-flex shrink-0 items-center gap-2 self-start rounded-xl border border-indigo-200 bg-white px-4 py-3 text-xs font-semibold text-indigo-900 transition hover:bg-indigo-50 sm:self-center">
             Open contributor workspace <Sparkles size={14} />
           </Link>
+          <Link href="/editorial/publications" className="inline-flex shrink-0 items-center gap-2 self-start text-xs font-semibold text-indigo-900 underline underline-offset-4 hover:text-indigo-700 sm:self-center">Editorial team workspace</Link>
         </div>
       </section>
     </main>
