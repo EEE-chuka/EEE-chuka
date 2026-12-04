@@ -486,6 +486,51 @@ export async function createSeries(input: any, actor: Actor) {
   return prisma.publicationSeries.create({ data: { title, slug: `${slugify(input.slug || title)}-${randomUUID().slice(0, 6)}`, description: input.description ? String(input.description).trim() : null, coverImageUrl: input.coverImageUrl || null, createdById: actor.id } });
 }
 
+
+export async function getPublicSeries(slug: string) {
+  const series = await prisma.publicationSeries.findFirst({
+    where: { slug, articles: { some: { status: "PUBLISHED" } } },
+    include: { articles: { where: { status: "PUBLISHED" }, orderBy: { publishedAt: "desc" }, select: { id: true, title: true, slug: true, excerpt: true, category: true, publishedAt: true, coverImageUrl: true, authorProfile: { select: { displayName: true, slug: true } } } } },
+  });
+  if (!series) throw new AppError("Publication series not found.", 404, "SERIES_NOT_FOUND");
+  return series;
+}
+
+export async function listArticleRevisions(id: string, actor: Actor) {
+  const article = await prisma.article.findUnique({ where: { id }, select: { id: true, createdById: true, category: true } });
+  if (!article) throw new AppError("Article not found.", 404, "ARTICLE_NOT_FOUND");
+  if (!canEdit(article, actor)) await requireEditor(actor, article.category);
+  return prisma.articleRevision.findMany({ where: { articleId: id }, orderBy: { version: "desc" }, include: { createdBy: { select: { id: true, name: true } } } });
+}
+
+export async function listNewsRevisions(id: string, actor: Actor) {
+  const news = await prisma.newsArticle.findUnique({ where: { id }, select: { id: true, createdById: true, category: true } });
+  if (!news) throw new AppError("News article not found.", 404, "ARTICLE_NOT_FOUND");
+  if (!canEdit(news, actor)) await requireEditor(actor, news.category);
+  return prisma.newsArticleRevision.findMany({ where: { newsArticleId: id }, orderBy: { version: "desc" }, include: { createdBy: { select: { id: true, name: true } } } });
+}
+
+export async function listArticleAssets(id: string, actor: Actor) {
+  const article = await prisma.article.findUnique({ where: { id }, select: { id: true, createdById: true, category: true } });
+  if (!article) throw new AppError("Article not found.", 404, "ARTICLE_NOT_FOUND");
+  if (!canEdit(article, actor)) await requireEditor(actor, article.category);
+  return prisma.publicationAsset.findMany({ where: { articleId: id }, orderBy: { createdAt: "desc" } });
+}
+
+export async function deleteArticleAsset(id: string, assetId: string, actor: Actor) {
+  const article = await prisma.article.findUnique({ where: { id }, select: { id: true, createdById: true, status: true } });
+  if (!article) throw new AppError("Article not found.", 404, "ARTICLE_NOT_FOUND");
+  if (!canEdit(article, actor)) throw new AppError("You can only manage files attached to your own articles.", 403, "ARTICLE_OWNERSHIP_REQUIRED");
+  if (!["DRAFT", "CHANGES_REQUESTED"].includes(article.status)) throw new AppError("Files cannot be removed after submission.", 409, "ARTICLE_NOT_EDITABLE");
+  const asset = await prisma.publicationAsset.findFirst({ where: { id: assetId, articleId: id } });
+  if (!asset) throw new AppError("Publication asset not found.", 404, "PUBLICATION_ASSET_NOT_FOUND");
+  const removed = await cloudinary.uploader.destroy(asset.publicId, { resource_type: "raw", type: "upload" });
+  if (removed.result !== "ok" && removed.result !== "not found") throw new AppError("Could not remove the original file from storage.", 502, "PUBLICATION_ASSET_DELETE_FAILED");
+  await prisma.publicationAsset.delete({ where: { id: asset.id } });
+  await audit(actor.id, "PUBLICATION_ASSET_DELETED", id, "Removed an original publication file.", { assetId });
+  return { message: "Publication file removed." };
+}
+
 export async function grantPublicationRole(input: any, actor: Actor) {
   if (!isAdmin(actor)) throw new AppError("Only platform administrators can grant publication roles.", 403, "FORBIDDEN");
   if (!input.userId || !["CONTRIBUTOR", "EDITOR", "SECTION_EDITOR"].includes(input.role)) throw new AppError("A valid user and publication role are required.", 400, "INVALID_PUBLICATION_ROLE");
@@ -501,10 +546,15 @@ export async function uploadArticleAsset(id: string, input: any, actor: Actor, f
   if (!canEdit(article, actor)) throw new AppError("You can only upload files to your own article drafts.", 403, "ARTICLE_OWNERSHIP_REQUIRED");
   if (!["DRAFT", "CHANGES_REQUESTED"].includes(article.status)) throw new AppError("Files can only be added while an article is editable.", 409, "ARTICLE_NOT_EDITABLE");
   const mime = file.mimetype;
-  const isPdf = mime === "application/pdf" && file.buffer.subarray(0, 5).toString("ascii") === "%PDF-";
-  const isDocx = mime === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" && file.buffer.subarray(0, 2).toString("hex") === "504b";
+  const originalName = file.originalname.toLowerCase();
+  const isPdf = mime === "application/pdf" && originalName.endsWith(".pdf") && file.buffer.subarray(0, 5).toString("ascii") === "%PDF-";
+  const isDocx = mime === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" && originalName.endsWith(".docx") && file.buffer.subarray(0, 2).toString("hex") === "504b";
   if (!isPdf && !isDocx) throw new AppError("The uploaded file does not match a supported PDF or DOCX format.", 400, "INVALID_PUBLICATION_FILE");
-  const type = ["MANUSCRIPT", "SUPPORTING_DOCUMENT", "PDF_READING_COPY"].includes(input.type) ? input.type : "SUPPORTING_DOCUMENT";
+  if (input.type !== undefined && !["MANUSCRIPT", "SUPPORTING_DOCUMENT", "PDF_READING_COPY"].includes(input.type)) {
+    throw new AppError("Invalid publication asset type.", 400, "INVALID_PUBLICATION_ASSET_TYPE");
+  }
+  const type = input.type || "SUPPORTING_DOCUMENT";
+  if (type === "PDF_READING_COPY" && !isPdf) throw new AppError("Only PDF files can be uploaded as browser reading copies.", 400, "INVALID_PUBLICATION_FILE");
   const uploaded = await new Promise<{ publicId: string; url: string }>((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream({ resource_type: "raw", folder: "engineering-hub/publications/originals", use_filename: true, unique_filename: true, overwrite: false }, (error, result) => {
       if (error || !result) return reject(new AppError("Publication file upload failed.", 502, "PUBLICATION_UPLOAD_FAILED"));
