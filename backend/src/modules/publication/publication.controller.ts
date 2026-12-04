@@ -1,0 +1,56 @@
+import { Request, Response } from "express";
+import type { AuthenticatedRequest } from "../auth/auth.types";
+import * as service from "./publication.service";
+import { getParam } from "../../utils/getParam";
+
+export async function articles(req: Request, res: Response) {
+  res.json({ success: true, data: await service.listPublicArticles(req.query) });
+}
+export async function article(req: Request, res: Response) {
+  res.json({ success: true, data: await service.getPublicArticle(getParam(req, "slug")) });
+}
+export async function workspaceArticles(req: AuthenticatedRequest, res: Response) {
+  res.json({ success: true, data: await service.listWorkspaceArticles(req.user!) });
+}
+export async function createArticle(req: AuthenticatedRequest, res: Response) {
+  res.status(201).json({ success: true, data: await service.createArticle(req.body, req.user!) });
+}
+export async function updateArticle(req: AuthenticatedRequest, res: Response) {
+  res.json({ success: true, data: await service.updateArticle(getParam(req, "id"), req.body, req.user!) });
+}
+export async function submitArticle(req: AuthenticatedRequest, res: Response) {
+  res.status(201).json({ success: true, data: await service.submitArticle(getParam(req, "id"), req.body, req.user!) });
+}
+export async function editorialSubmissions(req: AuthenticatedRequest, res: Response) {
+  res.json({ success: true, data: await service.listEditorialSubmissions(req.user!) });
+}
+export async function reviewSubmission(req: AuthenticatedRequest, res: Response) {
+  res.status(201).json({ success: true, data: await service.reviewSubmission(getParam(req, "id"), req.body, req.user!) });
+}
+export async function publishArticle(req: AuthenticatedRequest, res: Response) {
+  res.json({ success: true, data: await service.publishArticle(getParam(req, "id"), req.user!) });
+}
+export async function contributor(req: Request, res: Response) {
+  res.json({ success: true, data: await service.getContributor(getParam(req, "slug")) });
+}
+export async function updateContributorProfile(req: AuthenticatedRequest, res: Response) {
+  res.json({ success: true, data: await service.upsertContributorProfile(req.body, req.user!) });
+}
+export async function topics(_req: Request, res: Response) {
+  res.json({ success: true, data: await service.listTopics() });
+}
+export async function createTopic(req: AuthenticatedRequest, res: Response) {
+  res.status(201).json({ success: true, data: await service.createTopic(req.body, req.user!) });
+}
+export async function series(_req: Request, res: Response) {
+  res.json({ success: true, data: await service.listSeries() });
+}
+export async function createSeries(req: AuthenticatedRequest, res: Response) {
+  res.status(201).json({ success: true, data: await service.createSeries(req.body, req.user!) });
+}
+export async function grantRole(req: AuthenticatedRequest, res: Response) {
+  res.status(201).json({ success: true, data: await service.grantPublicationRole(req.body, req.user!) });
+}
+export async function uploadAsset(req: AuthenticatedRequest, res: Response) {
+  res.status(201).json({ success: true, data: await service.uploadArticleAsset(getParam(req, "id"), req.body, req.user!, req.file) });
+}
