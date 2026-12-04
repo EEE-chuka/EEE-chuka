@@ -141,6 +141,7 @@ export function PublicationWorkspace() {
         excerpt: form.get("excerpt"),
         category: form.get("category"),
         format: form.get("format"),
+        authorProfileId: form.get("authorProfileId") || undefined,
         content: toRichTextDocument(text),
         tags,
       };
@@ -150,6 +151,7 @@ export function PublicationWorkspace() {
         title: form.get("title"),
         excerpt: form.get("excerpt"),
         category: form.get("category"),
+        authorProfileId: form.get("authorProfileId") || undefined,
         body: text,
         tags,
       };
@@ -314,6 +316,8 @@ export function PublicationWorkspace() {
                 <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-700">Publication format</span><select name="format" className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm"><option value="ARTICLE">Article</option><option value="CONTRIBUTOR_COLUMN">Contributor column</option></select></label>
               )}
 
+              {(activeTab === "ARTICLE" || activeTab === "NEWS") && <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-700">Author profile ID (editorial use only)</span><input name="authorProfileId" className="w-full rounded-xl border border-slate-200 px-3.5 py-3 text-sm" placeholder="Leave blank to use your own contributor profile" /></label>}
+
               {activeTab === "ARTICLE" && (
                 <div className="grid gap-3 sm:grid-cols-[1fr_190px]">
                   <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-700">Original PDF or DOCX (optional)</span><input name="attachment" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-indigo-800" /></label>
@@ -362,7 +366,7 @@ export function PublicationWorkspace() {
               })}
             </div>
             {editing && editing.tab === activeTab && (
-              <form onSubmit={handleUpdate} className="mt-5 space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/50 p-4">
+              <form key={editing.item.id} onSubmit={handleUpdate} className="mt-5 space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/50 p-4">
                 <div className="flex items-center justify-between"><h3 className="text-sm font-bold text-slate-900">Edit draft</h3><button type="button" onClick={() => setEditing(null)} aria-label="Close editor" className="rounded-lg p-1.5 text-slate-500 hover:bg-white"><X size={15} /></button></div>
                 <input name="title" required minLength={5} maxLength={180} defaultValue={editing.item.title} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Title" />
                 <input name="category" required defaultValue={editing.item.category || ""} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Category" />
