@@ -2,6 +2,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { Server } from "node:http";
+import type { Express } from "express";
 
 if (!process.env.TEST_DATABASE_URL) {
   throw new Error("TEST_DATABASE_URL is required. Use a disposable PostgreSQL database; this suite deletes its test records.");
@@ -12,13 +13,10 @@ process.env.CLOUDINARY_CLOUD_NAME = process.env.CLOUDINARY_CLOUD_NAME || "public
 process.env.CLOUDINARY_API_KEY = process.env.CLOUDINARY_API_KEY || "publication-test-key";
 process.env.CLOUDINARY_API_SECRET = process.env.CLOUDINARY_API_SECRET || "publication-test-secret";
 
-const [{ default: app }, { prisma }, { generateToken }] = await Promise.all([
-  import("../src/app"),
-  import("../src/lib/prisma"),
-  import("../src/lib/jwt"),
-]);
-
-let server: Server;
+let app: Express;
+let prisma: typeof import("../src/lib/prisma").prisma;
+let generateToken: typeof import("../src/lib/jwt").generateToken;
+let server: Server | undefined;
 let baseUrl = "";
 let contributorId = "";
 let editorId = "";
@@ -55,6 +53,14 @@ const document = {
 };
 
 before(async () => {
+  const [appModule, prismaModule, jwtModule] = await Promise.all([
+    import("../src/app"),
+    import("../src/lib/prisma"),
+    import("../src/lib/jwt"),
+  ]);
+  app = appModule.default;
+  prisma = prismaModule.prisma;
+  generateToken = jwtModule.generateToken;
   await prisma.$connect();
   const [contributor, editor, outsider] = await Promise.all([
     prisma.user.create({ data: { name: "API Test Contributor", email: `contributor-${suffix}@example.test` } }),
