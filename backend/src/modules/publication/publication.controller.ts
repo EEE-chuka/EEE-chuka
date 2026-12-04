@@ -86,3 +86,7 @@ export async function articleAssets(req: AuthenticatedRequest, res: Response) {
 export async function deleteArticleAsset(req: AuthenticatedRequest, res: Response) {
   res.json({ success: true, data: await service.deleteArticleAsset(getParam(req, "id"), getParam(req, "assetId"), req.user!) });
 }
+
+export async function createExternalContributor(req: AuthenticatedRequest, res: Response) {
+  res.status(201).json({ success: true, data: await service.createExternalContributor(req.body, req.user!) });
+}
