@@ -15,8 +15,12 @@ router.get("/series", asyncHandler(controller.series));
 
 // Authenticated contributor workspace.
 router.get("/workspace/articles", authMiddleware, asyncHandler(controller.workspaceArticles));
+router.get("/workspace/news", authMiddleware, asyncHandler(controller.workspaceNews));
 router.put("/contributors/me", authMiddleware, asyncHandler(controller.updateContributorProfile));
 router.post("/articles", authMiddleware, asyncHandler(controller.createArticle));
+router.post("/news", authMiddleware, asyncHandler(controller.createNewsDraft));
+router.patch("/news/:id", authMiddleware, asyncHandler(controller.updateNewsDraft));
+router.post("/news/:id/submit", authMiddleware, asyncHandler(controller.submitNews));
 router.patch("/articles/:id", authMiddleware, asyncHandler(controller.updateArticle));
 router.post("/articles/:id/submit", authMiddleware, asyncHandler(controller.submitArticle));
 router.post("/articles/:id/assets", authMiddleware, publicationUpload.single("file"), asyncHandler(controller.uploadAsset));
@@ -24,6 +28,7 @@ router.post("/articles/:id/assets", authMiddleware, publicationUpload.single("fi
 // Editorial workspace.
 router.get("/editorial/submissions", authMiddleware, asyncHandler(controller.editorialSubmissions));
 router.post("/editorial/submissions/:id/reviews", authMiddleware, asyncHandler(controller.reviewSubmission));
+router.post("/editorial/submissions/:id/publish", authMiddleware, asyncHandler(controller.publishSubmission));
 router.post("/articles/:id/publish", authMiddleware, asyncHandler(controller.publishArticle));
 
 // Editorial configuration. Role grants remain restricted to platform administrators.
