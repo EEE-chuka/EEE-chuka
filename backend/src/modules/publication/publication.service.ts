@@ -83,6 +83,7 @@ function extractDocumentText(value: unknown): string {
   };
   visit(root, 0);
   const text = parts.join(" ").replace(/\s+/g, " ").trim();
+  if (text.length > 200000) throw new AppError("Article content exceeds the 200,000 character limit.", 400, "ARTICLE_CONTENT_TOO_LARGE");
   if (!text) throw new AppError("Article content cannot be empty.", 400, "ARTICLE_CONTENT_REQUIRED");
   return text;
 }
@@ -349,7 +350,7 @@ export async function submitArticle(id: string, input: any, actor: Actor) {
 export async function listEditorialSubmissions(actor: Actor) {
   const roles = await requireEditor(actor);
   const submissions = await prisma.editorialSubmission.findMany({
-    where: { status: { in: ["PENDING", "IN_REVIEW", "CHANGES_REQUESTED"] } },
+    where: { status: { in: ["PENDING", "IN_REVIEW"] } },
     include: {
       submittedBy: { select: { id: true, name: true, email: true } },
       assignedEditor: { select: { id: true, name: true } },
