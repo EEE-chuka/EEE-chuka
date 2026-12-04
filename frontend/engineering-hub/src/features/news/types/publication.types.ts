@@ -1,4 +1,4 @@
-import type { NewsArticle, NewsArticleSummary } from "./types/news.types";
+import type { NewsArticle, NewsArticleSummary } from "./news.types";
 
 export type PublicationArticleFormat = "ARTICLE" | "CONTRIBUTOR_COLUMN";
 
