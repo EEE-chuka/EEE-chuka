@@ -32,11 +32,18 @@ async function requireContributor(actor: Actor) {
 async function requireEditor(actor: Actor, category?: string) {
   const roles = await grants(actor);
   const permitted = roles.some((r) =>
-    (r.role === "EDITOR" && (!r.scopeCategory || !category || r.scopeCategory === category)) ||
-    (r.role === "SECTION_EDITOR" && (!r.scopeCategory || (category && r.scopeCategory === category))),
+    ["EDITOR", "SECTION_EDITOR"].includes(r.role) &&
+    (!category || !r.scopeCategory || r.scopeCategory === category),
   );
   if (!permitted) throw new AppError("You do not have editorial permission for this publication.", 403, "EDITORIAL_PERMISSION_REQUIRED");
   return roles;
+}
+
+async function requireGlobalEditor(actor: Actor) {
+  const roles = await grants(actor);
+  if (!roles.some((r) => r.role === "EDITOR" && !r.scopeCategory)) {
+    throw new AppError("A global editor permission is required for this operation.", 403, "GLOBAL_EDITOR_REQUIRED");
+  }
 }
 
 function extractDocumentText(value: unknown): string {
@@ -189,7 +196,15 @@ export async function createNewsDraft(input: any, actor: Actor) {
   if (!String(input.title || "").trim() || !String(input.excerpt || "").trim() || !String(input.body || "").trim() || !String(input.category || "").trim()) {
     throw new AppError("Title, excerpt, body and category are required.", 400, "ARTICLE_FIELDS_REQUIRED");
   }
-  const profile = await profileForUser(actor);
+  let profile;
+  if (input.authorProfileId) {
+    await requireEditor(actor, input.category);
+    const selectedProfile = await prisma.contributorProfile.findUnique({ where: { id: String(input.authorProfileId) } });
+    if (!selectedProfile) throw new AppError("Contributor profile not found.", 404, "CONTRIBUTOR_NOT_FOUND");
+    profile = selectedProfile;
+  } else {
+    profile = await profileForUser(actor);
+  }
   const news = await prisma.newsArticle.create({
     data: {
       title: input.title.trim(),
@@ -262,12 +277,14 @@ export async function listWorkspaceArticles(actor: Actor) {
 export async function createArticle(input: any, actor: Actor) {
   await requireContributor(actor);
   const plainText = validateArticleInput(input);
-  let profile = await profileForUser(actor);
-  if (input.authorProfileId && input.authorProfileId !== profile.id) {
+  let profile;
+  if (input.authorProfileId) {
     await requireEditor(actor, input.category);
     const selectedProfile = await prisma.contributorProfile.findUnique({ where: { id: String(input.authorProfileId) } });
     if (!selectedProfile) throw new AppError("Contributor profile not found.", 404, "CONTRIBUTOR_NOT_FOUND");
     profile = selectedProfile;
+  } else {
+    profile = await profileForUser(actor);
   }
   const slug = `${slugify(input.slug || input.title)}-${randomUUID().slice(0, 7)}`;
   const topicIds: string[] = Array.isArray(input.topicIds) ? input.topicIds.filter((id: unknown) => typeof id === "string") : [];
@@ -412,6 +429,7 @@ export async function publishSubmission(id: string, actor: Actor) {
   const submission = await prisma.editorialSubmission.findUnique({ where: { id } });
   if (!submission) throw new AppError("Editorial submission not found.", 404, "SUBMISSION_NOT_FOUND");
   if (submission.status !== "APPROVED") throw new AppError("A submission must be approved before publication.", 409, "SUBMISSION_NOT_APPROVED");
+  if (submission.assignedEditorId && submission.assignedEditorId !== actor.id && !isAdmin(actor)) throw new AppError("This submission is assigned to another editor.", 403, "SUBMISSION_ASSIGNED_TO_ANOTHER_EDITOR");
   if (submission.entityType === "ARTICLE") {
     const article = await prisma.article.findUnique({ where: { id: submission.entityId } });
     if (!article) throw new AppError("Article not found.", 404, "ARTICLE_NOT_FOUND");
@@ -429,13 +447,12 @@ export async function publishSubmission(id: string, actor: Actor) {
 }
 
 export async function publishArticle(id: string, actor: Actor) {
-  const article = await prisma.article.findUnique({ where: { id } });
-  if (!article) throw new AppError("Article not found.", 404, "ARTICLE_NOT_FOUND");
-  await requireEditor(actor, article.category);
-  if (article.status !== "APPROVED") throw new AppError("An article must be approved before publication.", 409, "ARTICLE_NOT_APPROVED");
-  const published = await prisma.article.update({ where: { id }, data: { status: "PUBLISHED", publishedAt: new Date() } });
-  await audit(actor.id, "ARTICLE_PUBLISHED", id, "Published an approved article.");
-  return published;
+  const submission = await prisma.editorialSubmission.findFirst({
+    where: { entityType: "ARTICLE", entityId: id, status: "APPROVED" },
+    orderBy: { submittedAt: "desc" },
+  });
+  if (!submission) throw new AppError("An approved editorial submission is required before publication.", 409, "ARTICLE_NOT_APPROVED");
+  return publishSubmission(submission.id, actor);
 }
 
 export async function upsertContributorProfile(input: any, actor: Actor) {
@@ -459,7 +476,7 @@ export async function upsertContributorProfile(input: any, actor: Actor) {
 }
 
 export async function createExternalContributor(input: any, actor: Actor) {
-  await requireEditor(actor);
+  await requireGlobalEditor(actor);
   const displayName = String(input.displayName || "").trim();
   if (displayName.length < 2 || displayName.length > 100) throw new AppError("Contributor display name must contain 2 to 100 characters.", 400, "INVALID_CONTRIBUTOR_NAME");
   const email = input.email ? String(input.email).trim().toLowerCase() : null;
@@ -492,7 +509,7 @@ export async function listTopics() {
 }
 
 export async function createTopic(input: any, actor: Actor) {
-  await requireEditor(actor);
+  await requireGlobalEditor(actor);
   const name = String(input.name || "").trim();
   if (name.length < 2 || name.length > 80) throw new AppError("Topic name must contain 2 to 80 characters.", 400, "INVALID_TOPIC_NAME");
   return prisma.publicationTopic.create({ data: { name, slug: slugify(input.slug || name), description: input.description ? String(input.description).trim() : null } });
@@ -507,7 +524,7 @@ export async function listSeries() {
 }
 
 export async function createSeries(input: any, actor: Actor) {
-  await requireEditor(actor);
+  await requireGlobalEditor(actor);
   const title = String(input.title || "").trim();
   if (title.length < 3 || title.length > 120) throw new AppError("Series title must contain 3 to 120 characters.", 400, "INVALID_SERIES_TITLE");
   return prisma.publicationSeries.create({ data: { title, slug: `${slugify(input.slug || title)}-${randomUUID().slice(0, 6)}`, description: input.description ? String(input.description).trim() : null, coverImageUrl: input.coverImageUrl || null, createdById: actor.id } });
