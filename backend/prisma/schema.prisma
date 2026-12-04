@@ -145,6 +145,13 @@ enum ArticleStatus {
 enum SubmissionEntityType {
   NEWS
   ARTICLE
+  NEWSLETTER
+  CALL_FOR_PAPERS
+}
+
+enum ArticleFormat {
+  ARTICLE
+  CONTRIBUTOR_COLUMN
 }
 
 enum SubmissionStatus {
@@ -288,6 +295,8 @@ model User {
   contributorProfile         ContributorProfile?
   createdPublicationSeries   PublicationSeries[] @relation("PublicationSeriesCreator")
   createdArticles            Article[] @relation("ArticleCreator")
+  createdNewsletterIssues    NewsletterIssue[] @relation("NewsletterIssueCreator")
+  createdCallsForPapers       CallForPapers[] @relation("CallForPapersCreator")
   submittedEditorialItems    EditorialSubmission[] @relation("SubmissionSubmitter")
   assignedEditorialItems     EditorialSubmission[] @relation("SubmissionAssignee")
   editorialReviews           EditorialReview[] @relation("EditorialReviewReviewer")
@@ -1147,6 +1156,7 @@ model Article {
   coverImageUrl      String?
   coverImagePublicId String?
   status             ArticleStatus @default(DRAFT)
+  format             ArticleFormat  @default(ARTICLE)
   publishedAt        DateTime?
   authorProfileId    String?
   authorProfile      ContributorProfile? @relation(fields: [authorProfileId], references: [id], onDelete: SetNull)
@@ -1165,6 +1175,53 @@ model Article {
   @@index([createdById, updatedAt])
   @@index([authorProfileId])
   @@index([seriesId])
+}
+
+model NewsletterIssue {
+  id          String        @id @default(cuid())
+  title       String
+  slug        String        @unique
+  summary     String
+  content     Json
+  plainText   String
+  category    String
+  issueNumber Int?
+  issueDate   DateTime?
+  pdfUrl      String?
+  status      ArticleStatus @default(DRAFT)
+  publishedAt DateTime?
+  createdById String
+  createdBy   User          @relation("NewsletterIssueCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([status, publishedAt])
+  @@index([category, status])
+  @@index([issueDate])
+}
+
+model CallForPapers {
+  id                  String        @id @default(cuid())
+  title               String
+  slug                String        @unique
+  summary             String
+  scope               String
+  submissionGuidelines String
+  organizer           String
+  category            String
+  submissionDeadline  DateTime
+  submissionUrl       String?
+  submissionEmail     String?
+  tags                String[]      @default([])
+  status              ArticleStatus @default(DRAFT)
+  publishedAt         DateTime?
+  createdById         String
+  createdBy           User          @relation("CallForPapersCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  @@index([status, submissionDeadline])
+  @@index([category, status])
 }
 
 model ArticleTopic {
