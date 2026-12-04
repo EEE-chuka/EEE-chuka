@@ -75,6 +75,7 @@ export interface CallForPapers {
   submissionEmail: string | null;
   tags: string[];
   publishedAt: string | null;
+  isOpen: boolean;
 }
 
 export type EditorialFeedItem = {
