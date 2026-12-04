@@ -57,6 +57,8 @@ export function EditorialPublicationWorkspace() {
   }, []);
 
   useEffect(() => {
+    // The initial async fetch is intentionally started from this effect.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void refresh();
   }, [refresh]);
 
