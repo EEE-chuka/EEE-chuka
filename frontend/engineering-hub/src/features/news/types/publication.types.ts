@@ -96,3 +96,24 @@ export type EditorialDetail =
   | ({ sourceType: "ARTICLE" } & PublicationArticle);
 
 export type { NewsArticle, NewsArticleSummary };
+
+export interface PublicContributorProfile {
+  id: string;
+  displayName: string;
+  slug: string;
+  bio: string | null;
+  avatarUrl: string | null;
+  websiteUrl: string | null;
+  expertise: string[];
+  articles: Array<{ id: string; title: string; slug: string; excerpt: string; category: string; format: PublicationArticleFormat; publishedAt: string | null }>;
+  news: Array<{ id: string; title: string; slug: string; excerpt: string; category: string; publishedAt: string | null }>;
+}
+
+export interface PublicationSeries {
+  id: string;
+  title: string;
+  slug: string;
+  description: string | null;
+  coverImageUrl: string | null;
+  articles: Array<{ id: string; title: string; slug: string; excerpt: string; category: string; publishedAt: string | null; coverImageUrl: string | null; authorProfile: PublicationContributorSummary | null }>;
+}
