@@ -196,7 +196,7 @@ export async function createNewsDraft(input: any, actor: Actor) {
   if (!String(input.title || "").trim() || !String(input.excerpt || "").trim() || !String(input.body || "").trim() || !String(input.category || "").trim()) {
     throw new AppError("Title, excerpt, body and category are required.", 400, "ARTICLE_FIELDS_REQUIRED");
   }
-  let profile;
+  let profile: Awaited<ReturnType<typeof profileForUser>>;
   if (input.authorProfileId) {
     await requireEditor(actor, input.category);
     const selectedProfile = await prisma.contributorProfile.findUnique({ where: { id: String(input.authorProfileId) } });
@@ -277,7 +277,7 @@ export async function listWorkspaceArticles(actor: Actor) {
 export async function createArticle(input: any, actor: Actor) {
   await requireContributor(actor);
   const plainText = validateArticleInput(input);
-  let profile;
+  let profile: Awaited<ReturnType<typeof profileForUser>>;
   if (input.authorProfileId) {
     await requireEditor(actor, input.category);
     const selectedProfile = await prisma.contributorProfile.findUnique({ where: { id: String(input.authorProfileId) } });
