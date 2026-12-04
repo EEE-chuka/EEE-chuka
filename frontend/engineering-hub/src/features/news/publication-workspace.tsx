@@ -21,6 +21,7 @@ type WorkspaceRecord = {
   format?: "ARTICLE" | "CONTRIBUTOR_COLUMN";
   issueNumber?: number | null;
   issueDate?: string | null;
+  pdfUrl?: string | null;
   scope?: string;
   submissionGuidelines?: string;
   organizer?: string;
