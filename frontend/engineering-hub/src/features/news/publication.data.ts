@@ -7,6 +7,8 @@ import type {
   NewsletterIssueSummary,
   PublicationArticle,
   PublicationArticleSummary,
+  PublicContributorProfile,
+  PublicationSeries,
 } from "./types/publication.types";
 
 interface ApiResponse<T> {
@@ -108,4 +110,12 @@ export async function getPublishedCallsForPapers(): Promise<CallForPapers[]> {
 
 export async function getPublishedCallForPapers(slug: string): Promise<CallForPapers | null> {
   return getJson<CallForPapers>(`/publication/calls-for-papers/${encodeURIComponent(slug)}`);
+}
+
+export async function getPublicContributor(slug: string): Promise<PublicContributorProfile | null> {
+  return getJson<PublicContributorProfile>(`/publication/contributors/${encodeURIComponent(slug)}`);
+}
+
+export async function getPublicSeries(slug: string): Promise<PublicationSeries | null> {
+  return getJson<PublicationSeries>(`/publication/series/${encodeURIComponent(slug)}`);
 }
