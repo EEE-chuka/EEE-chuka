@@ -163,6 +163,7 @@ export function PublicationWorkspace() {
         category: form.get("category"),
         issueNumber: form.get("issueNumber") || null,
         issueDate: form.get("issueDate") || null,
+        pdfUrl: form.get("pdfUrl") || null,
         content: toRichTextDocument(text),
       };
     } else {
@@ -226,7 +227,7 @@ export function PublicationWorkspace() {
       payload = { ...payload, excerpt: form.get("excerpt"), body: text, tags };
     } else if (editing.tab === "NEWSLETTER") {
       endpoint = `newsletters/${editing.item.id}`;
-      payload = { ...payload, summary: form.get("summary"), content: toRichTextDocument(text), issueNumber: form.get("issueNumber") || null, issueDate: form.get("issueDate") || null };
+      payload = { ...payload, summary: form.get("summary"), content: toRichTextDocument(text), issueNumber: form.get("issueNumber") || null, issueDate: form.get("issueDate") || null, pdfUrl: form.get("pdfUrl") || null };
     } else {
       endpoint = `calls-for-papers/${editing.item.id}`;
       const deadline = String(form.get("submissionDeadline") || "");
@@ -326,6 +327,8 @@ export function PublicationWorkspace() {
                 </div>
               )}
 
+              {activeTab === "NEWSLETTER" && <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-700">Issue PDF URL (optional)</span><input name="pdfUrl" type="url" className="w-full rounded-xl border border-slate-200 px-3.5 py-3 text-sm" placeholder="https://" /></label>}
+
               {activeTab === "NEWSLETTER" && (
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-700">Issue number</span><input name="issueNumber" type="number" min="1" className="w-full rounded-xl border border-slate-200 px-3.5 py-3 text-sm" /></label>
@@ -376,6 +379,7 @@ export function PublicationWorkspace() {
                 {editing.tab === "ARTICLE" && <select name="format" defaultValue={editing.item.format || "ARTICLE"} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="ARTICLE">Article</option><option value="CONTRIBUTOR_COLUMN">Contributor column</option></select>}
                 {(editing.tab === "ARTICLE" || editing.tab === "NEWS" || editing.tab === "NEWSLETTER") && <textarea name="body" required defaultValue={editing.tab === "NEWS" ? editing.item.body || "" : documentToText(editing.item.content)} rows={7} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm leading-6" aria-label="Publication body" />}
                 {(editing.tab === "ARTICLE" || editing.tab === "NEWS") && <input name="tags" defaultValue={(editing.item.tags || []).join(", ")} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Tags" />}
+                {editing.tab === "NEWSLETTER" && <input name="pdfUrl" type="url" defaultValue={editing.item.pdfUrl || ""} placeholder="Issue PDF URL (optional)" className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Issue PDF URL" />}
                 {editing.tab === "NEWSLETTER" && <div className="grid gap-3 sm:grid-cols-2"><input name="issueNumber" type="number" min="1" defaultValue={editing.item.issueNumber || ""} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Issue number" /><input name="issueDate" type="date" defaultValue={editing.item.issueDate?.slice(0, 10) || ""} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Issue date" /></div>}
                 {editing.tab === "CALL_FOR_PAPERS" && <div className="space-y-3"><input name="organizer" required defaultValue={editing.item.organizer || ""} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Organizer" /><textarea name="scope" required defaultValue={editing.item.scope || ""} rows={2} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Scope" /><textarea name="submissionGuidelines" required defaultValue={editing.item.submissionGuidelines || ""} rows={2} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Submission guidelines" /><input name="submissionDeadline" type="datetime-local" required defaultValue={editing.item.submissionDeadline ? new Date(editing.item.submissionDeadline).toISOString().slice(0, 16) : ""} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Submission deadline" /><div className="grid gap-3 sm:grid-cols-2"><input name="submissionUrl" type="url" defaultValue={editing.item.submissionUrl || ""} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Submission URL" /><input name="submissionEmail" type="email" defaultValue={editing.item.submissionEmail || ""} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Submission email" /></div><input name="tags" defaultValue={(editing.item.tags || []).join(", ")} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" aria-label="Tags" /></div>}
                 <div className="flex gap-2"><button type="submit" disabled={saving} className="rounded-lg bg-indigo-900 px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-60">{saving ? "Saving…" : "Save changes"}</button><button type="button" onClick={() => setEditing(null)} className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-600">Cancel</button></div>
