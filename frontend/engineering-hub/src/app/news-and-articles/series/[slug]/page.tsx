@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -16,7 +17,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     : { title: "Series not found | Engineering Hub" };
 }
 
-export default async function PublicationSeriesPage({ params }: PageProps) {
+async function PublicationSeriesContent({ params }: PageProps) {
   const { slug } = await params;
   const series = await getPublicSeries(slug);
   if (!series) notFound();
@@ -49,5 +50,13 @@ export default async function PublicationSeriesPage({ params }: PageProps) {
       </main>
       <PublicFooter />
     </>
+  );
+}
+
+export default function PublicationSeriesPage(props: PageProps) {
+  return (
+    <Suspense fallback={<div className="flex min-h-[60vh] items-center justify-center bg-[#f7f8fc] text-sm text-slate-500">Loading publication…</div>}>
+      <PublicationSeriesContent {...props} />
+    </Suspense>
   );
 }
