@@ -29,7 +29,7 @@ export default async function CallsForPapersPage() {
             <div className="space-y-4">
               {calls.map((call) => {
                 const deadline = new Date(call.submissionDeadline);
-                const expired = deadline.getTime() < Date.now();
+                const expired = !call.isOpen;
                 return (
                   <Link key={call.id} href={`/news-and-articles/calls-for-papers/${call.slug}`} className="group grid gap-5 rounded-2xl border border-slate-200 bg-white p-6 transition hover:border-indigo-200 hover:shadow-lg md:grid-cols-[1fr_auto] md:items-center">
                     <div>
