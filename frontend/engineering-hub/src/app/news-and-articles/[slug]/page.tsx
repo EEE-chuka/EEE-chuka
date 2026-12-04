@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -21,7 +22,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   };
 }
 
-export default async function PublicationDetailRoute({ params }: PageProps) {
+async function PublicationDetailContent({ params }: PageProps) {
   const { slug } = await params;
   const item = await getPublishedEditorialItem(slug);
   if (!item) notFound();
@@ -103,5 +104,13 @@ export default async function PublicationDetailRoute({ params }: PageProps) {
       </main>
       <PublicFooter />
     </>
+  );
+}
+
+export default function PublicationDetailRoute(props: PageProps) {
+  return (
+    <Suspense fallback={<div className="flex min-h-[60vh] items-center justify-center bg-[#f7f8fc] text-sm text-slate-500">Loading publication…</div>}>
+      <PublicationDetailContent {...props} />
+    </Suspense>
   );
 }
