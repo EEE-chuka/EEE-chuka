@@ -125,6 +125,57 @@ enum ContentReportStatus {
   DISMISSED
 }
 
+enum PublicationRole {
+  CONTRIBUTOR
+  EDITOR
+  SECTION_EDITOR
+}
+
+enum ArticleStatus {
+  DRAFT
+  SUBMITTED
+  IN_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  PUBLISHED
+  REJECTED
+  ARCHIVED
+}
+
+enum SubmissionEntityType {
+  NEWS
+  ARTICLE
+  NEWSLETTER
+  CALL_FOR_PAPERS
+}
+
+enum ArticleFormat {
+  ARTICLE
+  CONTRIBUTOR_COLUMN
+}
+
+enum SubmissionStatus {
+  PENDING
+  IN_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+enum EditorialDecision {
+  COMMENT
+  REQUEST_CHANGES
+  APPROVE
+  REJECT
+}
+
+enum PublicationAssetType {
+  MANUSCRIPT
+  SUPPORTING_DOCUMENT
+  PDF_READING_COPY
+}
+
 enum DayOfWeek {
   MONDAY
   TUESDAY
@@ -237,6 +288,21 @@ model User {
   organizationRoles UserOrganizationRole[]
   uploadedResources AcademicResource[]
   products          Product[]
+
+  // Publication identity and editorial workflow.
+  publicationRoleAssignments PublicationRoleAssignment[] @relation("PublicationRoleUser")
+  publicationRolesGranted    PublicationRoleAssignment[] @relation("PublicationRoleGrantedBy")
+  contributorProfile         ContributorProfile?
+  createdPublicationSeries   PublicationSeries[] @relation("PublicationSeriesCreator")
+  createdArticles            Article[] @relation("ArticleCreator")
+  createdNewsletterIssues    NewsletterIssue[] @relation("NewsletterIssueCreator")
+  createdCallsForPapers       CallForPapers[] @relation("CallForPapersCreator")
+  submittedEditorialItems    EditorialSubmission[] @relation("SubmissionSubmitter")
+  assignedEditorialItems     EditorialSubmission[] @relation("SubmissionAssignee")
+  editorialReviews           EditorialReview[] @relation("EditorialReviewReviewer")
+  articleRevisions            ArticleRevision[] @relation("ArticleRevisionCreator")
+  newsArticleRevisions        NewsArticleRevision[] @relation("NewsArticleRevisionCreator")
+  uploadedPublicationAssets  PublicationAsset[] @relation("PublicationAssetUploader")
 
   // Eligibility-removal audit relations.
   eligibilityRemovalRequestsMade     EligibilityRemovalRequest[] @relation("EligibilityRemovalRequestedBy")
@@ -1004,6 +1070,8 @@ model NewsArticle {
   coverImageUrl      String?
   coverImagePublicId String?
   authorName         String?
+  contributorProfileId String?
+  contributorProfile ContributorProfile? @relation(fields: [contributorProfileId], references: [id], onDelete: SetNull)
   publicationStatus  NewsPublicationStatus @default(DRAFT)
   publishedAt        DateTime?
   createdById        String
@@ -1013,6 +1081,248 @@ model NewsArticle {
 
   @@index([publicationStatus, publishedAt])
   @@index([category, publishedAt])
+  @@index([contributorProfileId])
+  revisions NewsArticleRevision[]
+}
+
+model ContributorProfile {
+  id          String   @id @default(cuid())
+  userId      String?  @unique
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  displayName String
+  slug        String   @unique
+  email       String?
+  bio         String?
+  avatarUrl   String?
+  websiteUrl  String?
+  expertise   String[] @default([])
+  isPublic    Boolean  @default(true)
+  articles    Article[]
+  news        NewsArticle[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([isPublic, displayName])
+}
+
+model PublicationRoleAssignment {
+  id          String          @id @default(cuid())
+  userId      String
+  user        User            @relation("PublicationRoleUser", fields: [userId], references: [id], onDelete: Cascade)
+  role        PublicationRole
+  scopeCategory String?
+  grantedById String?
+  grantedBy   User?           @relation("PublicationRoleGrantedBy", fields: [grantedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime        @default(now())
+
+  @@index([userId, role])
+  @@index([role, scopeCategory])
+}
+
+model PublicationTopic {
+  id          String         @id @default(cuid())
+  name        String         @unique
+  slug        String         @unique
+  description String?
+  articles    ArticleTopic[]
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+}
+
+model PublicationSeries {
+  id          String    @id @default(cuid())
+  title       String
+  slug        String    @unique
+  description String?
+  coverImageUrl String?
+  createdById String
+  createdBy   User      @relation("PublicationSeriesCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  articles    Article[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([createdById])
+}
+
+model Article {
+  id                 String        @id @default(cuid())
+  title              String
+  slug               String        @unique
+  excerpt            String
+  content            Json
+  plainText          String
+  category           String
+  tags               String[]      @default([])
+  coverImageUrl      String?
+  coverImagePublicId String?
+  status             ArticleStatus @default(DRAFT)
+  format             ArticleFormat  @default(ARTICLE)
+  publishedAt        DateTime?
+  authorProfileId    String?
+  authorProfile      ContributorProfile? @relation(fields: [authorProfileId], references: [id], onDelete: SetNull)
+  createdById        String
+  createdBy          User          @relation("ArticleCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  seriesId           String?
+  series             PublicationSeries? @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  topics             ArticleTopic[]
+  revisions          ArticleRevision[]
+  assets             PublicationAsset[]
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  @@index([status, publishedAt])
+  @@index([category, status, publishedAt])
+  @@index([createdById, updatedAt])
+  @@index([authorProfileId])
+  @@index([seriesId])
+}
+
+model NewsletterIssue {
+  id          String        @id @default(cuid())
+  title       String
+  slug        String        @unique
+  summary     String
+  content     Json
+  plainText   String
+  category    String
+  issueNumber Int?
+  issueDate   DateTime?
+  pdfUrl      String?
+  status      ArticleStatus @default(DRAFT)
+  publishedAt DateTime?
+  createdById String
+  createdBy   User          @relation("NewsletterIssueCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([status, publishedAt])
+  @@index([category, status])
+  @@index([issueDate])
+}
+
+model CallForPapers {
+  id                  String        @id @default(cuid())
+  title               String
+  slug                String        @unique
+  summary             String
+  scope               String
+  submissionGuidelines String
+  organizer           String
+  category            String
+  submissionDeadline  DateTime
+  submissionUrl       String?
+  submissionEmail     String?
+  tags                String[]      @default([])
+  status              ArticleStatus @default(DRAFT)
+  publishedAt         DateTime?
+  createdById         String
+  createdBy           User          @relation("CallForPapersCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  @@index([status, submissionDeadline])
+  @@index([category, status])
+}
+
+model ArticleTopic {
+  articleId String
+  topicId   String
+  article   Article          @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  topic     PublicationTopic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, topicId])
+  @@index([topicId])
+}
+
+model NewsArticleRevision {
+  id          String     @id @default(cuid())
+  newsArticleId String
+  newsArticle NewsArticle @relation(fields: [newsArticleId], references: [id], onDelete: Cascade)
+  version     Int
+  title       String
+  excerpt     String
+  body        String
+  category    String
+  tags        String[]   @default([])
+  changeNote  String?
+  createdById String
+  createdBy   User       @relation("NewsArticleRevisionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime   @default(now())
+
+  @@unique([newsArticleId, version])
+  @@index([newsArticleId, createdAt])
+}
+
+model ArticleRevision {
+  id         String   @id @default(cuid())
+  articleId  String
+  article    Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  version    Int
+  title      String
+  excerpt    String
+  content    Json
+  plainText  String
+  changeNote String?
+  createdById String
+  createdBy  User     @relation("ArticleRevisionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt  DateTime @default(now())
+
+  @@unique([articleId, version])
+  @@index([articleId, createdAt])
+}
+
+model EditorialSubmission {
+  id             String               @id @default(cuid())
+  entityType     SubmissionEntityType
+  entityId       String
+  category       String?
+  status         SubmissionStatus     @default(PENDING)
+  message        String?
+  submittedById  String
+  submittedBy    User                 @relation("SubmissionSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
+  assignedEditorId String?
+  assignedEditor User?                @relation("SubmissionAssignee", fields: [assignedEditorId], references: [id], onDelete: SetNull)
+  submittedAt    DateTime             @default(now())
+  resolvedAt     DateTime?
+  reviews        EditorialReview[]
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@index([entityType, entityId, createdAt])
+  @@index([status, submittedAt])
+  @@index([assignedEditorId, status])
+  @@index([category, status])
+}
+
+model EditorialReview {
+  id           String            @id @default(cuid())
+  submissionId String
+  submission   EditorialSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  reviewerId   String
+  reviewer     User              @relation("EditorialReviewReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+  decision     EditorialDecision
+  comment      String?
+  createdAt    DateTime          @default(now())
+
+  @@index([submissionId, createdAt])
+  @@index([reviewerId, createdAt])
+}
+
+model PublicationAsset {
+  id           String              @id @default(cuid())
+  articleId    String
+  article      Article             @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  type         PublicationAssetType
+  fileName     String
+  mimeType     String
+  fileSize     Int
+  url          String
+  publicId     String
+  uploadedById String
+  uploadedBy   User                @relation("PublicationAssetUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+  createdAt    DateTime            @default(now())
+
+  @@index([articleId, createdAt])
 }
 
 model ContentReport {

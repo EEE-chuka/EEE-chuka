@@ -9,9 +9,7 @@ type RouteContext = {
   params: Promise<{ id: string }>;
 };
 
-// File uploads require the Node.js runtime for Buffer handling.
-export const runtime = "nodejs";
-
+// Route handlers use the Node.js runtime by default, including Buffer support.
 export async function POST(
   request: NextRequest,
   context: RouteContext
