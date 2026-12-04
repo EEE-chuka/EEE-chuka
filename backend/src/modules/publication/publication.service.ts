@@ -216,7 +216,6 @@ export async function createNewsDraft(input: any, actor: Actor) {
       excerpt: input.excerpt.trim(),
       body: input.body.trim(),
       category: input.category.trim(),
-      format: input.format || "ARTICLE",
       tags: Array.isArray(input.tags) ? input.tags.filter((tag: unknown) => typeof tag === "string").map((tag: string) => tag.trim()).filter(Boolean) : [],
       coverImageUrl: input.coverImageUrl || null,
       coverImagePublicId: input.coverImagePublicId || null,
