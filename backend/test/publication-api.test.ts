@@ -28,6 +28,8 @@ let editorToken = "";
 let outsiderToken = "";
 let articleId = "";
 let submissionId = "";
+let newsId = "";
+let newsSubmissionId = "";
 const suffix = randomUUID().slice(0, 8);
 
 function auth(token: string) {
@@ -79,7 +81,8 @@ before(async () => {
 after(async () => {
   if (server) await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   if (articleId) await prisma.article.deleteMany({ where: { id: articleId } });
-  if (submissionId) await prisma.editorialSubmission.deleteMany({ where: { id: submissionId } });
+  if (newsId) await prisma.newsArticle.deleteMany({ where: { id: newsId } });
+  if (submissionId || newsSubmissionId) await prisma.editorialSubmission.deleteMany({ where: { id: { in: [submissionId, newsSubmissionId].filter(Boolean) } } });
   await prisma.contributorProfile.deleteMany({ where: { userId: contributorId } });
   await prisma.publicationRoleAssignment.deleteMany({ where: { userId: { in: [contributorId, editorId, outsiderId] } } });
   await prisma.auditLog.deleteMany({ where: { actorId: { in: [contributorId, editorId, outsiderId] } } });
@@ -149,11 +152,51 @@ test("publication API enforces draft privacy, ownership, review and publication 
   });
   assert.equal(reviewed.response.status, 201, JSON.stringify(reviewed.body));
 
-  const published = await request(`/api/publication/articles/${articleId}/publish`, editorToken, { method: "POST" });
+  const published = await request(`/api/publication/editorial/submissions/${submissionId}/publish`, editorToken, { method: "POST" });
   assert.equal(published.response.status, 200, JSON.stringify(published.body));
   assert.equal(published.body.data.status, "PUBLISHED");
 
   const publicDetail = await request(`/api/publication/articles/${slug}`);
   assert.equal(publicDetail.response.status, 200, JSON.stringify(publicDetail.body));
   assert.match(publicDetail.body.data.plainText, /structured rich text/i);
+
+  const newsDraft = await request("/api/publication/news", contributorToken, {
+    method: "POST",
+    body: JSON.stringify({
+      title: "API integration News item",
+      excerpt: "A sufficiently descriptive excerpt for the News publication integration test.",
+      body: "This News draft uses the existing NewsArticle table and its established public API contract.",
+      category: "Engineering",
+      tags: ["news", "api"],
+    }),
+  });
+  assert.equal(newsDraft.response.status, 201, JSON.stringify(newsDraft.body));
+  newsId = newsDraft.body.data.id;
+  const newsRevision = await request(`/api/publication/news/${newsId}`, contributorToken, {
+    method: "PATCH",
+    body: JSON.stringify({ changeNote: "Clarified the News draft", body: "This revised News draft keeps the original News model while recording a revision." }),
+  });
+  assert.equal(newsRevision.response.status, 200, JSON.stringify(newsRevision.body));
+  assert.equal(await prisma.newsArticleRevision.count({ where: { newsArticleId: newsId } }), 1);
+
+  const newsSubmitted = await request(`/api/publication/news/${newsId}/submit`, contributorToken, {
+    method: "POST",
+    body: JSON.stringify({ message: "Please review this News item." }),
+  });
+  assert.equal(newsSubmitted.response.status, 201, JSON.stringify(newsSubmitted.body));
+  newsSubmissionId = newsSubmitted.body.data.id;
+
+  const newsReviewed = await request(`/api/publication/editorial/submissions/${newsSubmissionId}/reviews`, editorToken, {
+    method: "POST",
+    body: JSON.stringify({ decision: "APPROVE", comment: "Approved for publication." }),
+  });
+  assert.equal(newsReviewed.response.status, 201, JSON.stringify(newsReviewed.body));
+
+  const newsPublished = await request(`/api/publication/editorial/submissions/${newsSubmissionId}/publish`, editorToken, { method: "POST" });
+  assert.equal(newsPublished.response.status, 200, JSON.stringify(newsPublished.body));
+  assert.equal(newsPublished.body.data.publicationStatus, "PUBLISHED");
+
+  const publicNews = await request("/api/content/news");
+  assert.equal(publicNews.response.status, 200);
+  assert.equal(publicNews.body.data.some((item: any) => item.id === newsId), true);
 });
