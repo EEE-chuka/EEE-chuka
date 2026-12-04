@@ -141,9 +141,6 @@ test("publication API enforces draft privacy, ownership, review and publication 
   });
   assert.equal(invalidPdfResponse.status, 400, "MIME type alone must not bypass PDF signature validation");
 
-  const contributorPublish = await request(`/api/publication/articles/${articleId}/publish`, contributorToken, { method: "POST" });
-  assert.equal(contributorPublish.response.status, 403);
-
   const update = await request(`/api/publication/articles/${articleId}`, contributorToken, {
     method: "PATCH",
     body: JSON.stringify({ changeNote: "First editorial draft refinement", content: document }),
@@ -167,6 +164,9 @@ test("publication API enforces draft privacy, ownership, review and publication 
     body: JSON.stringify({ decision: "APPROVE", comment: "Approved for publication." }),
   });
   assert.equal(reviewed.response.status, 201, JSON.stringify(reviewed.body));
+
+  const contributorPublish = await request(`/api/publication/editorial/submissions/${submissionId}/publish`, contributorToken, { method: "POST" });
+  assert.equal(contributorPublish.response.status, 403, "contributors cannot publish approved submissions");
 
   const published = await request(`/api/publication/editorial/submissions/${submissionId}/publish`, editorToken, { method: "POST" });
   assert.equal(published.response.status, 200, JSON.stringify(published.body));
