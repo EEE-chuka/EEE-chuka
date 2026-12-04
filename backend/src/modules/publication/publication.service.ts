@@ -348,16 +348,18 @@ export async function submitNewsletterIssue(id: string, input: any, actor: Actor
 }
 
 export async function listPublicCallsForPapers() {
-  return prisma.callForPapers.findMany({
+  const calls = await prisma.callForPapers.findMany({
     where: { status: "PUBLISHED" },
     orderBy: [{ submissionDeadline: "asc" }, { publishedAt: "desc" }],
   });
+  const now = new Date();
+  return calls.map((call) => ({ ...call, isOpen: call.submissionDeadline.getTime() > now.getTime() }));
 }
 
 export async function getPublicCallForPapers(slug: string) {
   const call = await prisma.callForPapers.findFirst({ where: { slug, status: "PUBLISHED" } });
   if (!call) throw new AppError("Call for Papers not found.", 404, "CALL_FOR_PAPERS_NOT_FOUND");
-  return call;
+  return { ...call, isOpen: call.submissionDeadline.getTime() > Date.now() };
 }
 
 export async function listWorkspaceCallsForPapers(actor: Actor) {
