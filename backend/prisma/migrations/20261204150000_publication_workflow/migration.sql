@@ -8,7 +8,6 @@ CREATE TYPE "EditorialDecision" AS ENUM ('COMMENT', 'REQUEST_CHANGES', 'APPROVE'
 CREATE TYPE "PublicationAssetType" AS ENUM ('MANUSCRIPT', 'SUPPORTING_DOCUMENT', 'PDF_READING_COPY');
 
 ALTER TABLE "NewsArticle" ADD COLUMN "contributorProfileId" TEXT;
-ALTER TABLE "Article" ADD COLUMN "format" "ArticleFormat" NOT NULL DEFAULT 'ARTICLE';
 
 CREATE TABLE "ContributorProfile" (
   "id" TEXT NOT NULL,
@@ -70,6 +69,7 @@ CREATE TABLE "Article" (
   "coverImageUrl" TEXT,
   "coverImagePublicId" TEXT,
   "status" "ArticleStatus" NOT NULL DEFAULT 'DRAFT',
+  "format" "ArticleFormat" NOT NULL DEFAULT 'ARTICLE',
   "publishedAt" TIMESTAMP(3),
   "authorProfileId" TEXT,
   "createdById" TEXT NOT NULL,
