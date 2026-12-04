@@ -1,7 +1,7 @@
 import { PublicHeader } from "@/components/layout/public-header";
 import { PublicFooter } from "@/components/layout/public-footer";
 import { NewsAndArticlesPage } from "@/features/news/news-and-articles-page";
-import { getPublishedNews } from "@/features/news/news.data";
+import { getPublicationFeed } from "@/features/news/publication.data";
 
 export const metadata = {
   title: "News & Articles | Engineering Hub",
@@ -9,7 +9,7 @@ export const metadata = {
 };
 
 export default async function NewsAndArticlesRoute() {
-  const articles = await getPublishedNews();
+  const articles = await getPublicationFeed();
 
   return (
     <>
