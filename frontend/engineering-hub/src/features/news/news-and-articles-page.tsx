@@ -14,7 +14,7 @@ import {
   Sparkles,
   UserRound,
 } from "lucide-react";
-import type { NewsArticleSummary } from "./types/news.types";
+import type { EditorialFeedItem } from "./types/publication.types";
 
 const sections = [
   { label: "All updates", value: "all" },
@@ -33,7 +33,7 @@ function formatDate(value: string | null) {
   }).format(new Date(value));
 }
 
-function EditorialCard({ article }: { article: NewsArticleSummary }) {
+function EditorialCard({ article }: { article: EditorialFeedItem }) {
   return (
     <Link
       href={`/news-and-articles/${article.slug}`}
@@ -49,7 +49,7 @@ function EditorialCard({ article }: { article: NewsArticleSummary }) {
           </div>
         )}
         <span className="absolute left-4 top-4 rounded-full border border-white/20 bg-slate-950/45 px-3 py-1 text-[11px] font-semibold uppercase tracking-[.14em] text-white backdrop-blur">
-          {article.category}
+          {article.format === "CONTRIBUTOR_COLUMN" ? "Contributor column" : article.sourceType === "NEWS" ? "News" : article.category}
         </span>
         <span className="absolute bottom-4 right-4 rounded-full bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-700">
           Read story <ArrowUpRight className="ml-1 inline" size={13} />
@@ -81,33 +81,36 @@ function EditorialCard({ article }: { article: NewsArticleSummary }) {
 
 function CollectionCard({
   icon: Icon,
+  href,
   eyebrow,
   title,
   description,
 }: {
   icon: typeof BookOpen;
+  href: string;
   eyebrow: string;
   title: string;
   description: string;
 }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-6">
+    <Link href={href} className="group block rounded-2xl border border-slate-200 bg-white p-6 transition hover:-translate-y-1 hover:border-indigo-200 hover:shadow-lg">
       <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-800">
         <Icon size={21} />
       </div>
       <p className="mt-5 text-[10px] font-bold uppercase tracking-[.2em] text-indigo-700">{eyebrow}</p>
       <h3 className="mt-2 text-lg font-bold text-slate-900">{title}</h3>
       <p className="mt-2 text-sm leading-6 text-slate-600">{description}</p>
-      <span className="mt-5 inline-flex items-center gap-2 text-xs font-semibold text-slate-400">
-        Building this collection <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+      <span className="mt-5 inline-flex items-center gap-2 text-xs font-semibold text-indigo-800">
+        Explore collection <ArrowUpRight size={14} className="transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
       </span>
-    </div>
+    </Link>
   );
 }
 
-export function NewsAndArticlesPage({ articles }: { articles: NewsArticleSummary[] }) {
+export function NewsAndArticlesPage({ articles }: { articles: EditorialFeedItem[] }) {
   const [activeCategory, setActiveCategory] = useState("all");
   const [query, setQuery] = useState("");
+  const [activeFormat, setActiveFormat] = useState("all");
 
   const categories = useMemo(() => {
     const available = new Set(articles.map((article) => article.category).filter(Boolean));
@@ -122,15 +125,16 @@ export function NewsAndArticlesPage({ articles }: { articles: NewsArticleSummary
     const normalizedQuery = query.trim().toLowerCase();
     return articles.filter((article) => {
       const matchesCategory = activeCategory === "all" || article.category === activeCategory;
+      const matchesFormat = activeFormat === "all" || (activeFormat === "NEWS" && article.sourceType === "NEWS") || (activeFormat === "ARTICLE" && article.sourceType === "ARTICLE" && article.format !== "CONTRIBUTOR_COLUMN") || (activeFormat === "CONTRIBUTOR_COLUMN" && article.format === "CONTRIBUTOR_COLUMN");
       const matchesQuery = !normalizedQuery || [article.title, article.excerpt, article.category, article.authorName, ...article.tags].some((value) => value?.toLowerCase().includes(normalizedQuery));
-      return matchesCategory && matchesQuery;
+      return matchesCategory && matchesFormat && matchesQuery;
     });
-  }, [activeCategory, articles, query]);
+  }, [activeCategory, activeFormat, articles, query]);
 
   const featured = articles[0];
   // Keep the hero story out of the grid only in the unfiltered default view.
   // When a reader searches or selects a category, every matching story must remain visible.
-  const isDefaultView = activeCategory === "all" && query.trim() === "";
+  const isDefaultView = activeCategory === "all" && activeFormat === "all" && query.trim() === "";
   const remaining = isDefaultView
     ? filteredArticles.filter((article) => article.id !== featured?.id)
     : filteredArticles;
@@ -221,7 +225,19 @@ export function NewsAndArticlesPage({ articles }: { articles: NewsArticleSummary
             <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search stories, topics or authors" className="w-full bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400" />
           </label>
         </div>
-        <div className="mt-7 flex flex-wrap gap-2">
+        <div className="mt-7 flex flex-wrap gap-2" aria-label="Publication type">
+          {[
+            { label: "Everything", value: "all" },
+            { label: "News", value: "NEWS" },
+            { label: "Articles", value: "ARTICLE" },
+            { label: "Contributor columns", value: "CONTRIBUTOR_COLUMN" },
+          ].map((format) => (
+            <button key={format.value} onClick={() => setActiveFormat(format.value)} className={`rounded-full px-4 py-2 text-xs font-semibold transition ${activeFormat === format.value ? "bg-indigo-700 text-white" : "border border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:text-indigo-800"}`}>
+              {format.label}
+            </button>
+          ))}
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2">
           {categories.map((category) => (
             <button key={category.value} onClick={() => setActiveCategory(category.value)} className={`rounded-full px-4 py-2 text-xs font-semibold transition ${activeCategory === category.value ? "bg-[#252568] text-white" : "border border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:text-indigo-800"}`}>
               {category.label}
@@ -249,10 +265,10 @@ export function NewsAndArticlesPage({ articles }: { articles: NewsArticleSummary
             <p className="mt-4 text-sm leading-7 text-slate-600">We are shaping a publication space for deeper technical writing, recurring voices and research opportunities—not just announcements.</p>
           </div>
           <div className="mt-9 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            <CollectionCard icon={BookOpen} eyebrow="Long-form" title="Articles & insights" description="Technical explainers, research stories, professional perspectives and student contributions." />
-            <CollectionCard icon={Mail} eyebrow="Recurring editions" title="Engineering newsletters" description="Weekly digests and curated editions, with a permanent archive of every issue." />
-            <CollectionCard icon={FileText} eyebrow="Research calls" title="Calls for papers" description="Conferences, journals and research opportunities with clear themes and deadlines." />
-            <CollectionCard icon={UserRound} eyebrow="People & ideas" title="Contributor columns" description="Personal series and recurring columns from engineers, lecturers, students and invited voices." />
+            <CollectionCard icon={BookOpen} href="#latest" eyebrow="Long-form" title="Articles & insights" description="Technical explainers, research stories, professional perspectives and student contributions." />
+            <CollectionCard icon={Mail} href="/news-and-articles/newsletters" eyebrow="Recurring editions" title="Engineering newsletters" description="Weekly digests and curated editions, with a permanent archive of every issue." />
+            <CollectionCard icon={FileText} href="/news-and-articles/calls-for-papers" eyebrow="Research calls" title="Calls for papers" description="Conferences, journals and research opportunities with clear themes and deadlines." />
+            <CollectionCard icon={UserRound} href="#latest" eyebrow="People & ideas" title="Contributor columns" description="Personal series and recurring columns from engineers, lecturers, students and invited voices." />
           </div>
         </div>
       </section>
@@ -264,9 +280,9 @@ export function NewsAndArticlesPage({ articles }: { articles: NewsArticleSummary
             <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-950">Engineering knowledge grows when it is shared.</h2>
             <p className="mt-2 text-sm leading-6 text-slate-600">We welcome thoughtful contributions from the engineering community. Contributor submissions will be introduced as the editorial workspace comes online.</p>
           </div>
-          <span className="inline-flex shrink-0 items-center gap-2 self-start rounded-xl border border-indigo-200 bg-white px-4 py-3 text-xs font-semibold text-indigo-900 sm:self-center">
-            Contributor workspace <Sparkles size={14} />
-          </span>
+          <Link href="/contributor/publications" className="inline-flex shrink-0 items-center gap-2 self-start rounded-xl border border-indigo-200 bg-white px-4 py-3 text-xs font-semibold text-indigo-900 transition hover:bg-indigo-50 sm:self-center">
+            Open contributor workspace <Sparkles size={14} />
+          </Link>
         </div>
       </section>
     </main>
