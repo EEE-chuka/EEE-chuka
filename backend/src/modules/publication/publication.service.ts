@@ -301,8 +301,10 @@ export async function createNewsletterIssue(input: any, actor: Actor) {
   if (issueNumber !== null && (!Number.isInteger(issueNumber) || issueNumber < 1)) throw new AppError("Issue number must be a positive whole number.", 400, "INVALID_NEWSLETTER_ISSUE_NUMBER");
   const issueDate = input.issueDate ? new Date(input.issueDate) : null;
   if (issueDate && Number.isNaN(issueDate.getTime())) throw new AppError("Issue date must be a valid date.", 400, "INVALID_NEWSLETTER_ISSUE_DATE");
+  const pdfUrl = input.pdfUrl ? String(input.pdfUrl).trim() : null;
+  if (pdfUrl && !/^https?:\\/\\//i.test(pdfUrl)) throw new AppError("Newsletter PDF URL must use HTTP or HTTPS.", 400, "INVALID_NEWSLETTER_PDF_URL");
   const issue = await prisma.newsletterIssue.create({
-    data: { title, slug: `${slugify(input.slug || title)}-${randomUUID().slice(0, 7)}`, summary, content: input.content, plainText, category, issueNumber, issueDate, pdfUrl: input.pdfUrl || null, createdById: actor.id },
+    data: { title, slug: `${slugify(input.slug || title)}-${randomUUID().slice(0, 7)}`, summary, content: input.content, plainText, category, issueNumber, issueDate, pdfUrl, createdById: actor.id },
   });
   await audit(actor.id, "NEWSLETTER_DRAFT_CREATED", issue.id, "Created a newsletter issue draft.");
   return issue;
@@ -319,6 +321,7 @@ export async function updateNewsletterIssue(id: string, input: any, actor: Actor
   }
   if (data.title !== undefined && data.title.length < 5) throw new AppError("Newsletter title is too short.", 400, "INVALID_NEWSLETTER_TITLE");
   if (data.summary !== undefined && data.summary.length < 20) throw new AppError("Newsletter summary is too short.", 400, "INVALID_NEWSLETTER_SUMMARY");
+  if (data.pdfUrl && !/^https?:\\/\\//i.test(data.pdfUrl)) throw new AppError("Newsletter PDF URL must use HTTP or HTTPS.", 400, "INVALID_NEWSLETTER_PDF_URL");
   if (input.content !== undefined) { data.content = input.content; data.plainText = extractDocumentText(input.content); }
   if (input.issueNumber !== undefined) {
     const value = input.issueNumber === null || input.issueNumber === "" ? null : Number(input.issueNumber);
