@@ -54,3 +54,19 @@ export async function grantRole(req: AuthenticatedRequest, res: Response) {
 export async function uploadAsset(req: AuthenticatedRequest, res: Response) {
   res.status(201).json({ success: true, data: await service.uploadArticleAsset(getParam(req, "id"), req.body, req.user!, req.file) });
 }
+
+export async function workspaceNews(req: AuthenticatedRequest, res: Response) {
+  res.json({ success: true, data: await service.listWorkspaceNews(req.user!) });
+}
+export async function createNewsDraft(req: AuthenticatedRequest, res: Response) {
+  res.status(201).json({ success: true, data: await service.createNewsDraft(req.body, req.user!) });
+}
+export async function updateNewsDraft(req: AuthenticatedRequest, res: Response) {
+  res.json({ success: true, data: await service.updateNewsDraft(getParam(req, "id"), req.body, req.user!) });
+}
+export async function submitNews(req: AuthenticatedRequest, res: Response) {
+  res.status(201).json({ success: true, data: await service.submitNews(getParam(req, "id"), req.body, req.user!) });
+}
+export async function publishSubmission(req: AuthenticatedRequest, res: Response) {
+  res.json({ success: true, data: await service.publishSubmission(getParam(req, "id"), req.user!) });
+}
