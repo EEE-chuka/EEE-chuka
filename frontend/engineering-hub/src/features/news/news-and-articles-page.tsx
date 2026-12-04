@@ -128,7 +128,12 @@ export function NewsAndArticlesPage({ articles }: { articles: NewsArticleSummary
   }, [activeCategory, articles, query]);
 
   const featured = articles[0];
-  const remaining = filteredArticles.filter((article) => article.id !== featured?.id);
+  // Keep the hero story out of the grid only in the unfiltered default view.
+  // When a reader searches or selects a category, every matching story must remain visible.
+  const isDefaultView = activeCategory === "all" && query.trim() === "";
+  const remaining = isDefaultView
+    ? filteredArticles.filter((article) => article.id !== featured?.id)
+    : filteredArticles;
 
   return (
     <main className="min-h-screen bg-[#f7f8fc] text-slate-900">
@@ -179,10 +184,10 @@ export function NewsAndArticlesPage({ articles }: { articles: NewsArticleSummary
               style={featured.coverImageUrl ? { backgroundImage: `linear-gradient(0deg,rgba(15,23,42,.1),rgba(15,23,42,.1)),url("${featured.coverImageUrl}")` } : undefined}
             >
               {!featured.coverImageUrl && <div className="absolute inset-0 flex items-center justify-center text-white/20"><BookOpen size={84} strokeWidth={1} /></div>}
-              <span className="absolute left-6 top-6 rounded-full bg-white/95 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[.18em] text-indigo-900">Editor's pick</span>
+              <span className="absolute left-6 top-6 rounded-full bg-white/95 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[.18em] text-indigo-900">Latest story</span>
             </div>
             <div className="flex flex-col justify-center p-7 sm:p-10 lg:p-12">
-              <p className="text-xs font-bold uppercase tracking-[.2em] text-indigo-700">{featured.category} · Featured story</p>
+              <p className="text-xs font-bold uppercase tracking-[.2em] text-indigo-700">{featured.category} · Latest story</p>
               <h2 className="mt-4 text-3xl font-bold leading-tight tracking-tight text-slate-950 sm:text-4xl">{featured.title}</h2>
               <p className="mt-5 text-base leading-7 text-slate-600">{featured.excerpt}</p>
               <div className="mt-6 flex items-center gap-3 text-xs text-slate-500">
