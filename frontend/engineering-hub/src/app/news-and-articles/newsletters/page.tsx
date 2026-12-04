@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { ArrowRight, CalendarDays, Mail, Newspaper } from "lucide-react";
 import { PublicHeader } from "@/components/layout/public-header";
@@ -9,7 +10,7 @@ export const metadata = {
   description: "Browse published Engineering Hub newsletter issues.",
 };
 
-export default async function NewsletterArchivePage() {
+async function NewsletterArchiveContent() {
   const issues = await getPublishedNewsletterIssues();
 
   return (
@@ -51,5 +52,13 @@ export default async function NewsletterArchivePage() {
       </main>
       <PublicFooter />
     </>
+  );
+}
+
+export default function NewsletterArchivePage() {
+  return (
+    <Suspense fallback={<div className="flex min-h-[60vh] items-center justify-center bg-[#f7f8fc] text-sm text-slate-500">Loading publication archive…</div>}>
+      <NewsletterArchiveContent />
+    </Suspense>
   );
 }
