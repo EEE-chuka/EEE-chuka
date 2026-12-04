@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -17,7 +18,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     : { title: "Newsletter issue not found | Engineering Hub" };
 }
 
-export default async function NewsletterIssuePage({ params }: PageProps) {
+async function NewsletterIssueContent({ params }: PageProps) {
   const { slug } = await params;
   const issue = await getPublishedNewsletterIssue(slug);
   if (!issue) notFound();
@@ -44,5 +45,13 @@ export default async function NewsletterIssuePage({ params }: PageProps) {
       </main>
       <PublicFooter />
     </>
+  );
+}
+
+export default function NewsletterIssuePage(props: PageProps) {
+  return (
+    <Suspense fallback={<div className="flex min-h-[60vh] items-center justify-center bg-[#f7f8fc] text-sm text-slate-500">Loading publication…</div>}>
+      <NewsletterIssueContent {...props} />
+    </Suspense>
   );
 }
