@@ -10,6 +10,7 @@ const router = Router();
 router.get("/articles", asyncHandler(controller.articles));
 router.get("/articles/:slug", asyncHandler(controller.article));
 router.get("/contributors/:slug", asyncHandler(controller.contributor));
+router.post("/contributors", authMiddleware, asyncHandler(controller.createExternalContributor));
 router.get("/topics", asyncHandler(controller.topics));
 router.get("/series", asyncHandler(controller.series));
 router.get("/series/:slug", asyncHandler(controller.publicSeries));
