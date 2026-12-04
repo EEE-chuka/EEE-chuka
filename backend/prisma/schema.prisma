@@ -287,7 +287,6 @@ model User {
   publicationRolesGranted    PublicationRoleAssignment[] @relation("PublicationRoleGrantedBy")
   contributorProfile         ContributorProfile?
   createdPublicationSeries   PublicationSeries[] @relation("PublicationSeriesCreator")
-  authoredArticles           Article[] @relation("ArticleAuthor")
   createdArticles            Article[] @relation("ArticleCreator")
   submittedEditorialItems    EditorialSubmission[] @relation("SubmissionSubmitter")
   assignedEditorialItems     EditorialSubmission[] @relation("SubmissionAssignee")
