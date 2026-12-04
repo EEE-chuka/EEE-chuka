@@ -175,6 +175,80 @@ export async function getPublicArticle(slug: string) {
   return article;
 }
 
+export async function listWorkspaceNews(actor: Actor) {
+  await requireContributor(actor);
+  return prisma.newsArticle.findMany({
+    where: { createdById: actor.id },
+    orderBy: { updatedAt: "desc" },
+  });
+}
+
+export async function createNewsDraft(input: any, actor: Actor) {
+  await requireContributor(actor);
+  if (!String(input.title || "").trim() || !String(input.excerpt || "").trim() || !String(input.body || "").trim() || !String(input.category || "").trim()) {
+    throw new AppError("Title, excerpt, body and category are required.", 400, "ARTICLE_FIELDS_REQUIRED");
+  }
+  const profile = await profileForUser(actor);
+  const news = await prisma.newsArticle.create({
+    data: {
+      title: input.title.trim(),
+      slug: `${slugify(input.slug || input.title)}-${randomUUID().slice(0, 7)}`,
+      excerpt: input.excerpt.trim(),
+      body: input.body.trim(),
+      category: input.category.trim(),
+      tags: Array.isArray(input.tags) ? input.tags.filter((tag: unknown) => typeof tag === "string").map((tag: string) => tag.trim()).filter(Boolean) : [],
+      coverImageUrl: input.coverImageUrl || null,
+      coverImagePublicId: input.coverImagePublicId || null,
+      authorName: profile.displayName,
+      contributorProfileId: profile.id,
+      createdById: actor.id,
+    },
+  });
+  await audit(actor.id, "NEWS_DRAFT_CREATED", news.id, "Created a News draft.");
+  return news;
+}
+
+export async function updateNewsDraft(id: string, input: any, actor: Actor) {
+  const existing = await prisma.newsArticle.findUnique({ where: { id }, include: { _count: { select: { revisions: true } } } });
+  if (!existing) throw new AppError("News article not found.", 404, "ARTICLE_NOT_FOUND");
+  if (!canEdit(existing, actor)) throw new AppError("You can only edit your own News drafts.", 403, "ARTICLE_OWNERSHIP_REQUIRED");
+  if (existing.publicationStatus !== "DRAFT") throw new AppError("This News article is no longer editable.", 409, "ARTICLE_NOT_EDITABLE");
+  const data: any = {};
+  for (const key of ["title", "excerpt", "body", "category", "authorName", "coverImageUrl", "coverImagePublicId"]) {
+    if (input[key] !== undefined) {
+      if (["title", "excerpt", "body", "category"].includes(key) && (typeof input[key] !== "string" || !input[key].trim())) {
+        throw new AppError(`${key} cannot be empty.`, 400, "INVALID_NEWS_FIELD");
+      }
+      data[key] = input[key] === "" ? null : typeof input[key] === "string" ? input[key].trim() : input[key];
+    }
+  }
+  if (input.tags !== undefined) {
+    if (!Array.isArray(input.tags)) throw new AppError("Tags must be an array.", 400, "INVALID_ARTICLE_TAGS");
+    data.tags = input.tags.filter((tag: unknown) => typeof tag === "string").map((tag: string) => tag.trim()).filter(Boolean);
+  }
+  return prisma.$transaction(async (tx) => {
+    await tx.newsArticleRevision.create({
+      data: { newsArticleId: id, version: existing._count.revisions + 1, title: existing.title, excerpt: existing.excerpt, body: existing.body, category: existing.category, tags: existing.tags, changeNote: typeof input.changeNote === "string" ? input.changeNote.trim() : null, createdById: actor.id },
+    });
+    const updated = await tx.newsArticle.update({ where: { id }, data });
+    await tx.auditLog.create({ data: { actorId: actor.id, action: "NEWS_DRAFT_UPDATED", entityType: "PUBLICATION", entityId: id, description: "Updated a News draft." } });
+    return updated;
+  });
+}
+
+export async function submitNews(id: string, input: any, actor: Actor) {
+  await requireContributor(actor);
+  const news = await prisma.newsArticle.findUnique({ where: { id } });
+  if (!news) throw new AppError("News article not found.", 404, "ARTICLE_NOT_FOUND");
+  if (!canEdit(news, actor)) throw new AppError("You can only submit your own News articles.", 403, "ARTICLE_OWNERSHIP_REQUIRED");
+  if (news.publicationStatus !== "DRAFT") throw new AppError("This News article is not in a submittable state.", 409, "ARTICLE_ALREADY_SUBMITTED");
+  const submission = await prisma.editorialSubmission.create({
+    data: { entityType: "NEWS", entityId: news.id, category: news.category, message: typeof input.message === "string" ? input.message.trim() : null, submittedById: actor.id },
+  });
+  await audit(actor.id, "NEWS_SUBMITTED", news.id, "Submitted a News article for editorial review.", { submissionId: submission.id });
+  return submission;
+}
+
 export async function listWorkspaceArticles(actor: Actor) {
   await requireContributor(actor);
   return prisma.article.findMany({
@@ -275,39 +349,76 @@ export async function submitArticle(id: string, input: any, actor: Actor) {
 export async function listEditorialSubmissions(actor: Actor) {
   const roles = await requireEditor(actor);
   const submissions = await prisma.editorialSubmission.findMany({
-    where: { entityType: "ARTICLE", status: { in: ["PENDING", "IN_REVIEW", "CHANGES_REQUESTED"] } },
-    include: { submittedBy: { select: { id: true, name: true, email: true } }, assignedEditor: { select: { id: true, name: true } }, reviews: { orderBy: { createdAt: "asc" }, include: { reviewer: { select: { id: true, name: true } } } } },
+    where: { status: { in: ["PENDING", "IN_REVIEW", "CHANGES_REQUESTED"] } },
+    include: {
+      submittedBy: { select: { id: true, name: true, email: true } },
+      assignedEditor: { select: { id: true, name: true } },
+      reviews: { orderBy: { createdAt: "asc" }, include: { reviewer: { select: { id: true, name: true } } } },
+    },
     orderBy: { submittedAt: "asc" },
   });
-  const rows = await Promise.all(submissions.map(async (submission) => ({
-    ...submission,
-    article: await prisma.article.findUnique({ where: { id: submission.entityId }, select: { id: true, title: true, slug: true, excerpt: true, category: true, status: true, updatedAt: true } }),
-  })));
-  const visible = rows.filter((row) => row.article && roles.some((role) =>
-    (role.role === "EDITOR" && (!role.scopeCategory || role.scopeCategory === row.article!.category)) ||
-    (role.role === "SECTION_EDITOR" && role.scopeCategory === row.article!.category),
+  const rows = await Promise.all(submissions.map(async (submission) => {
+    const item = submission.entityType === "ARTICLE"
+      ? await prisma.article.findUnique({ where: { id: submission.entityId }, select: { id: true, title: true, slug: true, excerpt: true, category: true, status: true, updatedAt: true } })
+      : await prisma.newsArticle.findUnique({ where: { id: submission.entityId }, select: { id: true, title: true, slug: true, excerpt: true, category: true, publicationStatus: true, updatedAt: true } });
+    return { ...submission, item };
+  }));
+  return rows.filter((row) => row.item && roles.some((role) =>
+    (role.role === "EDITOR" && (!role.scopeCategory || role.scopeCategory === row.item!.category)) ||
+    (role.role === "SECTION_EDITOR" && (!role.scopeCategory || role.scopeCategory === row.item!.category)),
   ));
-  return visible;
 }
 
 export async function reviewSubmission(id: string, input: any, actor: Actor) {
   const submission = await prisma.editorialSubmission.findUnique({ where: { id } });
-  if (!submission || submission.entityType !== "ARTICLE") throw new AppError("Editorial submission not found.", 404, "SUBMISSION_NOT_FOUND");
-  const article = await prisma.article.findUnique({ where: { id: submission.entityId } });
-  if (!article) throw new AppError("Submitted article not found.", 404, "ARTICLE_NOT_FOUND");
-  await requireEditor(actor, article.category);
+  if (!submission) throw new AppError("Editorial submission not found.", 404, "SUBMISSION_NOT_FOUND");
+  const article = submission.entityType === "ARTICLE"
+    ? await prisma.article.findUnique({ where: { id: submission.entityId } })
+    : null;
+  const news = submission.entityType === "NEWS"
+    ? await prisma.newsArticle.findUnique({ where: { id: submission.entityId } })
+    : null;
+  const category = article?.category ?? news?.category;
+  if (!category) throw new AppError("Submitted publication not found.", 404, "PUBLICATION_NOT_FOUND");
+  await requireEditor(actor, category);
+  if (submission.assignedEditorId && submission.assignedEditorId !== actor.id && !isAdmin(actor)) {
+    throw new AppError("This submission is assigned to another editor.", 403, "SUBMISSION_ASSIGNED_TO_ANOTHER_EDITOR");
+  }
   if (!["PENDING", "IN_REVIEW"].includes(submission.status)) throw new AppError("This submission is no longer open for review.", 409, "SUBMISSION_NOT_REVIEWABLE");
   const decision = input.decision;
   if (!["COMMENT", "REQUEST_CHANGES", "APPROVE", "REJECT"].includes(decision)) throw new AppError("A valid editorial decision is required.", 400, "INVALID_EDITORIAL_DECISION");
   if (decision !== "COMMENT" && !String(input.comment || "").trim()) throw new AppError("A review comment is required for this decision.", 400, "EDITORIAL_COMMENT_REQUIRED");
   return prisma.$transaction(async (tx) => {
     const review = await tx.editorialReview.create({ data: { submissionId: id, reviewerId: actor.id, decision, comment: input.comment ? String(input.comment).trim() : null } });
-    const status = decision === "REQUEST_CHANGES" ? "CHANGES_REQUESTED" : decision === "APPROVE" ? "APPROVED" : decision === "REJECT" ? "REJECTED" : "IN_REVIEW";
-    await tx.editorialSubmission.update({ where: { id }, data: { status: decision === "COMMENT" ? "IN_REVIEW" : status, assignedEditorId: submission.assignedEditorId || actor.id, resolvedAt: decision === "COMMENT" ? null : new Date() } });
-    await tx.article.update({ where: { id: article.id }, data: { status } });
-    await tx.auditLog.create({ data: { actorId: actor.id, action: `ARTICLE_REVIEW_${decision}`, entityType: "PUBLICATION", entityId: article.id, description: `Editorial decision: ${decision}.`, metadata: { submissionId: id } } });
+    const nextStatus = decision === "REQUEST_CHANGES" ? "CHANGES_REQUESTED" : decision === "APPROVE" ? "APPROVED" : decision === "REJECT" ? "REJECTED" : "IN_REVIEW";
+    await tx.editorialSubmission.update({
+      where: { id },
+      data: { status: nextStatus, assignedEditorId: submission.assignedEditorId || actor.id, resolvedAt: decision === "COMMENT" ? null : new Date() },
+    });
+    if (article) await tx.article.update({ where: { id: article.id }, data: { status: nextStatus } });
+    await tx.auditLog.create({ data: { actorId: actor.id, action: `PUBLICATION_REVIEW_${decision}`, entityType: "PUBLICATION", entityId: submission.entityId, description: `Editorial decision: ${decision}.`, metadata: { submissionId: id, entityType: submission.entityType } } });
     return review;
   });
+}
+
+export async function publishSubmission(id: string, actor: Actor) {
+  const submission = await prisma.editorialSubmission.findUnique({ where: { id } });
+  if (!submission) throw new AppError("Editorial submission not found.", 404, "SUBMISSION_NOT_FOUND");
+  if (submission.status !== "APPROVED") throw new AppError("A submission must be approved before publication.", 409, "SUBMISSION_NOT_APPROVED");
+  if (submission.entityType === "ARTICLE") {
+    const article = await prisma.article.findUnique({ where: { id: submission.entityId } });
+    if (!article) throw new AppError("Article not found.", 404, "ARTICLE_NOT_FOUND");
+    await requireEditor(actor, article.category);
+    const published = await prisma.article.update({ where: { id: article.id }, data: { status: "PUBLISHED", publishedAt: new Date() } });
+    await audit(actor.id, "ARTICLE_PUBLISHED", article.id, "Published an approved article.");
+    return published;
+  }
+  const news = await prisma.newsArticle.findUnique({ where: { id: submission.entityId } });
+  if (!news) throw new AppError("News article not found.", 404, "ARTICLE_NOT_FOUND");
+  await requireEditor(actor, news.category);
+  const published = await prisma.newsArticle.update({ where: { id: news.id }, data: { publicationStatus: "PUBLISHED", publishedAt: news.publishedAt || new Date() } });
+  await audit(actor.id, "NEWS_PUBLISHED", news.id, "Published an approved News article.");
+  return published;
 }
 
 export async function publishArticle(id: string, actor: Actor) {
@@ -362,6 +473,7 @@ export async function createTopic(input: any, actor: Actor) {
 
 export async function listSeries() {
   return prisma.publicationSeries.findMany({
+    where: { articles: { some: { status: "PUBLISHED" } } },
     orderBy: { title: "asc" },
     include: { _count: { select: { articles: { where: { status: "PUBLISHED" } } } } },
   });
