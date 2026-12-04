@@ -90,3 +90,40 @@ export async function deleteArticleAsset(req: AuthenticatedRequest, res: Respons
 export async function createExternalContributor(req: AuthenticatedRequest, res: Response) {
   res.status(201).json({ success: true, data: await service.createExternalContributor(req.body, req.user!) });
 }
+
+export async function newsletterIssues(_req: Request, res: Response) {
+  res.json({ success: true, data: await service.listPublicNewsletterIssues() });
+}
+export async function newsletterIssue(req: Request, res: Response) {
+  res.json({ success: true, data: await service.getPublicNewsletterIssue(getParam(req, "slug")) });
+}
+export async function workspaceNewsletterIssues(req: AuthenticatedRequest, res: Response) {
+  res.json({ success: true, data: await service.listWorkspaceNewsletterIssues(req.user!) });
+}
+export async function createNewsletterIssue(req: AuthenticatedRequest, res: Response) {
+  res.status(201).json({ success: true, data: await service.createNewsletterIssue(req.body, req.user!) });
+}
+export async function updateNewsletterIssue(req: AuthenticatedRequest, res: Response) {
+  res.json({ success: true, data: await service.updateNewsletterIssue(getParam(req, "id"), req.body, req.user!) });
+}
+export async function submitNewsletterIssue(req: AuthenticatedRequest, res: Response) {
+  res.status(201).json({ success: true, data: await service.submitNewsletterIssue(getParam(req, "id"), req.body, req.user!) });
+}
+export async function callsForPapers(_req: Request, res: Response) {
+  res.json({ success: true, data: await service.listPublicCallsForPapers() });
+}
+export async function callForPapers(req: Request, res: Response) {
+  res.json({ success: true, data: await service.getPublicCallForPapers(getParam(req, "slug")) });
+}
+export async function workspaceCallsForPapers(req: AuthenticatedRequest, res: Response) {
+  res.json({ success: true, data: await service.listWorkspaceCallsForPapers(req.user!) });
+}
+export async function createCallForPapers(req: AuthenticatedRequest, res: Response) {
+  res.status(201).json({ success: true, data: await service.createCallForPapers(req.body, req.user!) });
+}
+export async function updateCallForPapers(req: AuthenticatedRequest, res: Response) {
+  res.json({ success: true, data: await service.updateCallForPapers(getParam(req, "id"), req.body, req.user!) });
+}
+export async function submitCallForPapers(req: AuthenticatedRequest, res: Response) {
+  res.status(201).json({ success: true, data: await service.submitCallForPapers(getParam(req, "id"), req.body, req.user!) });
+}
