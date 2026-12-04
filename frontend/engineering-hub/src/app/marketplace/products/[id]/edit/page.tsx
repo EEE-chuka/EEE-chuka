@@ -1,6 +1,6 @@
-import { Suspense } from "react";
-
 "use client";
+
+import { Suspense } from "react";
 
 import { useCallback, useEffect, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
