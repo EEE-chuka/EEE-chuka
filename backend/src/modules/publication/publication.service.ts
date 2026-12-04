@@ -556,10 +556,14 @@ export async function listEditorialSubmissions(actor: Actor) {
           : await prisma.callForPapers.findUnique({ where: { id: submission.entityId }, select: { id: true, title: true, slug: true, summary: true, category: true, status: true, updatedAt: true } });
     return { ...submission, item };
   }));
-  return rows.filter((row) => row.item && roles.some((role) =>
-    (role.role === "EDITOR" && (!role.scopeCategory || role.scopeCategory === row.item!.category)) ||
-    (role.role === "SECTION_EDITOR" && (!role.scopeCategory || role.scopeCategory === row.item!.category)),
-  ));
+  return rows.filter((row) =>
+    row.item &&
+    (!row.assignedEditorId || row.assignedEditorId === actor.id || isAdmin(actor)) &&
+    roles.some((role) =>
+      (role.role === "EDITOR" && (!role.scopeCategory || role.scopeCategory === row.item!.category)) ||
+      (role.role === "SECTION_EDITOR" && (!role.scopeCategory || role.scopeCategory === row.item!.category)),
+    ),
+  );
 }
 
 export async function reviewSubmission(id: string, input: any, actor: Actor) {
