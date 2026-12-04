@@ -683,7 +683,8 @@ export async function createExternalContributor(input: any, actor: Actor) {
 export async function getContributor(slug: string) {
   const profile = await prisma.contributorProfile.findFirst({
     where: { slug, isPublic: true },
-    select: { id: true, displayName: true, slug: true, bio: true, avatarUrl: true, websiteUrl: true, expertise: true, articles: { where: { status: "PUBLISHED" }, orderBy: { publishedAt: "desc" }, select: { id: true, title: true, slug: true, excerpt: true, category: true, publishedAt: true } } },
+    select: { id: true, displayName: true, slug: true, bio: true, avatarUrl: true, websiteUrl: true, expertise: true, articles: { where: { status: "PUBLISHED" }, orderBy: { publishedAt: "desc" }, select: { id: true, title: true, slug: true, excerpt: true, category: true, format: true, publishedAt: true } },
+      news: { where: { publicationStatus: "PUBLISHED" }, orderBy: { publishedAt: "desc" }, select: { id: true, title: true, slug: true, excerpt: true, category: true, publishedAt: true } } },
   });
   if (!profile) throw new AppError("Contributor not found.", 404, "CONTRIBUTOR_NOT_FOUND");
   return profile;
