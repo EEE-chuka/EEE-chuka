@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import { Eye, FileCheck2, FileText, Users, ClipboardList, CheckCircle2, AlertCircle } from "lucide-react";
+import { Eye, FileText, Users, ClipboardList, CheckCircle2, AlertCircle } from "lucide-react";
 
 type Contributor = { name: string; role?: string; organization?: string; bio?: string };
 type ArchiveEvent = {
@@ -54,19 +54,19 @@ export function EventArchiveWorkspace({ event }: { event: ArchiveEvent }) {
   const canPublish = summaryReady && outcomesReady && invalidContributors.length === 0;
   const completed = new Date(event.endsAt).getTime() <= Date.now();
 
-  async function onSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function persistArchive(publishTarget: boolean) {
     setError("");
     setNotice("");
-    if (published && !canPublish) {
+    if (publishTarget && !canPublish) {
       setError("Complete the archive summary and outcomes, and correct every contributor entry before publishing.");
       return;
     }
     setBusy(true);
     try {
       const archiveContributors: Contributor[] = contributors.map(({ name, role, organization }) => ({ name, role, organization }));
-      await saveEventArchive(event.id, { archiveSummary: summary, outcomes, reportSummary: report, archiveContributors, archivePublished: published });
-      setNotice(published ? "Archive saved and published. The public event page can now display these details." : "Archive draft saved. It remains hidden from public visitors.");
+      await saveEventArchive(event.id, { archiveSummary: summary, outcomes, reportSummary: report, archiveContributors, archivePublished: publishTarget });
+      setPublished(publishTarget);
+      setNotice(publishTarget ? "Archive saved and published. The public event page can now display these details." : "Archive draft saved. It remains hidden from public visitors.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save the event archive.");
     } finally {
@@ -105,7 +105,7 @@ export function EventArchiveWorkspace({ event }: { event: ArchiveEvent }) {
       </div>
 
       {!completed ? <div className="m-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">Post-event documentation and publication become available after the event end time.</div> : (
-        <form onSubmit={(e) => void onSubmit(e)} className="p-6 sm:p-8">
+        <form onSubmit={(e) => { e.preventDefault(); void persistArchive(published); }} className="p-6 sm:p-8">
           {notice && <p role="status" className="mb-5 rounded-xl bg-[#CBF3EF] p-4 text-sm text-[#0F766E]">{notice}</p>}
           {error && <p role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
 
@@ -176,8 +176,8 @@ export function EventArchiveWorkspace({ event }: { event: ArchiveEvent }) {
           <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] pt-5">
             <p className="max-w-xl text-xs leading-5 text-[#829AB1]">Supporting programmes, presentations, reports, photos, videos and certificates are managed in Event resources below.</p>
             <div className="flex flex-wrap gap-2">
-              <button type="submit" disabled={busy} className="rounded-xl border border-[#D9E2EC] bg-white px-5 py-3 text-sm font-semibold text-[#243B53] disabled:opacity-50">{busy ? "Saving…" : "Save draft"}</button>
-              <button type="submit" disabled={busy || (published && !canPublish)} onClick={() => { if (!published) setPublished(true); }} className="rounded-xl bg-[#102A43] px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{busy ? "Saving…" : published ? "Save and publish" : "Publish archive"}</button>
+              <button type="button" disabled={busy} onClick={() => void persistArchive(false)} className="rounded-xl border border-[#D9E2EC] bg-white px-5 py-3 text-sm font-semibold text-[#243B53] disabled:opacity-50">{busy ? "Saving…" : "Save draft"}</button>
+              <button type="button" disabled={busy || !canPublish} onClick={() => void persistArchive(true)} className="rounded-xl bg-[#102A43] px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{busy ? "Saving…" : published ? "Save and publish" : "Publish archive"}</button>
             </div>
           </div>
         </form>
