@@ -1,10 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, BadgeCheck, Banknote, Camera, ClipboardCheck, RefreshCw, Users } from "lucide-react";
 
-type Row = Record<string, any>;
+type UserSummary = { name?: string | null; email?: string | null };
+type AttendanceRow = { id: string; userId?: string; user?: UserSummary | null; checkedInAt: string; method: string };
+type RegistrationRow = { id: string; userId?: string; user?: UserSummary | null; status: string; attendance?: AttendanceRow | null };
+type PaymentRow = { id: string; amount: number | string; method: string; status: string; transactionCode?: string | null; account?: { user?: UserSummary | null } | null };
+type FinanceReport = { totals?: { confirmed?: number | string | null }; payments?: PaymentRow[] };
+type EventResource = { id: string; title: string; type: string; isPublished: boolean; url?: string | null };
+type EventAlbum = { id: string; title: string };
+type CheckInResult = { alreadyCheckedIn?: boolean };
 const inputClass = "mt-1 w-full rounded-lg border border-[#D9E2EC] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#2EC4B6]";
 async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   const response = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined, cache: "no-store" });
@@ -13,11 +20,11 @@ async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> 
   return data.data as T;
 }
 export function EventOperationsClient({ eventId }: { eventId: string }) {
-  const [finance, setFinance] = useState<Row | null>(null);
-  const [registrations, setRegistrations] = useState<Row[]>([]);
-  const [attendance, setAttendance] = useState<Row[]>([]);
-  const [resources, setResources] = useState<Row[]>([]);
-  const [albums, setAlbums] = useState<Row[]>([]);
+  const [finance, setFinance] = useState<FinanceReport | null>(null);
+  const [registrations, setRegistrations] = useState<RegistrationRow[]>([]);
+  const [attendance, setAttendance] = useState<AttendanceRow[]>([]);
+  const [resources, setResources] = useState<EventResource[]>([]);
+  const [albums, setAlbums] = useState<EventAlbum[]>([]);
   const [scannerActive, setScannerActive] = useState(false);
   const [scannerStatus, setScannerStatus] = useState("Camera scanner is off.");
   const [scanBusy, setScanBusy] = useState(false);
@@ -26,21 +33,24 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  async function load() {
-    setLoading(true); setError("");
+  const load = useCallback(async () => {
     try {
       const [f, r, a, media, albumRows] = await Promise.all([
-        api<Row>(`/api/content/events/${eventId}/finance/report`),
-        api<Row[]>(`/api/content/events/${eventId}/registrations`),
-        api<Row[]>(`/api/content/events/${eventId}/attendance`),
-        api<Row[]>(`/api/content/events/${eventId}/resources`),
-        api<Row[]>(`/api/content/events/${eventId}/albums/manage`),
+        api<FinanceReport>(`/api/content/events/${eventId}/finance/report`),
+        api<RegistrationRow[]>(`/api/content/events/${eventId}/registrations`),
+        api<AttendanceRow[]>(`/api/content/events/${eventId}/attendance`),
+        api<EventResource[]>(`/api/content/events/${eventId}/resources`),
+        api<EventAlbum[]>(`/api/content/events/${eventId}/albums/manage`),
       ]);
+      setError("");
       setFinance(f); setRegistrations(r); setAttendance(a); setResources(media); setAlbums(albumRows);
-    } catch (e) { setError(e instanceof Error ? e.message : "Unable to load event operations."); }
-    finally { setLoading(false); }
-  }
-  useEffect(() => { void load(); }, [eventId]);
+    } catch (cause: unknown) {
+      setError(cause instanceof Error ? cause.message : "Unable to load event operations.");
+    } finally {
+      setLoading(false);
+    }
+  }, [eventId]);
+  useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     if (!scannerActive) return;
     let stopped = false;
@@ -84,7 +94,7 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
                 handling = true;
                 setScanBusy(true);
                 try {
-                  const result = await api<Row>(`/api/content/events/${eventId}/check-in/qr`, "POST", payload);
+                  const result = await api<CheckInResult>(`/api/content/events/${eventId}/check-in/qr`, "POST", payload);
                   setScannerStatus(result.alreadyCheckedIn ? "This attendee was already checked in." : "Check-in successful. Attendee marked as present.");
                   setScannerActive(false);
                   await load();
@@ -104,7 +114,7 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
     }
     void start();
     return stop;
-  }, [scannerActive, eventId]);
+  }, [scannerActive, eventId, load]);
 
   async function submit(e: FormEvent<HTMLFormElement>, path: string, method: string, success: string) {
     e.preventDefault(); const form = e.currentTarget; const values: Record<string, FormDataEntryValue | boolean> = Object.fromEntries(new FormData(form).entries());
@@ -135,7 +145,7 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
   }
   async function issueCertificates() {
     setBusy(true); setError(""); setNotice("");
-    try { const result = await api<{ issued: Row[]; skipped: number }>(`/api/content/events/${eventId}/certificates/issue`, "POST", {}); setNotice(`Issued ${result.issued.length} certificates. Skipped ${result.skipped} registrations.`); }
+    try { const result = await api<{ issued: unknown[]; skipped: number }>(`/api/content/events/${eventId}/certificates/issue`, "POST", {}); setNotice(`Issued ${result.issued.length} certificates. Skipped ${result.skipped} registrations.`); }
     catch (e) { setError(e instanceof Error ? e.message : "Certificate issuance failed."); }
     finally { setBusy(false); }
   }
@@ -148,7 +158,7 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
   if (loading) return <main className="min-h-[60vh] bg-[#F0F4F8] p-10 text-[#102A43]">Loading event operations…</main>;
   return <main className="min-h-screen bg-[#F0F4F8] px-5 py-10 text-[#102A43] sm:px-8"><div className="mx-auto max-w-7xl">
     <Link href="/events/manage" className="inline-flex items-center gap-2 text-sm font-semibold text-[#0F766E]"><ArrowLeft size={16}/> Event management</Link>
-    <div className="mt-7 flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-[#0F766E]">Organizer workspace</p><h1 className="mt-2 text-3xl font-semibold">Event operations</h1><p className="mt-2 text-sm text-[#627D98]">Registration, collections, attendance and certificates.</p></div><button onClick={() => void load()} className="inline-flex items-center gap-2 rounded-xl border border-[#D9E2EC] bg-white px-4 py-2.5 text-sm font-semibold"><RefreshCw size={15}/> Refresh</button></div>
+    <div className="mt-7 flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-[#0F766E]">Organizer workspace</p><h1 className="mt-2 text-3xl font-semibold">Event operations</h1><p className="mt-2 text-sm text-[#627D98]">Registration, collections, attendance and certificates.</p></div><button onClick={() => { setLoading(true); void load(); }} className="inline-flex items-center gap-2 rounded-xl border border-[#D9E2EC] bg-white px-4 py-2.5 text-sm font-semibold"><RefreshCw size={15}/> Refresh</button></div>
     {notice && <p role="status" className="mt-5 rounded-xl bg-[#CBF3EF] p-4 text-sm text-[#0F766E]">{notice}</p>}
     {error && <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
     <div className="mt-8 grid gap-6 lg:grid-cols-2">
@@ -193,7 +203,7 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
         <div className="mt-5 grid grid-cols-2 gap-3"><div className="rounded-xl bg-[#F0F4F8] p-4"><p className="text-xs text-slate-500">Registrations</p><p className="mt-1 text-2xl font-semibold">{registrations.length}</p></div><div className="rounded-xl bg-[#F0F4F8] p-4"><p className="text-xs text-slate-500">Confirmed payments</p><p className="mt-1 text-2xl font-semibold">KES {Number(finance?.totals?.confirmed || 0).toLocaleString("en-KE")}</p></div></div>
         <div className="mt-5 max-h-80 space-y-2 overflow-y-auto">{registrations.map((row) => <div key={row.id} className="rounded-xl border border-[#D9E2EC] p-3"><div className="flex justify-between gap-2"><div><p className="text-sm font-semibold">{row.user?.name || row.userId}</p><p className="mt-1 text-xs text-slate-500">{row.user?.email || "No email"} · {row.status}</p><p className="mt-1 break-all text-[10px] text-slate-400">Registration: {row.id}</p></div><span className="text-[10px] font-bold text-[#0F766E]">{row.attendance ? "ATTENDED" : "NOT CHECKED IN"}</span></div></div>)}</div>
         <h3 className="mt-6 font-semibold">Manual payments awaiting review</h3>
-        <div className="mt-3 space-y-2">{(finance?.payments || []).filter((p: Row) => p.status === "PENDING" && p.method !== "MPESA_STK").map((p: Row) => <div key={p.id} className="rounded-xl bg-[#F0F4F8] p-3"><p className="text-sm font-semibold">KES {Number(p.amount).toLocaleString("en-KE")} · {p.method}</p><p className="mt-1 text-xs text-slate-500">{p.account?.user?.name || "Participant"} · {p.transactionCode || "No reference"}</p><div className="mt-3 flex gap-3"><button onClick={() => void reviewPayment(p.id, "CONFIRMED")} className="text-xs font-bold text-[#0F766E]">Confirm</button><button onClick={() => void reviewPayment(p.id, "FAILED")} className="text-xs font-bold text-red-600">Reject</button></div></div>)}</div>
+        <div className="mt-3 space-y-2">{(finance?.payments || []).filter((p) => p.status === "PENDING" && p.method !== "MPESA_STK").map((p) => <div key={p.id} className="rounded-xl bg-[#F0F4F8] p-3"><p className="text-sm font-semibold">KES {Number(p.amount).toLocaleString("en-KE")} · {p.method}</p><p className="mt-1 text-xs text-slate-500">{p.account?.user?.name || "Participant"} · {p.transactionCode || "No reference"}</p><div className="mt-3 flex gap-3"><button onClick={() => void reviewPayment(p.id, "CONFIRMED")} className="text-xs font-bold text-[#0F766E]">Confirm</button><button onClick={() => void reviewPayment(p.id, "FAILED")} className="text-xs font-bold text-red-600">Reject</button></div></div>)}</div>
       </section>
     </div>
     <section className="mt-6 rounded-2xl border border-[#D9E2EC] bg-white p-6"><div className="flex items-center gap-2"><Camera size={18} className="text-[#0F766E]"/><h2 className="text-lg font-semibold">Create an event album</h2></div>
