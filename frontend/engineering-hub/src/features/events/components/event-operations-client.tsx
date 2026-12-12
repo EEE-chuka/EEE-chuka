@@ -3,13 +3,11 @@
 import Link from "next/link";
 import { EventArchiveWorkspace } from "./event-archive-workspace";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, BadgeCheck, Banknote, Camera, ClipboardCheck, RefreshCw, Users } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Camera, RefreshCw, Users } from "lucide-react";
 
 type UserSummary = { name?: string | null; email?: string | null };
 type AttendanceRow = { id: string; userId?: string; user?: UserSummary | null; checkedInAt: string; method: string };
 type RegistrationRow = { id: string; userId?: string; user?: UserSummary | null; status: string; attendance?: AttendanceRow | null };
-type PaymentRow = { id: string; amount: number | string; method: string; status: string; transactionCode?: string | null; account?: { user?: UserSummary | null } | null };
-type FinanceReport = { totals?: { confirmed?: number | string | null }; payments?: PaymentRow[] };
 type EventResource = { id: string; title: string; type: string; isPublished: boolean; url?: string | null };
 type EventAlbum = { id: string; title: string };
 type ManagedEvent = { id: string; title: string; endsAt: string; archiveSummary?: string | null; outcomes?: string | null; reportSummary?: string | null; archiveContributors?: Array<{ name: string; role?: string; organization?: string }> | null; archivePublished?: boolean };
@@ -22,7 +20,6 @@ async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> 
   return data.data as T;
 }
 export function EventOperationsClient({ eventId }: { eventId: string }) {
-  const [finance, setFinance] = useState<FinanceReport | null>(null);
   const [registrations, setRegistrations] = useState<RegistrationRow[]>([]);
   const [attendance, setAttendance] = useState<AttendanceRow[]>([]);
   const [resources, setResources] = useState<EventResource[]>([]);
@@ -38,19 +35,17 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
   const [notice, setNotice] = useState("");
   const load = useCallback(async () => {
     const results = await Promise.allSettled([
-      api<FinanceReport>(`/api/content/events/${eventId}/finance/report`),
       api<RegistrationRow[]>(`/api/content/events/${eventId}/registrations`),
       api<AttendanceRow[]>(`/api/content/events/${eventId}/attendance`),
       api<EventResource[]>(`/api/content/events/${eventId}/resources`),
       api<EventAlbum[]>(`/api/content/events/${eventId}/albums/manage`),
       api<ManagedEvent[]>("/api/content/events/manage"),
     ] as const);
-    const [f, r, a, media, albumRows, managed] = results;
+    const [r, a, media, albumRows, managed] = results;
     const failures: string[] = [];
     if (managed.status === "fulfilled") {
       setManagedEvent(managed.value.find((row) => row.id === eventId) || null);
     } else failures.push("event archive details");
-    if (f.status === "fulfilled") setFinance(f.value); else failures.push("financial report");
     if (r.status === "fulfilled") setRegistrations(r.value); else failures.push("registrations");
     if (a.status === "fulfilled") setAttendance(a.value); else failures.push("attendance");
     if (media.status === "fulfilled") setResources(media.value); else failures.push("event resources");
@@ -159,33 +154,15 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
     catch (e) { setError(e instanceof Error ? e.message : "Certificate issuance failed."); }
     finally { setBusy(false); }
   }
-  async function reviewPayment(paymentId: string, status: "CONFIRMED" | "FAILED") {
-    setBusy(true); setError(""); setNotice("");
-    try { await api(`/api/content/events/payments/${paymentId}/review`, "PATCH", { status }); setNotice(`Payment marked ${status.toLowerCase()}.`); await load(); }
-    catch (e) { setError(e instanceof Error ? e.message : "Payment review failed."); }
-    finally { setBusy(false); }
-  }
   if (loading) return <main className="min-h-[60vh] bg-[#F0F4F8] p-10 text-[#102A43]">Loading event operations…</main>;
   return <main className="min-h-screen bg-[#F0F4F8] px-5 py-10 text-[#102A43] sm:px-8"><div className="mx-auto max-w-7xl">
     <Link href="/events/manage" className="inline-flex items-center gap-2 text-sm font-semibold text-[#0F766E]"><ArrowLeft size={16}/> Event management</Link>
-    <div className="mt-7 flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-[#0F766E]">Organizer workspace</p><h1 className="mt-2 text-3xl font-semibold">Event operations</h1><p className="mt-2 text-sm text-[#627D98]">Registration, collections, attendance and certificates.</p></div><button onClick={() => { setLoading(true); void load(); }} className="inline-flex items-center gap-2 rounded-xl border border-[#D9E2EC] bg-white px-4 py-2.5 text-sm font-semibold"><RefreshCw size={15}/> Refresh</button></div>
+    <div className="mt-7 flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-[#0F766E]">Organizer workspace</p><h1 className="mt-2 text-3xl font-semibold">Event operations</h1><p className="mt-2 text-sm text-[#627D98]">Post-event documentation, participation records, resources and certificates.</p></div><button onClick={() => { setLoading(true); void load(); }} className="inline-flex items-center gap-2 rounded-xl border border-[#D9E2EC] bg-white px-4 py-2.5 text-sm font-semibold"><RefreshCw size={15}/> Refresh</button></div>
     {notice && <p role="status" className="mt-5 rounded-xl bg-[#CBF3EF] p-4 text-sm text-[#0F766E]">{notice}</p>}
     {error && <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
     {managedEvent && <div className="mt-8"><EventArchiveWorkspace event={managedEvent} /></div>}
     <div className="mt-8 grid gap-6 lg:grid-cols-2">
-      <section className="rounded-2xl border border-[#D9E2EC] bg-white p-6"><div className="flex items-center gap-2"><Banknote size={18} className="text-[#0F766E]"/><h2 className="text-lg font-semibold">Configure event finances</h2></div>
-        <form className="mt-5 space-y-4" onSubmit={(e) => void submit(e, `/api/content/events/${eventId}/finance`, "PUT", "Financial settings saved.")}>
-          <label className="block text-xs font-semibold">Collection type<select name="mode" className={inputClass}><option value="REGISTRATION_FEE">Registration fee</option><option value="SAVINGS_GOAL">Group savings goal</option></select></label>
-          <label className="block text-xs font-semibold">Target amount (KES)<input name="targetAmount" type="number" min="1" step="0.01" required className={inputClass}/></label>
-          <label className="block text-xs font-semibold">Minimum deposit (optional)<input name="minimumDeposit" type="number" min="0" step="0.01" className={inputClass}/></label>
-          <label className="block text-xs font-semibold">Payment due date<input name="dueAt" type="datetime-local" className={inputClass}/></label>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="allowInstallments" defaultChecked/> Allow instalments</label>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="allowSavings"/> Allow additional savings</label>
-          <label className="block text-xs font-semibold">Refund policy<textarea name="refundPolicy" rows={2} className={inputClass}/></label>
-          <button disabled={busy} className="rounded-xl bg-[#102A43] px-5 py-3 text-sm font-bold text-white disabled:opacity-50">Save financial settings</button>
-        </form>
-      </section>
-      <section className="rounded-2xl border border-[#D9E2EC] bg-white p-6"><div className="flex items-center gap-2"><BadgeCheck size={18} className="text-[#0F766E]"/><h2 className="text-lg font-semibold">Certificates</h2></div>
+      <section className="rounded-2xl border border-[#D9E2EC] bg-white p-6"><div className="flex items-center gap-2"><BadgeCheck size={18} className="text-[#0F766E]"/><h2 className="text-lg font-semibold">Certificates and recognition</h2></div>
         <form className="mt-5 space-y-4" onSubmit={(e) => void submit(e, `/api/content/events/${eventId}/certificates/config`, "PUT", "Certificate settings saved.")}>
           <label className="block text-xs font-semibold">Certificate title<input name="certificateTitle" defaultValue="Certificate of Participation" className={inputClass}/></label>
           <label className="block text-xs font-semibold">Issuer name<input name="issuerName" className={inputClass}/></label>
@@ -196,25 +173,9 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
         </form>
         <div className="mt-5 border-t border-[#D9E2EC] pt-5"><button disabled={busy} onClick={() => void issueCertificates()} className="w-full rounded-xl bg-[#2EC4B6] px-5 py-3 text-sm font-bold text-[#102A43]">Issue certificates to eligible attendees</button><p className="mt-2 text-xs leading-5 text-slate-500">Certificates are issued to registered participants who satisfy the configured attendance requirement.</p></div>
       </section>
-      <section className="rounded-2xl border border-[#D9E2EC] bg-white p-6"><div className="flex items-center gap-2"><ClipboardCheck size={18} className="text-[#0F766E]"/><h2 className="text-lg font-semibold">Attendance check-in</h2></div>
-        <form className="mt-5 space-y-3" onSubmit={(e) => void submit(e, `/api/content/events/${eventId}/check-in/manual`, "POST", "Participant checked in.")}>
-          <label className="block text-xs font-semibold">Registration ID<input name="registrationId" required className={inputClass} placeholder="Paste registration ID"/></label>
-          <label className="block text-xs font-semibold">Check-in note (optional)<input name="notes" className={inputClass}/></label>
-          <button disabled={busy} className="rounded-xl bg-[#102A43] px-5 py-3 text-sm font-bold text-white">Record manual check-in</button>
-        </form>
-        <div className="mt-5 rounded-xl border border-[#D9E2EC] bg-[#F0F4F8] p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm font-semibold">Camera QR scanner</p><p className="mt-1 text-xs text-slate-500">Use the rear camera on a phone or tablet. Camera access requires HTTPS.</p></div><button type="button" onClick={() => { setScannerStatus("Starting camera…"); setScannerActive((value) => !value); }} className="rounded-lg bg-[#102A43] px-4 py-2.5 text-xs font-bold text-white">{scannerActive ? "Stop camera" : "Start camera scanner"}</button></div>
-          {scannerActive && <video ref={videoRef} muted playsInline className="mt-4 aspect-video w-full rounded-xl bg-slate-950 object-cover" />}
-          <p role="status" className="mt-3 text-xs leading-5 text-[#486581]">{scanBusy ? "Verifying pass…" : scannerStatus}</p>
-        </div>
-        <h3 className="mt-6 font-semibold">Attendance ({attendance.length})</h3>
-        <div className="mt-3 max-h-56 space-y-2 overflow-y-auto">{attendance.map((row) => <div key={row.id} className="rounded-lg bg-[#F0F4F8] p-3 text-sm"><p className="font-semibold">{row.user?.name || row.userId}</p><p className="mt-1 text-xs text-slate-500">{new Date(row.checkedInAt).toLocaleString("en-KE")} · {row.method}</p></div>)}</div>
-      </section>
-      <section className="rounded-2xl border border-[#D9E2EC] bg-white p-6"><div className="flex items-center gap-2"><Users size={18} className="text-[#0F766E]"/><h2 className="text-lg font-semibold">Registrations & collections</h2></div>
-        <div className="mt-5 grid grid-cols-2 gap-3"><div className="rounded-xl bg-[#F0F4F8] p-4"><p className="text-xs text-slate-500">Registrations</p><p className="mt-1 text-2xl font-semibold">{registrations.length}</p></div><div className="rounded-xl bg-[#F0F4F8] p-4"><p className="text-xs text-slate-500">Confirmed payments</p><p className="mt-1 text-2xl font-semibold">KES {Number(finance?.totals?.confirmed || 0).toLocaleString("en-KE")}</p></div></div>
+      <section className="rounded-2xl border border-[#D9E2EC] bg-white p-6"><div className="flex items-center gap-2"><Users size={18} className="text-[#0F766E]"/><h2 className="text-lg font-semibold">Participation overview</h2></div>
+        <div className="mt-5 grid grid-cols-2 gap-3"><div className="rounded-xl bg-[#F0F4F8] p-4"><p className="text-xs text-slate-500">Registrations</p><p className="mt-1 text-2xl font-semibold">{registrations.length}</p></div><div className="rounded-xl bg-[#F0F4F8] p-4"><p className="text-xs text-slate-500">Attended</p><p className="mt-1 text-2xl font-semibold">{attendance.length}</p></div></div>
         <div className="mt-5 max-h-80 space-y-2 overflow-y-auto">{registrations.map((row) => <div key={row.id} className="rounded-xl border border-[#D9E2EC] p-3"><div className="flex justify-between gap-2"><div><p className="text-sm font-semibold">{row.user?.name || row.userId}</p><p className="mt-1 text-xs text-slate-500">{row.user?.email || "No email"} · {row.status}</p><p className="mt-1 break-all text-[10px] text-slate-400">Registration: {row.id}</p></div><span className="text-[10px] font-bold text-[#0F766E]">{row.attendance ? "ATTENDED" : "NOT CHECKED IN"}</span></div></div>)}</div>
-        <h3 className="mt-6 font-semibold">Manual payments awaiting review</h3>
-        <div className="mt-3 space-y-2">{(finance?.payments || []).filter((p) => p.status === "PENDING" && p.method !== "MPESA_STK").map((p) => <div key={p.id} className="rounded-xl bg-[#F0F4F8] p-3"><p className="text-sm font-semibold">KES {Number(p.amount).toLocaleString("en-KE")} · {p.method}</p><p className="mt-1 text-xs text-slate-500">{p.account?.user?.name || "Participant"} · {p.transactionCode || "No reference"}</p><div className="mt-3 flex gap-3"><button onClick={() => void reviewPayment(p.id, "CONFIRMED")} className="text-xs font-bold text-[#0F766E]">Confirm</button><button onClick={() => void reviewPayment(p.id, "FAILED")} className="text-xs font-bold text-red-600">Reject</button></div></div>)}</div>
       </section>
     </div>
     <section className="mt-6 rounded-2xl border border-[#D9E2EC] bg-white p-6"><div className="flex items-center gap-2"><Camera size={18} className="text-[#0F766E]"/><h2 className="text-lg font-semibold">Create an event album</h2></div>
