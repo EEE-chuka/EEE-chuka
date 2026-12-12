@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft, ArrowRight, CalendarPlus, CalendarClock, Check, ExternalLink, FileImage,
   FileText, Film, ImagePlus, Loader2, MapPin, RefreshCw, Search, Sparkles,
-  Users, X, Eye, PencilLine,
+  Users, X, PencilLine,
 } from "lucide-react";
 import type { EventItem } from "../types/event.types";
 import { createEvent, getManagedEvents, publishEvent, updateEvent } from "../services/events-api";
@@ -72,6 +72,7 @@ export function EventManagementClient() {
   const [activeEvent, setActiveEvent] = useState<EventItem | null>(null);
   const [poster, setPoster] = useState<File | null>(null);
   const [posterPreview, setPosterPreview] = useState("");
+  const posterPreviewUrl = useRef("");
   const [uploads, setUploads] = useState<UploadItem[]>([]);
   const [uploadStatus, setUploadStatus] = useState("");
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -117,15 +118,17 @@ export function EventManagementClient() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!poster) {
-      setPosterPreview("");
-      return;
-    }
-    const url = URL.createObjectURL(poster);
-    setPosterPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [poster]);
+  function setSelectedPoster(file: File | null) {
+    if (posterPreviewUrl.current) URL.revokeObjectURL(posterPreviewUrl.current);
+    const nextUrl = file ? URL.createObjectURL(file) : "";
+    posterPreviewUrl.current = nextUrl;
+    setPoster(file);
+    setPosterPreview(nextUrl);
+  }
+
+  useEffect(() => () => {
+    if (posterPreviewUrl.current) URL.revokeObjectURL(posterPreviewUrl.current);
+  }, []);
 
   async function load() {
     setLoading(true);
@@ -235,7 +238,7 @@ export function EventManagementClient() {
         setUploadProgress(Math.round(((index + 1) / tasks.length) * 100));
       }
       setSavedMedia((current) => [...current, ...completed]);
-      setPoster(null);
+      setSelectedPoster(null);
       setUploads([]);
       setStep(2);
       setNotice("Your media has been uploaded and attached to the event.");
@@ -367,13 +370,13 @@ export function EventManagementClient() {
                   <div className="mt-7 space-y-6">
                     <div>
                       <h3 className="text-base font-semibold">Make your event recognizable</h3>
-                      <p className="mt-1 text-sm leading-6 text-[#627D98]">Add the ready-made poster your team has designed. It becomes the event's main cover image and appears on event cards and the public detail page.</p>
+                      <p className="mt-1 text-sm leading-6 text-[#627D98]">Add the ready-made poster your team has designed. It becomes the event&apos;s main cover image and appears on event cards and the public detail page.</p>
                     </div>
                     <label className="group flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#B8C8D9] bg-[#F8FAFC] px-5 py-8 text-center transition hover:border-[#2EC4B6] hover:bg-[#F0FBFA]">
                       <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#CBF3EF] text-[#0F766E]"><ImagePlus size={23}/></span>
                       <span className="mt-3 text-sm font-semibold">Choose event poster</span>
                       <span className="mt-1 text-xs text-[#829AB1]">JPG, PNG or WebP · up to 10 MB</span>
-                      <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => setPoster(e.target.files?.[0] || null)}/>
+                      <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => setSelectedPoster(e.target.files?.[0] || null)}/>
                     </label>
                     {posterPreview && (
                       <div className="overflow-hidden rounded-2xl border border-[#D9E2EC]">
