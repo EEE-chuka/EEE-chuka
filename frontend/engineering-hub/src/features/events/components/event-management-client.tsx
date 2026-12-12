@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -380,13 +381,13 @@ export function EventManagementClient() {
                     </label>
                     {posterPreview && (
                       <div className="overflow-hidden rounded-2xl border border-[#D9E2EC]">
-                        <div className="flex items-center justify-between bg-[#F0F4F8] px-4 py-2"><span className="text-xs font-semibold">Poster preview</span><button type="button" onClick={() => setPoster(null)} className="inline-flex items-center gap-1 text-xs font-semibold text-red-600"><X size={13}/> Remove</button></div>
+                        <div className="flex items-center justify-between bg-[#F0F4F8] px-4 py-2"><span className="text-xs font-semibold">Poster preview</span><button type="button" onClick={() => setSelectedPoster(null)} className="inline-flex items-center gap-1 text-xs font-semibold text-red-600"><X size={13}/> Remove</button></div>
                         <div className="grid gap-4 p-4 sm:grid-cols-[minmax(0,1fr)_180px]">
-                          <div className="flex max-h-[360px] items-center justify-center overflow-hidden rounded-xl bg-[#E2E8F0]"><img src={posterPreview} alt="Selected event poster preview" className="max-h-[360px] w-full object-contain"/></div>
+                          <div className="flex max-h-[360px] items-center justify-center overflow-hidden rounded-xl bg-[#E2E8F0]"><Image src={posterPreview} alt="Selected event poster preview" width={1200} height={1200} unoptimized className="max-h-[360px] w-full object-contain"/></div>
                           <div className="space-y-2">
                             <p className="text-xs font-semibold">Event card preview</p>
                             <div className="overflow-hidden rounded-xl border border-[#D9E2EC] bg-white shadow-sm">
-                              <div className="aspect-[4/3] overflow-hidden bg-[#E2E8F0]"><img src={posterPreview} alt="" className="h-full w-full object-cover transition duration-500 hover:scale-105 motion-reduce:transform-none motion-reduce:transition-none"/></div>
+                              <div className="relative aspect-[4/3] overflow-hidden bg-[#E2E8F0]"><Image src={posterPreview} alt="" fill sizes="(max-width: 640px) 100vw, 180px" unoptimized className="object-cover transition duration-500 hover:scale-105 motion-reduce:transform-none motion-reduce:transition-none"/></div>
                               <div className="p-3"><p className="line-clamp-2 text-xs font-bold">{activeEvent.title}</p><p className="mt-1 text-[10px] text-[#829AB1]">{activeEvent.category}</p></div>
                             </div>
                             <p className="break-all text-[10px] text-[#829AB1]">{poster?.name || "Selected poster"}</p>
@@ -417,7 +418,7 @@ export function EventManagementClient() {
                   <div className="mt-7 space-y-6">
                     <div className="flex items-start gap-3 rounded-xl bg-[#CBF3EF] p-4"><Check size={18} className="mt-0.5 shrink-0 text-[#0F766E]"/><div><p className="text-sm font-semibold text-[#0F766E]">Your draft is ready for review</p><p className="mt-1 text-xs leading-5 text-[#246A65]">Check the event details and media before publishing. Publishing makes the event visible to students.</p></div></div>
                     <div className="overflow-hidden rounded-2xl border border-[#D9E2EC] bg-white">
-                      {activeEvent.coverImageUrl ? <img src={activeEvent.coverImageUrl} alt="Event poster" className="max-h-64 w-full bg-[#E2E8F0] object-contain"/> : <div className="flex h-36 items-center justify-center bg-[#F0F4F8] text-sm text-[#829AB1]"><FileImage size={20} className="mr-2"/> No poster uploaded</div>}
+                      {activeEvent.coverImageUrl ? <Image src={activeEvent.coverImageUrl} alt="Event poster" width={1200} height={900} unoptimized className="max-h-64 w-full bg-[#E2E8F0] object-contain"/> : <div className="flex h-36 items-center justify-center bg-[#F0F4F8] text-sm text-[#829AB1]"><FileImage size={20} className="mr-2"/> No poster uploaded</div>}
                       <div className="p-5"><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-[#CBF3EF] px-2.5 py-1 text-[10px] font-bold uppercase text-[#0F766E]">{activeEvent.category}</span><span className="rounded-full bg-[#F0F4F8] px-2.5 py-1 text-[10px] font-bold uppercase text-[#486581]">Draft</span></div><h3 className="mt-3 text-xl font-semibold">{activeEvent.title}</h3><p className="mt-2 text-sm leading-6 text-[#627D98]">{activeEvent.summary}</p><div className="mt-4 grid gap-3 text-xs text-[#486581] sm:grid-cols-2"><p><strong>Date:</strong> {eventPreviewDate}</p><p><strong>Venue:</strong> {activeEvent.venue || "To be announced"}</p><p><strong>Registration:</strong> {activeEvent.registrationMode}</p><p><strong>Capacity:</strong> {activeEvent.capacity || "Unlimited / not specified"}</p></div><p className="mt-4 whitespace-pre-wrap border-t border-[#E2E8F0] pt-4 text-sm leading-6 text-[#486581]">{activeEvent.description}</p></div>
                     </div>
                     {savedMedia.length > 0 && <div className="rounded-xl bg-[#F0F4F8] p-4"><p className="text-xs font-semibold">Uploaded successfully</p><ul className="mt-2 space-y-1">{savedMedia.map((name) => <li key={name} className="flex items-center gap-2 text-xs text-[#486581]"><Check size={13} className="text-[#0F766E]"/>{name}</li>)}</ul></div>}
@@ -467,7 +468,7 @@ export function EventManagementClient() {
                     return (
                       <article key={event.id} className="group overflow-hidden rounded-2xl border border-[#D9E2EC] bg-white transition duration-200 hover:border-[#9CCFC9] hover:shadow-md motion-reduce:transition-none">
                         <Link href={event.publicationStatus === "PUBLISHED" && !cancelled ? `/events/${event.slug}` : `/events/manage/${event.id}`} aria-label={`Open ${event.title}`} className="relative block overflow-hidden bg-[#152A3A]">
-                          {event.coverImageUrl ? <img src={event.coverImageUrl} alt={`${event.title} poster`} loading="lazy" className="h-36 w-full object-contain transition-transform duration-500 group-hover:scale-[1.015] motion-reduce:transform-none motion-reduce:transition-none"/> : <div className="flex h-36 flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#102A43] via-[#174C5B] to-[#0F766E] text-white"><CalendarPlus size={30} className="opacity-80"/><span className="text-xs font-semibold tracking-wide">{event.category} EVENT</span></div>}
+                          {event.coverImageUrl ? <Image src={event.coverImageUrl} alt={`${event.title} poster`} width={640} height={360} unoptimized loading="lazy" className="h-36 w-full object-contain transition-transform duration-500 group-hover:scale-[1.015] motion-reduce:transform-none motion-reduce:transition-none"/> : <div className="flex h-36 flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#102A43] via-[#174C5B] to-[#0F766E] text-white"><CalendarPlus size={30} className="opacity-80"/><span className="text-xs font-semibold tracking-wide">{event.category} EVENT</span></div>}
                           <span className={`absolute right-3 top-3 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase shadow-sm ${statusStyle(status)}`}>{status}</span>
                         </Link>
                         <div className="p-3.5">
