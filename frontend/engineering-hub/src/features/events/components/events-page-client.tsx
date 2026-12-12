@@ -58,7 +58,7 @@ export function EventsPageClient() {
       const matchesCategory = category === "All events" || event.category.toLowerCase() === category.toLowerCase();
       const matchesQuery = !q || [event.title, event.summary, event.description, event.category, event.venue].some((v) => v?.toLowerCase().includes(q));
       const eventEnded = now !== null && new Date(event.endsAt).getTime() < now;
-      const matchesDate = view === "all" || now === null || (view === "past" ? eventEnded : !eventEnded);
+      const matchesDate = view === "all" || now === null || (view === "past" ? eventEnded && event.lifecycle !== "CANCELLED" : !eventEnded);
       return matchesCategory && matchesQuery && matchesDate;
     });
   }, [events, query, category, view, now]);
