@@ -96,8 +96,17 @@ export default function MarketplaceNavigation() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
 
   useEffect(() => {
-    setMobileOpen(false);
-    setNotificationsOpen(false);
+    let active = true;
+
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setMobileOpen(false);
+      setNotificationsOpen(false);
+    });
+
+    return () => {
+      active = false;
+    };
   }, [pathname]);
 
   useEffect(() => {
