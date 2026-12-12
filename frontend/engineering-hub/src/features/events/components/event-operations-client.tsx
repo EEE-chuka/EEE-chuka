@@ -42,7 +42,7 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
   const [notice, setNotice] = useState("");
   const load = useCallback(async () => {
     try {
-      const [f, r, a, media, albumRows] = await Promise.all([
+      const [f, r, a, media, albumRows, managed] = await Promise.all([
         api<FinanceReport>(`/api/content/events/${eventId}/finance/report`),
         api<RegistrationRow[]>(`/api/content/events/${eventId}/registrations`),
         api<AttendanceRow[]>(`/api/content/events/${eventId}/attendance`),
