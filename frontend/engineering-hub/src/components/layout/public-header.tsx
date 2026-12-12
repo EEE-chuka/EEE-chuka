@@ -10,7 +10,7 @@ const navigation = [
   { label: "Home", href: "/" },
   { label: "Explore", href: "#explore" },
   { label: "Communities", href: "#communities" },
-  { label: "Events", href: "#upcoming-events" },
+  { label: "Events", href: "/events" },
   { label: "News", href: "#latest-news" },
   { label: "Marketplace", href: "/marketplace" },
 ];

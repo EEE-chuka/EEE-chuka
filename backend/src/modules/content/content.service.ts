@@ -48,10 +48,10 @@ export async function listEvents() {
     .findMany({
       where: { publicationStatus: "PUBLISHED" },
       include: {
-        resources: {
-          where: { isPublished: true },
-          orderBy: { sortOrder: "asc" },
-        },
+        resources: { where: { isPublished: true }, orderBy: { sortOrder: "asc" } },
+        financialConfig: true,
+        certificateConfig: { select: { enabled: true, certificateTitle: true } },
+        _count: { select: { registrations: { where: { status: "REGISTERED" } } } },
       },
       orderBy: { startsAt: "asc" },
     })
@@ -72,10 +72,11 @@ export async function getEvent(slug: string) {
   const event = await prisma.event.findFirst({
     where: { slug, publicationStatus: "PUBLISHED" },
     include: {
-      resources: {
-        where: { isPublished: true },
-        orderBy: { sortOrder: "asc" },
-      },
+      resources: { where: { isPublished: true }, orderBy: { sortOrder: "asc" } },
+      financialConfig: true,
+      certificateConfig: { select: { enabled: true, certificateTitle: true } },
+      albums: { where: { isPublished: true }, include: { resources: { where: { isPublished: true }, orderBy: { sortOrder: "asc" } } }, orderBy: { createdAt: "desc" } },
+      _count: { select: { registrations: { where: { status: "REGISTERED" } } } },
     },
   });
   if (!event) throw new AppError("Event not found.", 404, "EVENT_NOT_FOUND");
@@ -102,12 +103,20 @@ export async function createEvent(input: any, user: Actor) {
       400,
       "EVENT_FIELDS_REQUIRED",
     );
+  if (input.registrationMode && !["INTERNAL", "EXTERNAL", "BOTH"].includes(input.registrationMode))
+    throw new AppError("Invalid event registration mode.", 400, "INVALID_REGISTRATION_MODE");
   if (input.registrationMode === "EXTERNAL" && !input.registrationUrl)
     throw new AppError(
       "An external registration URL is required.",
       400,
       "REGISTRATION_URL_REQUIRED",
     );
+  if (input.registrationUrl) {
+    try { new URL(input.registrationUrl); } catch { throw new AppError("Registration URL must be a valid absolute URL.", 400, "INVALID_REGISTRATION_URL"); }
+  }
+  const capacity = input.capacity === undefined || input.capacity === null || input.capacity === "" ? null : Number(input.capacity);
+  if (capacity !== null && (!Number.isInteger(capacity) || capacity < 1))
+    throw new AppError("Capacity must be a positive whole number.", 400, "INVALID_CAPACITY");
   const slug =
     slugify(input.slug || input.title) +
     "-" +
@@ -123,9 +132,12 @@ export async function createEvent(input: any, user: Actor) {
       onlineUrl: input.onlineUrl || null,
       startsAt,
       endsAt,
+      timezone: input.timezone || "Africa/Nairobi",
+      coverImageUrl: input.coverImageUrl || null,
+      coverImagePublicId: input.coverImagePublicId || null,
       registrationMode: input.registrationMode || "INTERNAL",
       registrationUrl: input.registrationUrl || null,
-      capacity: input.capacity ? Number(input.capacity) : null,
+      capacity,
       classListId: input.classListId || null,
       createdById: user.id,
       publicationStatus: "DRAFT",
@@ -146,33 +158,52 @@ export async function publishEvent(id: string, user: Actor) {
   });
 }
 export async function registerForEvent(id: string, user: Actor) {
-  const event = await prisma.event.findUnique({
-    where: { id },
-    include: {
-      _count: {
-        select: { registrations: { where: { status: "REGISTERED" } } },
-      },
-    },
-  });
-  if (!event || event.publicationStatus !== "PUBLISHED" || event.cancelledAt)
-    throw new AppError(
-      "Event is not available for registration.",
-      404,
-      "EVENT_NOT_AVAILABLE",
-    );
-  if (event.registrationMode === "EXTERNAL")
-    throw new AppError(
-      "This event uses external registration.",
-      400,
-      "EXTERNAL_REGISTRATION",
-    );
-  if (event.capacity && event._count.registrations >= event.capacity)
-    throw new AppError("This event is fully booked.", 409, "EVENT_FULL");
-  return prisma.eventRegistration.upsert({
-    where: { eventId_userId: { eventId: id, userId: user.id } },
-    create: { eventId: id, userId: user.id },
-    update: { status: "REGISTERED" },
-  });
+  return prisma.$transaction(async (tx) => {
+    const event = await tx.event.findUnique({ where: { id } });
+    if (!event || event.publicationStatus !== "PUBLISHED" || event.cancelledAt)
+      throw new AppError("Event is not available for registration.", 404, "EVENT_NOT_AVAILABLE");
+    if (event.registrationMode === "EXTERNAL")
+      throw new AppError("This event uses external registration.", 400, "EXTERNAL_REGISTRATION");
+    const existing = await tx.eventRegistration.findUnique({ where: { eventId_userId: { eventId: id, userId: user.id } } });
+    if (existing?.status === "REGISTERED") return existing;
+    const registeredCount = await tx.eventRegistration.count({ where: { eventId: id, status: "REGISTERED" } });
+    const isFull = event.capacity !== null && registeredCount >= event.capacity;
+    if (isFull) {
+      if (existing?.status === "WAITLISTED") return existing;
+      const last = await tx.eventRegistration.aggregate({ where: { eventId: id, status: "WAITLISTED" }, _max: { waitlistPosition: true } });
+      const waitlistPosition = (last._max.waitlistPosition || 0) + 1;
+      return tx.eventRegistration.upsert({
+        where: { eventId_userId: { eventId: id, userId: user.id } },
+        create: { eventId: id, userId: user.id, status: "WAITLISTED", waitlistPosition, waitlistedAt: new Date() },
+        update: { status: "WAITLISTED", waitlistPosition, waitlistedAt: new Date(), cancelledAt: null, cancellationReason: null },
+      });
+    }
+    return tx.eventRegistration.upsert({
+      where: { eventId_userId: { eventId: id, userId: user.id } },
+      create: { eventId: id, userId: user.id },
+      update: { status: "REGISTERED", waitlistPosition: null, waitlistedAt: null, cancelledAt: null, cancellationReason: null },
+    });
+  }, { isolationLevel: "Serializable" });
+}
+
+export async function cancelEventRegistration(eventId: string, user: Actor, reason?: string) {
+  return prisma.$transaction(async (tx) => {
+    const registration = await tx.eventRegistration.findUnique({ where: { eventId_userId: { eventId, userId: user.id } } });
+    if (!registration || !["REGISTERED", "WAITLISTED"].includes(registration.status))
+      throw new AppError("No active registration found.", 404, "REGISTRATION_NOT_FOUND");
+    const cancelled = await tx.eventRegistration.update({ where: { id: registration.id }, data: { status: "CANCELLED", cancelledAt: new Date(), cancellationReason: reason?.trim() || null } });
+    if (registration.status === "REGISTERED") {
+      const next = await tx.eventRegistration.findFirst({ where: { eventId, status: "WAITLISTED" }, orderBy: [{ waitlistPosition: "asc" }, { createdAt: "asc" }] });
+      if (next) {
+        await tx.eventRegistration.update({ where: { id: next.id }, data: { status: "REGISTERED", waitlistPosition: null, waitlistedAt: null } });
+        const remaining = await tx.eventRegistration.findMany({ where: { eventId, status: "WAITLISTED" }, orderBy: [{ waitlistPosition: "asc" }, { createdAt: "asc" }], select: { id: true } });
+        for (let index = 0; index < remaining.length; index++) {
+          await tx.eventRegistration.update({ where: { id: remaining[index].id }, data: { waitlistPosition: index + 1 } });
+        }
+      }
+    }
+    return cancelled;
+  }, { isolationLevel: "Serializable" });
 }
 
 export async function listNews() {
@@ -463,11 +494,29 @@ export async function listReports(user: Actor) {
 // Event management operations
 export async function listManagedEvents(user: Actor) {
   assertManager(user);
-  return prisma.event.findMany({
+  const now = new Date();
+  const rows = await prisma.event.findMany({
     where: manager(user) ? {} : { createdById: user.id },
-    include: { _count: { select: { registrations: true, resources: true } } },
+    include: {
+      _count: {
+        select: {
+          registrations: { where: { status: "REGISTERED" } },
+          resources: true,
+        },
+      },
+    },
     orderBy: { startsAt: "desc" },
   });
+  return rows.map((event) => ({
+    ...event,
+    lifecycle: event.cancelledAt
+      ? "CANCELLED"
+      : event.endsAt < now
+        ? "COMPLETED"
+        : event.startsAt <= now
+          ? "ONGOING"
+          : "UPCOMING",
+  }));
 }
 
 export async function updateEvent(id: string, input: any, user: Actor) {

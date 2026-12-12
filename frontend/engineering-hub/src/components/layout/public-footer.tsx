@@ -43,7 +43,7 @@ export function PublicFooter() {
                 </Link>
               </li>
               <li>
-                <Link href="#upcoming-events" className="transition-colors hover:text-white">
+                <Link href="/events" className="transition-colors hover:text-white">
                   Upcoming Events
                 </Link>
               </li>
