@@ -50,7 +50,9 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
       setLoading(false);
     }
   }, [eventId]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void Promise.resolve().then(load);
+  }, [load]);
   useEffect(() => {
     if (!scannerActive) return;
     let stopped = false;
