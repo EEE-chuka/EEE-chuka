@@ -37,24 +37,26 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const load = useCallback(async () => {
-    try {
-      const [f, r, a, media, albumRows, managed] = await Promise.all([
-        api<FinanceReport>(`/api/content/events/${eventId}/finance/report`),
-        api<RegistrationRow[]>(`/api/content/events/${eventId}/registrations`),
-        api<AttendanceRow[]>(`/api/content/events/${eventId}/attendance`),
-        api<EventResource[]>(`/api/content/events/${eventId}/resources`),
-        api<EventAlbum[]>(`/api/content/events/${eventId}/albums/manage`),
-        api<ManagedEvent[]>("/api/content/events/manage"),
-      ]);
-      const currentEvent = managed.find((row) => row.id === eventId) || null;
-      setManagedEvent(currentEvent);
-      setError("");
-      setFinance(f); setRegistrations(r); setAttendance(a); setResources(media); setAlbums(albumRows);
-    } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : "Unable to load event operations.");
-    } finally {
-      setLoading(false);
-    }
+    const results = await Promise.allSettled([
+      api<FinanceReport>(`/api/content/events/${eventId}/finance/report`),
+      api<RegistrationRow[]>(`/api/content/events/${eventId}/registrations`),
+      api<AttendanceRow[]>(`/api/content/events/${eventId}/attendance`),
+      api<EventResource[]>(`/api/content/events/${eventId}/resources`),
+      api<EventAlbum[]>(`/api/content/events/${eventId}/albums/manage`),
+      api<ManagedEvent[]>("/api/content/events/manage"),
+    ] as const);
+    const [f, r, a, media, albumRows, managed] = results;
+    const failures: string[] = [];
+    if (managed.status === "fulfilled") {
+      setManagedEvent(managed.value.find((row) => row.id === eventId) || null);
+    } else failures.push("event archive details");
+    if (f.status === "fulfilled") setFinance(f.value); else failures.push("financial report");
+    if (r.status === "fulfilled") setRegistrations(r.value); else failures.push("registrations");
+    if (a.status === "fulfilled") setAttendance(a.value); else failures.push("attendance");
+    if (media.status === "fulfilled") setResources(media.value); else failures.push("event resources");
+    if (albumRows.status === "fulfilled") setAlbums(albumRows.value); else failures.push("event albums");
+    setError(failures.length ? `Some operations data could not be loaded: ${failures.join(", ")}. The archive can still be managed if its event details loaded.` : "");
+    setLoading(false);
   }, [eventId]);
   useEffect(() => {
     void Promise.resolve().then(load);
