@@ -13,7 +13,7 @@ export function UpcomingEventsSection() {
           </p>
 
           <h2 className="mt-4 text-4xl font-bold tracking-tight text-[#172033] md:text-5xl">
-            What's happening
+            What&apos;s happening
             <br />
             <span className="text-[#6C7EEA]">
               around Engineering Hub.
