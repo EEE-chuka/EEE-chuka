@@ -579,7 +579,7 @@ export async function updateEvent(id: string, input: any, user: Actor) {
     const publishArchive = input.archivePublished === true || input.archivePublished === "true";
     if (publishArchive && existing.endsAt > new Date()) throw new AppError("An event archive can only be published after the event has ended.", 409, "EVENT_NOT_COMPLETED");
     data.archivePublished = publishArchive;
-    data.archivePublishedAt = publishArchive ? new Date() : null;
+    data.archivePublishedAt = publishArchive ? (existing.archivePublishedAt || new Date()) : null;
   }
   if (input.capacity !== undefined) {
     const capacity =
