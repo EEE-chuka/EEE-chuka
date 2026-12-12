@@ -21,24 +21,46 @@ export function EventsPageClient() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All events");
   const [view, setView] = useState<"upcoming" | "all">("upcoming");
+  const [now, setNow] = useState<number | null>(null);
 
   async function load() {
     setLoading(true); setError("");
-    try { setEvents(await getPublishedEvents()); }
-    catch (e) { setError(e instanceof Error ? e.message : "Unable to load events."); }
-    finally { setLoading(false); }
+    try {
+      setEvents(await getPublishedEvents());
+      setNow(Date.now());
+      setError("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to load events.");
+    } finally {
+      setLoading(false);
+    }
   }
-  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    let active = true;
+    getPublishedEvents()
+      .then((items) => {
+        if (!active) return;
+        setEvents(items);
+        setNow(Date.now());
+        setError("");
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        setError(cause instanceof Error ? cause.message : "Unable to load events.");
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return events.filter((event) => {
       const matchesCategory = category === "All events" || event.category.toLowerCase() === category.toLowerCase();
       const matchesQuery = !q || [event.title, event.summary, event.description, event.category, event.venue].some((v) => v?.toLowerCase().includes(q));
-      const matchesDate = view === "all" || new Date(event.endsAt).getTime() >= Date.now();
+      const matchesDate = view === "all" || now === null || new Date(event.endsAt).getTime() >= now;
       return matchesCategory && matchesQuery && matchesDate;
     });
-  }, [events, query, category, view]);
+  }, [events, query, category, view, now]);
 
   const featured = filtered.find((event) => event.lifecycle !== "COMPLETED" && event.lifecycle !== "CANCELLED");
   const remaining = filtered.filter((event) => event.id !== featured?.id);
