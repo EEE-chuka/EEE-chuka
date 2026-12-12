@@ -96,7 +96,25 @@ export function EventManagementClient() {
   }).format(new Date(activeEvent.startsAt)) : "", [activeEvent]);
 
   useEffect(() => {
-    void load();
+    let active = true;
+
+    getManagedEvents()
+      .then((items) => {
+        if (!active) return;
+        setEvents(items);
+        setError("");
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        setError(cause instanceof Error ? cause.message : "Unable to load events.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
