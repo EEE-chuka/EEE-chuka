@@ -125,7 +125,15 @@ export function ClassRepProvider({
   }, [router]);
 
   useEffect(() => {
-    void refreshClass();
+    let active = true;
+
+    void Promise.resolve().then(() => {
+      if (active) void refreshClass();
+    });
+
+    return () => {
+      active = false;
+    };
   }, [refreshClass]);
 
   const value = useMemo(
