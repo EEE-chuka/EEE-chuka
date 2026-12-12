@@ -20,7 +20,7 @@ export function EventsPageClient() {
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All events");
-  const [view, setView] = useState<"upcoming" | "all">("upcoming");
+  const [view, setView] = useState<"upcoming" | "past" | "all">("upcoming");
   const [now, setNow] = useState<number | null>(null);
 
   async function load() {
@@ -57,13 +57,15 @@ export function EventsPageClient() {
     return events.filter((event) => {
       const matchesCategory = category === "All events" || event.category.toLowerCase() === category.toLowerCase();
       const matchesQuery = !q || [event.title, event.summary, event.description, event.category, event.venue].some((v) => v?.toLowerCase().includes(q));
-      const matchesDate = view === "all" || now === null || new Date(event.endsAt).getTime() >= now;
+      const eventEnded = now !== null && new Date(event.endsAt).getTime() < now;
+      const matchesDate = view === "all" || now === null || (view === "past" ? eventEnded : !eventEnded);
       return matchesCategory && matchesQuery && matchesDate;
     });
   }, [events, query, category, view, now]);
 
-  const featured = filtered.find((event) => event.lifecycle !== "COMPLETED" && event.lifecycle !== "CANCELLED");
-  const remaining = filtered.filter((event) => event.id !== featured?.id);
+  const orderedEvents = view === "past" ? [...filtered].sort((a, b) => new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime()) : filtered;
+  const featured = view === "past" ? orderedEvents[0] : orderedEvents.find((event) => event.lifecycle !== "COMPLETED" && event.lifecycle !== "CANCELLED");
+  const remaining = orderedEvents.filter((event) => event.id !== featured?.id);
 
   return (
     <main style={{ background: theme.fog, color: theme.navy }}>
@@ -103,12 +105,13 @@ export function EventsPageClient() {
 
       <section id="discover-events" className="mx-auto max-w-7xl px-5 py-14 sm:px-8 sm:py-20">
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-          <div><p className="text-xs font-bold uppercase tracking-[.18em]" style={{ color: theme.aquaText }}>Find your next experience</p>
-            <h2 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Discover events</h2>
-            <p className="mt-3 max-w-xl text-sm leading-7" style={{ color: theme.muted }}>Explore what is happening, find opportunities to participate and connect with the people building what comes next.</p>
+          <div><p className="text-xs font-bold uppercase tracking-[.18em]" style={{ color: theme.aquaText }}>{view === "past" ? "Explore our event history" : "Find your next experience"}</p>
+            <h2 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">{view === "past" ? "Past events" : "Discover events"}</h2>
+            <p className="mt-3 max-w-xl text-sm leading-7" style={{ color: theme.muted }}>{view === "past" ? "Explore previous workshops, talks, competitions and community activities, with access to their published documentation and resources." : "Explore what is happening, find opportunities to participate and connect with the people building what comes next."}</p>
           </div>
           <div className="flex rounded-xl border p-1" style={{ borderColor: theme.border, background: "white" }}>
             <button onClick={() => setView("upcoming")} className="rounded-lg px-4 py-2 text-sm font-semibold" style={{ background: view === "upcoming" ? theme.navy : "transparent", color: view === "upcoming" ? "white" : theme.muted }}>Upcoming</button>
+            <button onClick={() => setView("past")} className="rounded-lg px-4 py-2 text-sm font-semibold" style={{ background: view === "past" ? theme.navy : "transparent", color: view === "past" ? "white" : theme.muted }}>Past events</button>
             <button onClick={() => setView("all")} className="rounded-lg px-4 py-2 text-sm font-semibold" style={{ background: view === "all" ? theme.navy : "transparent", color: view === "all" ? "white" : theme.muted }}>All events</button>
           </div>
         </div>
@@ -129,11 +132,11 @@ export function EventsPageClient() {
         <div className="mt-10">
           {featured && <Link href={`/events/${featured.slug}`} className="group grid overflow-hidden rounded-3xl border bg-white shadow-sm transition hover:shadow-lg motion-reduce:transition-none lg:grid-cols-[.95fr_1.05fr]" style={{ borderColor: theme.border }}>
             <div className="relative min-h-64 overflow-hidden" style={{ background: featured.coverImageUrl ? `linear-gradient(0deg,rgba(16,42,67,.12),rgba(16,42,67,.12)),url("${featured.coverImageUrl}") center/cover` : `linear-gradient(135deg, ${theme.navy}, ${theme.navy2})` }}>
-              <span className="absolute left-6 top-6 rounded-full px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider" style={{ background: theme.pale, color: theme.aquaText }}>Featured event</span>
+              <span className="absolute left-6 top-6 rounded-full px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider" style={{ background: theme.pale, color: theme.aquaText }}>{view === "past" ? "Past event archive" : "Featured event"}</span>
               <div className="absolute bottom-6 left-6 right-6"><p className="text-sm font-semibold text-white/75">{featured.category}</p><p className="mt-2 text-2xl font-semibold text-white sm:text-3xl">{featured.title}</p></div>
             </div>
             <div className="flex flex-col justify-center p-7 sm:p-10">
-              <p className="text-xs font-bold uppercase tracking-[.16em]" style={{ color: theme.aquaText }}>{featured.lifecycle === "ONGOING" ? "Happening now" : "Next up"}</p>
+              <p className="text-xs font-bold uppercase tracking-[.16em]" style={{ color: theme.aquaText }}>{view === "past" ? "From our archive" : featured.lifecycle === "ONGOING" ? "Happening now" : "Next up"}</p>
               <h3 className="mt-3 text-2xl font-semibold leading-tight sm:text-3xl">{featured.title}</h3>
               <p className="mt-4 line-clamp-3 text-sm leading-7" style={{ color: theme.muted }}>{featured.summary}</p>
               <div className="mt-6 grid gap-3 text-sm sm:grid-cols-2">
@@ -141,7 +144,7 @@ export function EventsPageClient() {
                 <span className="flex items-center gap-2" style={{ color: theme.muted }}><MapPin size={16} />{featured.venue || "Venue to be announced"}</span>
                 <span className="flex items-center gap-2" style={{ color: theme.muted }}><Clock3 size={16} />{timeLabel(featured.startsAt)} EAT</span>
               </div>
-              <span className="mt-8 inline-flex items-center gap-2 text-sm font-bold" style={{ color: theme.aquaText }}>View event details <ArrowRight size={16} className="transition group-hover:translate-x-1 motion-reduce:transform-none motion-reduce:transition-none" /></span>
+              <span className="mt-8 inline-flex items-center gap-2 text-sm font-bold" style={{ color: theme.aquaText }}>{view === "past" ? "Explore event archive" : "View event details"} <ArrowRight size={16} className="transition group-hover:translate-x-1 motion-reduce:transform-none motion-reduce:transition-none" /></span>
             </div>
           </Link>}
           {remaining.length > 0 && <div className="mt-8 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
