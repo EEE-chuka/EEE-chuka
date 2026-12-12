@@ -80,7 +80,17 @@ export async function getEvent(slug: string) {
     },
   });
   if (!event) throw new AppError("Event not found.", 404, "EVENT_NOT_FOUND");
-  return event;
+  const now = new Date();
+  return {
+    ...event,
+    lifecycle: event.cancelledAt
+      ? "CANCELLED"
+      : event.endsAt < now
+        ? "COMPLETED"
+        : event.startsAt <= now
+          ? "ONGOING"
+          : "UPCOMING",
+  };
 }
 export async function createEvent(input: any, user: Actor) {
   assertManager(user);
