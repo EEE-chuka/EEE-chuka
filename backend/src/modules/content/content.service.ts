@@ -559,9 +559,27 @@ export async function updateEvent(id: string, input: any, user: Actor) {
     "timezone",
     "coverImageUrl",
     "coverImagePublicId",
+    "archiveSummary",
+    "outcomes",
+    "reportSummary",
   ]) {
     if (input[key] !== undefined)
       data[key] = input[key] === "" ? null : input[key];
+  }
+  if (input.archiveContributors !== undefined) {
+    if (!Array.isArray(input.archiveContributors)) throw new AppError("Event contributors must be a list.", 400, "INVALID_ARCHIVE_CONTRIBUTORS");
+    data.archiveContributors = input.archiveContributors.map((person: any) => ({
+      name: String(person?.name || "").trim().slice(0, 160),
+      role: String(person?.role || "").trim().slice(0, 120),
+      organization: String(person?.organization || "").trim().slice(0, 160),
+      bio: String(person?.bio || "").trim().slice(0, 1000),
+    })).filter((person: any) => person.name && (person.role || person.organization));
+  }
+  if (input.archivePublished !== undefined) {
+    const publishArchive = input.archivePublished === true || input.archivePublished === "true";
+    if (publishArchive && existing.endsAt > new Date()) throw new AppError("An event archive can only be published after the event has ended.", 409, "EVENT_NOT_COMPLETED");
+    data.archivePublished = publishArchive;
+    data.archivePublishedAt = publishArchive ? new Date() : null;
   }
   if (input.capacity !== undefined) {
     const capacity =
