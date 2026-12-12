@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { EventArchiveWorkspace } from "./event-archive-workspace";
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { ArrowLeft, BadgeCheck, Camera, RefreshCw, Users } from "lucide-react";
 
 type UserSummary = { name?: string | null; email?: string | null };
@@ -11,7 +11,6 @@ type RegistrationRow = { id: string; userId?: string; user?: UserSummary | null;
 type EventResource = { id: string; title: string; type: string; isPublished: boolean; url?: string | null };
 type EventAlbum = { id: string; title: string };
 type ManagedEvent = { id: string; title: string; endsAt: string; archiveSummary?: string | null; outcomes?: string | null; reportSummary?: string | null; archiveContributors?: Array<{ name: string; role?: string; organization?: string }> | null; archivePublished?: boolean };
-type CheckInResult = { alreadyCheckedIn?: boolean };
 const inputClass = "mt-1 w-full rounded-lg border border-[#D9E2EC] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#2EC4B6]";
 async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   const response = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined, cache: "no-store" });
@@ -25,10 +24,6 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
   const [resources, setResources] = useState<EventResource[]>([]);
   const [albums, setAlbums] = useState<EventAlbum[]>([]);
   const [managedEvent, setManagedEvent] = useState<ManagedEvent | null>(null);
-  const [scannerActive, setScannerActive] = useState(false);
-  const [scannerStatus, setScannerStatus] = useState("Camera scanner is off.");
-  const [scanBusy, setScanBusy] = useState(false);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -56,71 +51,6 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
-  useEffect(() => {
-    if (!scannerActive) return;
-    let stopped = false;
-    let stream: MediaStream | null = null;
-    let frame = 0;
-    let handling = false;
-    let detector: { detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue: string }>> } | null = null;
-    const stop = () => {
-      stopped = true;
-      if (frame) cancelAnimationFrame(frame);
-      stream?.getTracks().forEach((track) => track.stop());
-    };
-    async function start() {
-      try {
-        if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera access requires HTTPS (or localhost) and a supported browser.");
-        const BarcodeDetectorApi = (window as unknown as { BarcodeDetector?: new (options?: { formats: string[] }) => { detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue: string }>> } }).BarcodeDetector;
-        if (!BarcodeDetectorApi) throw new Error("This browser does not support native QR scanning. Use the manual check-in field below or open this page in a current Chrome browser.");
-        detector = new BarcodeDetectorApi({ formats: ["qr_code"] });
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
-        if (stopped) { stream.getTracks().forEach((track) => track.stop()); return; }
-        if (!videoRef.current) return;
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-        setScannerStatus("Camera ready. Point it at an attendee's event QR pass.");
-        const scan = async () => {
-          if (stopped || !videoRef.current || !detector) return;
-          try {
-            const codes = await detector.detect(videoRef.current);
-            const raw = codes[0]?.rawValue;
-            if (raw && !handling) {
-              let payload: { registrationId: string; signature: string } | null = null;
-              try {
-                const parsed = JSON.parse(raw);
-                if (parsed && typeof parsed.registrationId === "string" && typeof parsed.signature === "string") payload = parsed;
-              } catch {
-                const [registrationId, signature] = raw.split(":");
-                if (registrationId && signature) payload = { registrationId, signature };
-              }
-              if (!payload) setScannerStatus("QR code detected, but it is not a valid Engineering Hub event pass.");
-              else {
-                handling = true;
-                setScanBusy(true);
-                try {
-                  const result = await api<CheckInResult>(`/api/content/events/${eventId}/check-in/qr`, "POST", payload);
-                  setScannerStatus(result.alreadyCheckedIn ? "This attendee was already checked in." : "Check-in successful. Attendee marked as present.");
-                  setScannerActive(false);
-                  await load();
-                } catch (error) {
-                  setScannerStatus(error instanceof Error ? error.message : "Unable to verify this QR pass.");
-                } finally { handling = false; setScanBusy(false); }
-              }
-            }
-          } catch { /* Ignore transient camera frames and continue scanning. */ }
-          if (!stopped) frame = requestAnimationFrame(() => void scan());
-        };
-        frame = requestAnimationFrame(() => void scan());
-      } catch (error) {
-        setScannerStatus(error instanceof Error ? error.message : "Unable to start the camera.");
-        setScannerActive(false);
-      }
-    }
-    void start();
-    return stop;
-  }, [scannerActive, eventId, load]);
-
   async function submit(e: FormEvent<HTMLFormElement>, path: string, method: string, success: string) {
     e.preventDefault(); const form = e.currentTarget; const values: Record<string, FormDataEntryValue | boolean> = Object.fromEntries(new FormData(form).entries());
     for (const key of ["allowInstallments", "allowSavings", "enabled", "requireAttendance", "isPublished"]) {
