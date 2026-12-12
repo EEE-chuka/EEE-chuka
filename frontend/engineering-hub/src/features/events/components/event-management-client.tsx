@@ -245,7 +245,7 @@ export function EventManagementClient() {
       setNotice("Your media has been uploaded and attached to the event.");
       await load();
     } catch (err) {
-      if (completed.includes(poster?.name || "")) setPoster(null);
+      if (completed.includes(poster?.name || "")) setSelectedPoster(null);
       if (completed.length) {
         setSavedMedia((current) => [...current, ...completed]);
         setUploads((current) => current.filter((item) => !completed.includes(item.file.name)));
@@ -266,7 +266,7 @@ export function EventManagementClient() {
       setNotice("Event published. It is now available on the public Events page.");
       setActiveEvent(null);
       setStep(0);
-      setPoster(null);
+      setSelectedPoster(null);
       setUploads([]);
       setSavedMedia([]);
       setDraftFormKey((value) => value + 1);
@@ -280,7 +280,7 @@ export function EventManagementClient() {
 
   function startNewEvent() {
     setActiveEvent(null);
-    setPoster(null);
+    setSelectedPoster(null);
     setUploads([]);
     setSavedMedia([]);
     setStep(0);
