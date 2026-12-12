@@ -11,6 +11,7 @@ type PaymentRow = { id: string; amount: number | string; method: string; status:
 type FinanceReport = { totals?: { confirmed?: number | string | null }; payments?: PaymentRow[] };
 type EventResource = { id: string; title: string; type: string; isPublished: boolean; url?: string | null };
 type EventAlbum = { id: string; title: string };
+type ManagedEvent = { id: string; title: string; endsAt: string; archiveSummary?: string | null; outcomes?: string | null; reportSummary?: string | null; archiveContributors?: Array<{ name: string; role?: string; organization?: string }> | null; archivePublished?: boolean };
 type CheckInResult = { alreadyCheckedIn?: boolean };
 const inputClass = "mt-1 w-full rounded-lg border border-[#D9E2EC] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#2EC4B6]";
 async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
@@ -25,6 +26,12 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
   const [attendance, setAttendance] = useState<AttendanceRow[]>([]);
   const [resources, setResources] = useState<EventResource[]>([]);
   const [albums, setAlbums] = useState<EventAlbum[]>([]);
+  const [managedEvent, setManagedEvent] = useState<ManagedEvent | null>(null);
+  const [archiveSummary, setArchiveSummary] = useState("");
+  const [outcomes, setOutcomes] = useState("");
+  const [reportSummary, setReportSummary] = useState("");
+  const [contributorsText, setContributorsText] = useState("");
+  const [archivePublished, setArchivePublished] = useState(false);
   const [scannerActive, setScannerActive] = useState(false);
   const [scannerStatus, setScannerStatus] = useState("Camera scanner is off.");
   const [scanBusy, setScanBusy] = useState(false);
@@ -41,7 +48,15 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
         api<AttendanceRow[]>(`/api/content/events/${eventId}/attendance`),
         api<EventResource[]>(`/api/content/events/${eventId}/resources`),
         api<EventAlbum[]>(`/api/content/events/${eventId}/albums/manage`),
+        api<ManagedEvent[]>("/api/content/events/manage"),
       ]);
+      const currentEvent = managed.find((row) => row.id === eventId) || null;
+      setManagedEvent(currentEvent);
+      setArchiveSummary(currentEvent?.archiveSummary || "");
+      setOutcomes(currentEvent?.outcomes || "");
+      setReportSummary(currentEvent?.reportSummary || "");
+      setContributorsText((currentEvent?.archiveContributors || []).map((person) => [person.name, person.role || "", person.organization || ""].join(" | ")).join("\n"));
+      setArchivePublished(currentEvent?.archivePublished === true);
       setError("");
       setFinance(f); setRegistrations(r); setAttendance(a); setResources(media); setAlbums(albumRows);
     } catch (cause: unknown) {
@@ -129,6 +144,20 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
     catch (err) { setError(err instanceof Error ? err.message : "Action failed."); }
     finally { setBusy(false); }
   }
+  async function saveArchive(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true); setError(""); setNotice("");
+    const archiveContributors = contributorsText.split("\n").map((line) => line.split("|").map((part) => part.trim())).filter((parts) => parts[0]).map(([name, role, organization]) => ({ name, role, organization }));
+    try {
+      await api(`/api/content/events/${eventId}`, "PATCH", { archiveSummary, outcomes, reportSummary, archiveContributors, archivePublished });
+      setNotice(archivePublished ? "Event archive saved and published." : "Event archive draft saved.");
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save the event archive.");
+    } finally {
+      setBusy(false);
+    }
+  }
   async function uploadResource(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
@@ -163,6 +192,22 @@ export function EventOperationsClient({ eventId }: { eventId: string }) {
     <div className="mt-7 flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-[#0F766E]">Organizer workspace</p><h1 className="mt-2 text-3xl font-semibold">Event operations</h1><p className="mt-2 text-sm text-[#627D98]">Registration, collections, attendance and certificates.</p></div><button onClick={() => { setLoading(true); void load(); }} className="inline-flex items-center gap-2 rounded-xl border border-[#D9E2EC] bg-white px-4 py-2.5 text-sm font-semibold"><RefreshCw size={15}/> Refresh</button></div>
     {notice && <p role="status" className="mt-5 rounded-xl bg-[#CBF3EF] p-4 text-sm text-[#0F766E]">{notice}</p>}
     {error && <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
+    <section className="mt-8 rounded-2xl border border-[#D9E2EC] bg-white p-6 sm:p-8">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div><p className="text-xs font-bold uppercase tracking-[.16em] text-[#0F766E]">Post-event documentation</p><h2 className="mt-2 text-xl font-semibold">Past event archive</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-[#627D98]">Record what happened, the outcomes achieved and the people who contributed. Published archive details appear on the public event page.</p></div>
+        <span className="rounded-full bg-[#F0F4F8] px-3 py-1.5 text-xs font-semibold text-[#486581]">{managedEvent?.archivePublished ? "Archive published" : "Archive draft"}</span>
+      </div>
+      {!managedEvent ? <p className="mt-5 text-sm text-slate-500">Loading event record…</p> : new Date(managedEvent.endsAt) > new Date() ? <p className="mt-5 rounded-xl bg-amber-50 p-4 text-sm text-amber-800">Post-event documentation becomes available after the event has ended.</p> : (
+        <form className="mt-6 space-y-4" onSubmit={(e) => void saveArchive(e)}>
+          <label className="block text-xs font-semibold">Event highlights / archive summary<textarea value={archiveSummary} onChange={(e) => setArchiveSummary(e.target.value)} rows={3} maxLength={12000} className={inputClass} placeholder="Summarise what happened and the key moments."/></label>
+          <label className="block text-xs font-semibold">Outcomes and impact<textarea value={outcomes} onChange={(e) => setOutcomes(e.target.value)} rows={4} maxLength={12000} className={inputClass} placeholder="What was achieved? What did participants learn? What recommendations or follow-up actions emerged?"/></label>
+          <label className="block text-xs font-semibold">Event report summary<textarea value={reportSummary} onChange={(e) => setReportSummary(e.target.value)} rows={3} maxLength={12000} className={inputClass} placeholder="Provide a short summary of the official report or proceedings. Upload the full report under Event resources."/></label>
+          <label className="block text-xs font-semibold">Speakers, facilitators and participating organisations<textarea value={contributorsText} onChange={(e) => setContributorsText(e.target.value)} rows={4} className={inputClass} placeholder={"One person or organisation per line: Name | Role | Organisation\nExample: Jane Doe | Keynote speaker | Engineering Society"}/></label>
+          <label className="flex items-start gap-3 rounded-xl bg-[#F0F4F8] p-4 text-sm"><input type="checkbox" checked={archivePublished} onChange={(e) => setArchivePublished(e.target.checked)} className="mt-0.5"/><span><strong className="block">Publish archive details</strong><span className="mt-1 block text-xs leading-5 text-[#627D98]">When enabled, the overview, outcomes, report summary and contributor details become visible to visitors. You can unpublish them later without deleting the content.</span></span></label>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] pt-4"><p className="text-xs text-[#829AB1]">Programmes, presentations, reports, photos, videos and certificates are managed in Event resources below.</p><button disabled={busy} className="rounded-xl bg-[#102A43] px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{busy ? "Saving…" : archivePublished ? "Save and publish archive" : "Save archive draft"}</button></div>
+        </form>
+      )}
+    </section>
     <div className="mt-8 grid gap-6 lg:grid-cols-2">
       <section className="rounded-2xl border border-[#D9E2EC] bg-white p-6"><div className="flex items-center gap-2"><Banknote size={18} className="text-[#0F766E]"/><h2 className="text-lg font-semibold">Configure event finances</h2></div>
         <form className="mt-5 space-y-4" onSubmit={(e) => void submit(e, `/api/content/events/${eventId}/finance`, "PUT", "Financial settings saved.")}>
