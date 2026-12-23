@@ -1,0 +1,1315 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum PlatformRole {
+  USER
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum OrganizationRole {
+  STUDENT
+  CLASS_REP
+  CLUB_LEADER
+  TREASURER
+}
+
+enum StudentStatus {
+  ACTIVE
+  INACTIVE
+  GRADUATED
+  SUSPENDED
+}
+
+enum EligibilityStatus {
+  ELIGIBLE
+  REVOCATION_PENDING
+  REVOKED
+}
+
+enum EligibilityRemovalRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ClassListStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ExamCardStatus {
+  SUBMITTED
+  PROCESSED
+}
+
+enum ResourceType {
+  NOTES
+  PAST_PAPER
+  CAT
+  ASSIGNMENT
+  OTHER
+}
+
+enum ResourceSourceType {
+  DIGITAL
+  IMAGE
+}
+
+enum TimetableEntryStatus {
+  SCHEDULED
+  CANCELLED
+  BOUNCED
+  RESCHEDULED
+}
+
+enum ExamType {
+  CAT
+  END_SEMESTER
+  SUPPLEMENTARY
+}
+
+// ============================================================
+// DAYS OF THE WEEK
+// ============================================================
+
+enum EventPublicationStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  HIDDEN
+  ARCHIVED
+  WITHDRAWN
+}
+
+enum EventRegistrationMode {
+  INTERNAL
+  EXTERNAL
+  BOTH
+}
+
+enum EventResourceType {
+  IMAGE
+  VIDEO
+  DOCUMENT
+  CONTACT
+  LINK
+  CERTIFICATE
+  OTHER
+}
+
+enum EventFinancialMode {
+  REGISTRATION_FEE
+  SAVINGS_GOAL
+}
+
+enum EventFinancialStatus {
+  PENDING
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  CANCELLED
+  REFUNDED
+}
+
+enum EventPaymentMethod {
+  MPESA_STK
+  MPESA_MANUAL
+  BANK_TRANSFER
+  CASH
+  OTHER
+}
+
+enum EventPaymentStatus {
+  PENDING
+  CONFIRMED
+  FAILED
+  CANCELLED
+  REFUNDED
+}
+
+enum EventPaymentRefundStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PROCESSED
+}
+
+enum EventAttendanceMethod {
+  QR_CODE
+  MANUAL
+  IMPORT
+}
+
+enum EventCertificateStatus {
+  ISSUED
+  REVOKED
+}
+
+enum NewsPublicationStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  HIDDEN
+  ARCHIVED
+  WITHDRAWN
+}
+
+enum ContentReportStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+enum DayOfWeek {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
+enum ClassAssistantPermission {
+  VIEW_CLASS
+  MANAGE_STUDENTS
+  MANAGE_UNITS
+  MANAGE_TIMETABLE
+  MANAGE_EXAMS
+  MANAGE_RESOURCES
+  VIEW_EXAM_CARDS
+  MANAGE_ASSISTANTS
+}
+
+// ============================================================
+// MARKETPLACE ENUMS
+// ============================================================
+
+enum ProductCategory {
+  MERCHANDISE
+  ELECTRONICS
+  ACCESSORIES
+  BOOKS
+  SERVICES
+  OTHER
+}
+
+enum ProductStatus {
+  DRAFT
+  PENDING_PAYMENT
+  PENDING_REVIEW
+  PUBLISHED
+  SOLD
+  EXPIRED
+  ARCHIVED
+}
+
+enum AdvertisementPaymentStatus {
+  PENDING
+  CONFIRMED
+  FAILED
+  CANCELLED
+}
+
+enum AdvertisementPaymentMethod {
+  MPESA_STK
+  MPESA_MANUAL
+}
+
+enum ProductInquiryStatus {
+  OPEN
+  FULFILLED
+  CLOSED
+  REMOVED
+}
+
+enum InquiryPaymentStatus {
+  PENDING
+  CONFIRMED
+  FAILED
+  CANCELLED
+}
+
+enum InquiryPaymentMethod {
+  MPESA_STK
+}
+
+// ============================================================
+// USER / IDENTITY
+// ============================================================
+
+model User {
+  id           String       @id @default(cuid())
+  name         String
+  email        String?      @unique
+  passwordHash String?
+  platformRole PlatformRole @default(USER)
+
+  studentProfile   StudentProfile?
+  productInquiries ProductInquiry[] @relation("InquiryBuyer")
+  inquiryPayments  InquiryPayment[] @relation("InquiryPaymentSeller")
+  inquiryUnlocks   InquiryUnlock[]  @relation("InquiryUnlockSeller")
+
+  // Each representative may be assigned to at most one class.
+  representedClass      ClassList?
+  systemSettingsUpdated SystemSetting[]       @relation("SystemSettingUpdatedBy")
+  systemSettingChanges  SystemSettingChange[] @relation("SystemSettingChangedBy")
+
+  // Class assistant appointments.
+  classAssistantAssignments ClassAssistant[]
+
+  // Assistant appointments made by this user.
+  appointedClassAssistants ClassAssistant[] @relation("ClassAssistantAppointedBy")
+
+  authoredNews       NewsArticle[]
+  createdEvents      Event[]
+  eventRegistrations EventRegistration[]
+  eventResources     EventResource[]
+  eventFinancialAccounts EventFinancialAccount[]
+  eventAttendances EventAttendance[]
+  eventCertificates EventCertificate[]
+  eventPaymentsVerified EventPayment[] @relation("EventPaymentVerifiedBy")
+  eventPaymentRefundsRequested EventPaymentRefund[] @relation("EventPaymentRefundRequestedBy")
+  eventPaymentRefundsReviewed EventPaymentRefund[] @relation("EventPaymentRefundReviewedBy")
+  eventAttendancesCheckedIn EventAttendance[] @relation("EventAttendanceChecker")
+  eventCertificatesIssued EventCertificate[] @relation("EventCertificateIssuer")
+  eventReminders EventReminder[]
+  createdEventAlbums EventAlbum[] @relation("EventAlbumCreator")
+  contentReports     ContentReport[]
+  moderatedReports   ContentReport[]     @relation("ContentReportModerator")
+  auditLogs          AuditLog[]          @relation("AuditLogActor")
+
+  organizationRoles UserOrganizationRole[]
+  uploadedResources AcademicResource[]
+  products          Product[]
+
+  // Eligibility-removal audit relations.
+  eligibilityRemovalRequestsMade     EligibilityRemovalRequest[] @relation("EligibilityRemovalRequestedBy")
+  eligibilityRemovalRequestsReviewed EligibilityRemovalRequest[] @relation("EligibilityRemovalReviewedBy")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ============================================================
+// USER ORGANIZATION ROLE
+// ============================================================
+
+model UserOrganizationRole {
+  id String @id @default(cuid())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  role OrganizationRole
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, role])
+  @@index([userId])
+}
+
+// ============================================================
+// FACULTY
+// ============================================================
+
+model Faculty {
+  id   String @id @default(cuid())
+  name String
+  code String @unique
+
+  programmes Programme[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ============================================================
+// PROGRAMME
+// ============================================================
+
+model Programme {
+  id   String @id @default(cuid())
+  name String
+  code String @unique
+
+  facultyId String
+  faculty   Faculty @relation(fields: [facultyId], references: [id], onDelete: Restrict)
+
+  classLists ClassList[]
+  students   StudentProfile[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([facultyId])
+}
+
+// ============================================================
+// ACADEMIC YEAR
+// ============================================================
+
+model AcademicYear {
+  id String @id @default(cuid())
+
+  name      String
+  startYear Int
+  endYear   Int
+
+  classLists ClassList[]
+  resources  AcademicResource[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([startYear, endYear])
+}
+
+// ============================================================
+// CLASS LIST
+// ============================================================
+
+model ClassList {
+  id String @id @default(cuid())
+
+  programmeId String
+  programme   Programme @relation(fields: [programmeId], references: [id], onDelete: Restrict)
+
+  academicYearId String
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+
+  yearOfStudy Int
+  semester    Int
+
+  representativeId String? @unique
+  representative   User?   @relation(fields: [representativeId], references: [id], onDelete: SetNull)
+
+  status ClassListStatus @default(APPROVED)
+
+  eligibleStudents EligibleStudent[]
+  examCards        ExamCard[]
+
+  timetableEntries TimetableEntry[]
+  examEntries      ExamEntry[]
+
+  // Multiple assistants can be appointed to one class.
+  assistants ClassAssistant[]
+
+  // Each class list owns its own year/semester unit catalogue.
+  units  Unit[]
+  events Event[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([programmeId, academicYearId, yearOfStudy, semester])
+  @@index([programmeId])
+  @@index([academicYearId])
+  @@index([status])
+}
+
+model ClassAssistant {
+  id String @id @default(cuid())
+
+  // The class this assistant manages.
+  classListId String
+  classList   ClassList @relation(fields: [classListId], references: [id], onDelete: Cascade)
+
+  // The appointed student.
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Permissions granted by the main Class Rep or Super Admin.
+  permissions ClassAssistantPermission[] @default([])
+
+  // Appointment tracking.
+  appointedById String
+  appointedBy   User   @relation("ClassAssistantAppointedBy", fields: [appointedById], references: [id], onDelete: Restrict)
+
+  appointedAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Revocation history.
+  revokedAt DateTime?
+  isActive  Boolean   @default(true)
+
+  @@index([classListId, isActive])
+  @@index([appointedById])
+  @@index([isActive])
+}
+
+// ============================================================
+// ELIGIBLE STUDENT
+// ============================================================
+
+model EligibleStudent {
+  id String @id @default(cuid())
+
+  registrationNumber String @unique
+  name               String
+
+  classListId String
+  classList   ClassList @relation(fields: [classListId], references: [id], onDelete: Cascade)
+
+  studentProfile StudentProfile?
+
+  // Preserve the eligibility record for onboarded students.
+  eligibilityStatus EligibilityStatus @default(ELIGIBLE)
+  revokedAt         DateTime?
+
+  removalRequests EligibilityRemovalRequest[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([classListId])
+  @@index([eligibilityStatus])
+}
+
+// ============================================================
+// ELIGIBILITY REMOVAL REQUEST
+// ============================================================
+
+model EligibilityRemovalRequest {
+  id String @id @default(cuid())
+
+  eligibleStudentId String
+  eligibleStudent   EligibleStudent @relation(fields: [eligibleStudentId], references: [id], onDelete: Restrict)
+
+  requestedById String
+  requestedBy   User   @relation("EligibilityRemovalRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+
+  reviewedById String?
+  reviewedBy   User?   @relation("EligibilityRemovalReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  reason     String?
+  reviewNote String?
+  status     EligibilityRemovalRequestStatus @default(PENDING)
+  reviewedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([eligibleStudentId, status])
+  @@index([status, createdAt])
+  @@index([requestedById])
+  @@index([reviewedById])
+}
+
+// ============================================================
+// STUDENT PROFILE
+// ============================================================
+
+model StudentProfile {
+  id String @id @default(cuid())
+
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  eligibleStudentId String          @unique
+  eligibleStudent   EligibleStudent @relation(fields: [eligibleStudentId], references: [id], onDelete: Restrict)
+
+  status StudentStatus @default(ACTIVE)
+
+  enrollments UnitEnrollment[]
+  examCards   ExamCard[]
+
+  programmeId String?
+  programme   Programme? @relation(fields: [programmeId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([programmeId])
+}
+
+// ============================================================
+// UNIT
+// ============================================================
+
+model Unit {
+  id   String @id @default(cuid())
+  code String
+  name String
+
+  // A unit belongs to one specific class list.
+  // The class list determines programme, academic year,
+  // year of study, and semester.
+  classListId String
+  classList   ClassList @relation(fields: [classListId], references: [id], onDelete: Restrict)
+
+  enrollments      UnitEnrollment[]
+  resources        AcademicResource[]
+  timetableEntries TimetableEntry[]
+  examEntries      ExamEntry[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // A unit code can repeat in another class list/year,
+  // but cannot be duplicated within the same class list.
+  @@unique([code, classListId])
+  @@index([classListId])
+}
+
+// ============================================================
+// STUDENT ↔ UNIT
+// ============================================================
+
+model UnitEnrollment {
+  id String @id @default(cuid())
+
+  studentId String
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  unitId String
+  unit   Unit   @relation(fields: [unitId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([studentId, unitId])
+  @@index([unitId])
+}
+
+// ============================================================
+// TIMETABLE ENTRY
+// ============================================================
+
+model TimetableEntry {
+  id String @id @default(cuid())
+
+  classListId String
+  classList   ClassList @relation(fields: [classListId], references: [id], onDelete: Cascade)
+
+  unitId String
+  unit   Unit   @relation(fields: [unitId], references: [id], onDelete: Restrict)
+
+  dayOfWeek DayOfWeek
+
+  startTime String
+  endTime   String
+
+  venue    String?
+  lecturer String?
+
+  status TimetableEntryStatus @default(SCHEDULED)
+
+  statusNote String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([classListId])
+  @@index([unitId])
+  @@index([dayOfWeek])
+}
+
+// ============================================================
+// EXAM ENTRY
+// ============================================================
+
+model ExamEntry {
+  id String @id @default(cuid())
+
+  classListId String
+  classList   ClassList @relation(fields: [classListId], references: [id], onDelete: Cascade)
+
+  unitId String
+  unit   Unit   @relation(fields: [unitId], references: [id], onDelete: Restrict)
+
+  examType ExamType @default(END_SEMESTER)
+  examDate DateTime
+
+  startTime String
+  endTime   String
+
+  venue String
+
+  status TimetableEntryStatus @default(SCHEDULED)
+
+  statusNote String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([classListId])
+  @@index([unitId])
+  @@index([examDate])
+  @@index([examType])
+}
+
+// ============================================================
+// ACADEMIC RESOURCE
+// ============================================================
+
+model AcademicResource {
+  id String @id @default(cuid())
+
+  title       String
+  description String?
+
+  resourceType ResourceType
+  sourceType   ResourceSourceType
+
+  unitId String
+  unit   Unit   @relation(fields: [unitId], references: [id], onDelete: Restrict)
+
+  academicYearId String
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+
+  semester Int
+
+  // ORIGINAL FILE
+  // Cloudinary stores and delivers the original resource.
+
+  originalFileName String?
+  originalPublicId String?
+  originalUrl      String?
+  originalFileSize Int?
+  mimeType         String?
+
+  // ADDITIONAL RESOURCE DATA
+  // Used by the image OCR functionality.
+
+  extractedText String?
+
+  // PUBLICATION
+  published Boolean @default(false)
+
+  // RESOURCE OWNERSHIP
+
+  uploadedById String
+  uploadedBy   User   @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // INDEXES
+
+  @@index([unitId])
+  @@index([academicYearId])
+  @@index([resourceType])
+  @@index([published])
+}
+
+// ============================================================
+// EXAM CARD
+// ============================================================
+
+model ExamCard {
+  id String @id @default(cuid())
+
+  studentId String
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  classListId String
+  classList   ClassList @relation(fields: [classListId], references: [id], onDelete: Cascade)
+
+  fileName String
+
+  cloudinaryPublicId String
+  cloudinaryUrl      String
+
+  status ExamCardStatus @default(SUBMITTED)
+
+  uploadedAt DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([studentId, classListId])
+  @@index([classListId])
+}
+
+// ============================================================
+// MARKETPLACE PRODUCT
+// ============================================================
+
+model Product {
+  id             String          @id @default(cuid())
+  name           String
+  description    String?
+  price          Decimal         @db.Decimal(10, 2)
+  category       ProductCategory @default(OTHER)
+  whatsappNumber String
+
+  status ProductStatus @default(DRAFT)
+
+  publishedAt DateTime?
+  expiresAt   DateTime?
+
+  sellerId String
+  seller   User   @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+
+  images ProductImage[]
+
+  advertisementPayments AdvertisementPayment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([sellerId])
+  @@index([status, expiresAt])
+  @@index([category, status])
+  @@index([createdAt])
+}
+
+// ============================================================
+// MARKETPLACE PRODUCT IMAGE
+// ============================================================
+
+model ProductImage {
+  id String @id @default(cuid())
+
+  url      String
+  publicId String  @unique
+  format   String?
+  width    Int?
+  height   Int?
+  bytes    Int?
+  position Int     @default(0)
+
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([productId, position])
+}
+
+// ============================================================
+// ADVERTISEMENT PAYMENT
+// ============================================================
+
+model AdvertisementPayment {
+  id String @id @default(cuid())
+
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  amount   Decimal @default(50.00) @db.Decimal(10, 2)
+  currency String  @default("KES")
+
+  method AdvertisementPaymentMethod
+  status AdvertisementPaymentStatus @default(PENDING)
+
+  phoneNumber String?
+
+  checkoutRequestId  String? @unique
+  merchantRequestId  String?
+  mpesaReceiptNumber String? @unique
+
+  transactionCode String?   @unique
+  verifiedAt      DateTime?
+  verifiedById    String?
+
+  paidAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([productId, status])
+  @@index([status, createdAt])
+}
+
+// ============================================================
+// SYSTEM SETTINGS
+// ============================================================
+
+model SystemSetting {
+  id          String @id @default(cuid())
+  key         String @unique
+  value       Json
+  description String
+
+  updatedById String?
+  updatedBy   User?   @relation("SystemSettingUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([updatedById])
+}
+
+model SystemSettingChange {
+  id         String  @id @default(cuid())
+  settingKey String
+  oldValue   Json?
+  newValue   Json
+  reason     String?
+
+  changedById String?
+  changedBy   User?   @relation("SystemSettingChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@index([settingKey, createdAt])
+  @@index([changedById])
+}
+
+// ============================================================
+// MARKETPLACE PRODUCT INQUIRY
+// ============================================================
+
+model ProductInquiry {
+  id             String               @id @default(cuid())
+  title          String
+  description    String
+  category       ProductCategory      @default(OTHER)
+  contactName    String
+  contactPhone   String
+  whatsappNumber String?
+  status         ProductInquiryStatus @default(OPEN)
+
+  buyerId String
+  buyer   User   @relation("InquiryBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
+
+  payments InquiryPayment[]
+  unlocks  InquiryUnlock[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, createdAt])
+  @@index([buyerId, status])
+  @@index([category, status])
+}
+
+// ============================================================
+// INQUIRY CONTACT-UNLOCK PAYMENT
+// ============================================================
+
+model InquiryPayment {
+  id        String               @id @default(cuid())
+  inquiryId String
+  sellerId  String
+  amount    Decimal              @db.Decimal(10, 2)
+  currency  String               @default("KES")
+  method    InquiryPaymentMethod @default(MPESA_STK)
+  status    InquiryPaymentStatus @default(PENDING)
+
+  phoneNumber        String?
+  checkoutRequestId  String? @unique
+  merchantRequestId  String?
+  mpesaReceiptNumber String? @unique
+  transactionCode    String? @unique
+
+  paidAt     DateTime?
+  verifiedAt DateTime?
+
+  inquiry ProductInquiry @relation(fields: [inquiryId], references: [id], onDelete: Restrict)
+  seller  User           @relation("InquiryPaymentSeller", fields: [sellerId], references: [id], onDelete: Restrict)
+  unlock  InquiryUnlock?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([inquiryId, sellerId, status])
+  @@index([sellerId, status])
+  @@index([status, createdAt])
+}
+
+// ============================================================
+// VERIFIED INQUIRY CONTACT UNLOCK
+// ============================================================
+
+model InquiryUnlock {
+  id        String @id @default(cuid())
+  inquiryId String
+  sellerId  String
+  paymentId String @unique
+
+  inquiry ProductInquiry @relation(fields: [inquiryId], references: [id], onDelete: Restrict)
+  seller  User           @relation("InquiryUnlockSeller", fields: [sellerId], references: [id], onDelete: Restrict)
+  payment InquiryPayment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+
+  @@unique([inquiryId, sellerId])
+  @@index([sellerId, createdAt])
+}
+
+// ============================================================
+// HOMEPAGE HERO SLIDE
+// ============================================================
+
+model HeroSlide {
+  id String @id @default(cuid())
+
+  // Content
+  title       String
+  description String?
+  altText     String?
+
+  // Cloudinary image
+  imageUrl String
+  publicId String  @unique
+  format   String?
+  width    Int?
+  height   Int?
+  bytes    Int?
+
+  // Optional call-to-action
+  buttonText String?
+  linkUrl    String?
+
+  // Display management
+  sortOrder Int     @default(0)
+  isActive  Boolean @default(false)
+
+  // Optional scheduling
+  startsAt DateTime?
+  endsAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+  @@index([startsAt, endsAt])
+}
+
+model Event {
+  id                 String                 @id @default(cuid())
+  title              String
+  slug               String                 @unique
+  summary            String
+  description        String
+  category           String
+  venue              String?
+  onlineUrl          String?
+  startsAt           DateTime
+  endsAt             DateTime
+  timezone           String                 @default("Africa/Nairobi")
+  coverImageUrl      String?
+  coverImagePublicId String?
+  registrationMode   EventRegistrationMode  @default(INTERNAL)
+  registrationUrl    String?
+  capacity           Int?
+  publicationStatus  EventPublicationStatus @default(DRAFT)
+  publishedAt        DateTime?
+  cancelledAt        DateTime?
+  createdById        String
+  createdBy          User                   @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  classListId        String?
+  classList          ClassList?             @relation(fields: [classListId], references: [id], onDelete: SetNull)
+  registrations      EventRegistration[]
+  resources          EventResource[]
+  financialConfig    EventFinancialConfig?
+  financialAccounts  EventFinancialAccount[]
+  attendances        EventAttendance[]
+  certificateConfig  EventCertificateConfig?
+  certificates       EventCertificate[]
+  reminders          EventReminder[]
+  albums             EventAlbum[]
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+
+  @@index([publicationStatus, startsAt])
+  @@index([category, startsAt])
+  @@index([classListId])
+}
+
+model EventRegistration {
+  id          String    @id @default(cuid())
+  eventId     String
+  event       Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status           String    @default("REGISTERED")
+  checkedInAt      DateTime?
+  waitlistPosition Int?
+  waitlistedAt     DateTime?
+  cancelledAt      DateTime?
+  cancellationReason String?
+  financialAccount EventFinancialAccount?
+  attendance       EventAttendance?
+  certificate      EventCertificate?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([eventId, userId])
+  @@index([eventId, status])
+}
+
+model EventResource {
+  id           String            @id @default(cuid())
+  eventId      String
+  event        Event             @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  albumId      String?
+  album        EventAlbum?       @relation(fields: [albumId], references: [id], onDelete: SetNull)
+  type         EventResourceType
+  title        String
+  description  String?
+  url          String?
+  publicId     String?
+  mimeType     String?
+  fileSize     Int?
+  metadata     Json?
+  isPublished  Boolean           @default(true)
+  sortOrder    Int               @default(0)
+  uploadedById String
+  uploadedBy   User              @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  @@index([eventId, isPublished, sortOrder])
+}
+
+model EventFinancialConfig {
+  id                 String             @id @default(cuid())
+  eventId            String             @unique
+  event              Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  mode               EventFinancialMode
+  targetAmount       Decimal            @db.Decimal(10, 2)
+  currency           String             @default("KES")
+  minimumDeposit     Decimal?           @db.Decimal(10, 2)
+  allowInstallments  Boolean            @default(true)
+  dueAt              DateTime?
+  refundPolicy       String?
+  allowSavings       Boolean            @default(false)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+}
+
+model EventFinancialAccount {
+  id                 String               @id @default(cuid())
+  eventId            String
+  event              Event                @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  userId             String
+  user               User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  registrationId     String?              @unique
+  registration       EventRegistration?   @relation(fields: [registrationId], references: [id], onDelete: SetNull)
+  mode               EventFinancialMode
+  targetAmount       Decimal              @db.Decimal(10, 2)
+  minimumDeposit     Decimal?             @db.Decimal(10, 2)
+  currency           String               @default("KES")
+  allowInstallments  Boolean              @default(true)
+  dueAt              DateTime?
+  status             EventFinancialStatus @default(PENDING)
+  payments           EventPayment[]
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+
+  @@unique([eventId, userId, mode])
+  @@index([eventId, status])
+  @@index([userId, status])
+  @@index([dueAt, status])
+}
+
+model EventPayment {
+  id                 String               @id @default(cuid())
+  accountId           String
+  account             EventFinancialAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  amount              Decimal              @db.Decimal(10, 2)
+  currency            String               @default("KES")
+  method              EventPaymentMethod
+  status              EventPaymentStatus   @default(PENDING)
+  phoneNumber         String?
+  checkoutRequestId   String?              @unique
+  merchantRequestId   String?
+  mpesaReceiptNumber  String?              @unique
+  transactionCode     String?              @unique
+  paidAt              DateTime?
+  verifiedAt          DateTime?
+  verifiedById        String?
+  verifiedBy          User?                @relation("EventPaymentVerifiedBy", fields: [verifiedById], references: [id], onDelete: SetNull)
+  refunds             EventPaymentRefund[]
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+
+  @@index([accountId, status])
+  @@index([status, createdAt])
+}
+
+model EventPaymentRefund {
+  id            String                   @id @default(cuid())
+  paymentId     String
+  payment       EventPayment             @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  amount        Decimal                  @db.Decimal(10, 2)
+  reason        String
+  status        EventPaymentRefundStatus @default(PENDING)
+  reference     String?
+  requestedById String
+  requestedBy   User                     @relation("EventPaymentRefundRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  reviewedById  String?
+  reviewedBy    User?                    @relation("EventPaymentRefundReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt    DateTime?
+  processedAt   DateTime?
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @updatedAt
+
+  @@index([paymentId, status])
+  @@index([status, createdAt])
+}
+
+model EventAttendance {
+  id             String               @id @default(cuid())
+  eventId        String
+  event          Event                @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  registrationId String               @unique
+  registration   EventRegistration    @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  method         EventAttendanceMethod
+  checkedInAt    DateTime             @default(now())
+  checkedInById  String?
+  checkedInBy    User?                @relation("EventAttendanceChecker", fields: [checkedInById], references: [id], onDelete: SetNull)
+  notes          String?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@unique([eventId, userId])
+  @@index([eventId, checkedInAt])
+}
+
+model EventCertificateConfig {
+  id                       String   @id @default(cuid())
+  eventId                  String   @unique
+  event                    Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  enabled                  Boolean  @default(false)
+  requireAttendance        Boolean  @default(true)
+  certificateTitle         String   @default("Certificate of Participation")
+  issuerName               String?
+  signerName               String?
+  signatureUrl             String?
+  backgroundUrl            String?
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+}
+
+model EventCertificate {
+  id                String                 @id @default(cuid())
+  eventId           String
+  event             Event                  @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  registrationId    String                 @unique
+  registration      EventRegistration      @relation(fields: [registrationId], references: [id], onDelete: Restrict)
+  userId            String
+  user              User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  certificateNumber String                 @unique
+  verificationCode  String                 @unique
+  status            EventCertificateStatus @default(ISSUED)
+  fileUrl           String?
+  publicId          String?
+  issuedById        String?
+  issuedBy          User?                  @relation("EventCertificateIssuer", fields: [issuedById], references: [id], onDelete: SetNull)
+  issuedAt          DateTime               @default(now())
+  revokedAt         DateTime?
+  revocationReason  String?
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+
+  @@index([eventId, status])
+  @@index([userId, issuedAt])
+}
+
+model EventReminder {
+  id        String   @id @default(cuid())
+  eventId   String
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  remindAt  DateTime
+  sentAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@unique([eventId, userId, remindAt])
+  @@index([remindAt, sentAt])
+}
+
+model EventAlbum {
+  id            String          @id @default(cuid())
+  eventId       String
+  event         Event           @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  title         String
+  description   String?
+  coverImageUrl String?
+  isPublished   Boolean         @default(false)
+  createdById   String
+  createdBy     User            @relation("EventAlbumCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  resources     EventResource[]
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@index([eventId, isPublished, createdAt])
+}
+
+model NewsArticle {
+  id                 String                @id @default(cuid())
+  title              String
+  slug               String                @unique
+  excerpt            String
+  body               String
+  category           String
+  tags               String[]              @default([])
+  coverImageUrl      String?
+  coverImagePublicId String?
+  authorName         String?
+  publicationStatus  NewsPublicationStatus @default(DRAFT)
+  publishedAt        DateTime?
+  createdById        String
+  createdBy          User                  @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+
+  @@index([publicationStatus, publishedAt])
+  @@index([category, publishedAt])
+}
+
+model ContentReport {
+  id             String              @id @default(cuid())
+  contentType    String
+  contentId      String
+  reason         String
+  details        String?
+  status         ContentReportStatus @default(OPEN)
+  resolutionNote String?
+  reportedById   String
+  reportedBy     User                @relation(fields: [reportedById], references: [id], onDelete: Restrict)
+  moderatedById  String?
+  moderatedBy    User?               @relation("ContentReportModerator", fields: [moderatedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@index([status, createdAt])
+  @@index([contentType, contentId])
+}
+
+// ============================================================
+// GENERAL PLATFORM AUDIT LOG
+// ============================================================
+
+model AuditLog {
+  id String @id @default(cuid())
+
+  // Action details
+  action      String
+  entityType  String
+  entityId    String?
+  description String
+
+  // Additional information about the action
+  metadata Json?
+
+  // User who performed the action
+  actorId String?
+  actor   User?   @relation("AuditLogActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@index([action, createdAt])
+  @@index([entityType, createdAt])
+  @@index([actorId, createdAt])
+  @@index([createdAt])
+}

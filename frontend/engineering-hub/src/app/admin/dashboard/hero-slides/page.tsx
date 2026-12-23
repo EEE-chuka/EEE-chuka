@@ -1,0 +1,18 @@
+
+import DashboardShell from "@/components/dashboard/dashboard-shell";
+import { HeroSlideManager } from "@/features/homepage/hero-slide-manager";
+
+export default function AdminHeroSlidesPage() {
+  return (
+    <DashboardShell
+      role="ADMIN"
+      title="Homepage Hero Management"
+      description="Manage the slides displayed on the public homepage"
+      userName="Administrator"
+    >
+      <div className="mx-auto max-w-[1500px]">
+        <HeroSlideManager />
+      </div>
+    </DashboardShell>
+  );
+}
