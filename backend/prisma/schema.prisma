@@ -1066,6 +1066,12 @@ model Event {
   publicationStatus  EventPublicationStatus @default(DRAFT)
   publishedAt        DateTime?
   cancelledAt        DateTime?
+  archiveSummary     String?
+  outcomes           String?
+  reportSummary      String?
+  archiveContributors Json?
+  archivePublished   Boolean                @default(false)
+  archivePublishedAt DateTime?
   createdById        String
   createdBy          User                   @relation(fields: [createdById], references: [id], onDelete: Restrict)
   classListId        String?
