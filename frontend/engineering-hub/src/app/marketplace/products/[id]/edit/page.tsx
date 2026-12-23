@@ -1,4 +1,3 @@
-
 "use client";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
@@ -631,7 +630,6 @@ const product: Product | undefined =
     </main>
   );
 }
-
 
 export default function EditProductPage() {
   return (
