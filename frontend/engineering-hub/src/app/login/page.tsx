@@ -280,7 +280,7 @@ async function handleLogin(e: FormEvent<HTMLFormElement>) {
               darkMode ? "text-blue-100/70" : "text-[#526489]"
             }`}
           >
-            Don't have an account?{" "}
+            Don&apos;t have an account?{" "}
             <Link
               href="/register"
               className="font-bold text-blue-600 hover:underline"

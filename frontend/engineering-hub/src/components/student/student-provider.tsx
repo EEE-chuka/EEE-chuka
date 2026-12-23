@@ -148,7 +148,15 @@ export function StudentProvider({
   }, [router]);
 
   useEffect(() => {
-    void refreshStudent();
+    let active = true;
+
+    void Promise.resolve().then(() => {
+      if (active) void refreshStudent();
+    });
+
+    return () => {
+      active = false;
+    };
   }, [refreshStudent]);
 
   const classData =
