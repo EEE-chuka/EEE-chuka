@@ -31,7 +31,10 @@ export function PublicHeader() {
     if (!menuOpen) return;
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") closeMenu();
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
     }
 
     const previousOverflow = document.body.style.overflow;
@@ -45,7 +48,7 @@ export function PublicHeader() {
   }, [menuOpen]);
 
   useEffect(() => {
-    closeMenu();
+    setMenuOpen(false);
   }, [pathname]);
 
   function closeAndRestoreFocus() {
