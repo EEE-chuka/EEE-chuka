@@ -170,7 +170,27 @@ export async function deleteEventResource(eventId: string, resourceId: string, a
   assertManager(actor);
   const resource = await prisma.eventResource.findFirst({ where: { id: resourceId, eventId } });
   if (!resource) throw new AppError("Event resource not found.", 404, "EVENT_RESOURCE_NOT_FOUND");
+
+  // Remove the stored asset first. If Cloudinary rejects deletion, keep the
+  // database records intact so the resource can be retried.
   if (resource.publicId) await removeFromCloudinary(resource.publicId, resource.type);
-  await prisma.eventResource.delete({ where: { id: resource.id } });
+
+  await prisma.$transaction(async (tx) => {
+    // Clear the event cover only when it still points to this exact resource.
+    // Match by public ID where available, with URL fallback for legacy records.
+    await tx.event.updateMany({
+      where: {
+        id: eventId,
+        OR: [
+          ...(resource.publicId ? [{ coverImagePublicId: resource.publicId }] : []),
+          ...(resource.url ? [{ coverImageUrl: resource.url }] : []),
+        ],
+      },
+      data: { coverImageUrl: null, coverImagePublicId: null },
+    });
+
+    await tx.eventResource.delete({ where: { id: resource.id } });
+  });
+
   return { message: "Event resource deleted successfully." };
 }
