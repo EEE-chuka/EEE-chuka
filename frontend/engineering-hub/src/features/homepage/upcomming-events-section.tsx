@@ -28,6 +28,7 @@ export function UpcomingEventsSection() {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -36,6 +37,7 @@ export function UpcomingEventsSection() {
       .then((items) => {
         if (active) {
           setEvents(items);
+          setNow(Date.now());
           setError("");
         }
       })
@@ -58,7 +60,7 @@ export function UpcomingEventsSection() {
   }, []);
 
   const upcomingEvents = useMemo(() => {
-    const now = Date.now();
+    if (now === null) return [];
 
     return events
       .filter(
@@ -71,7 +73,7 @@ export function UpcomingEventsSection() {
           new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime(),
       )
       .slice(0, 3);
-  }, [events]);
+  }, [events, now]);
 
   return (
     <section id="upcoming-events" className="bg-[#F5F8FC] py-20 md:py-28">
