@@ -1,15 +1,51 @@
-
 import Image from "next/image";
 import Link from "next/link";
 
+const exploreLinks = [
+  { label: "Explore Engineering Hub", href: "/#explore" },
+  { label: "Communities", href: "/#communities" },
+  { label: "Upcoming events", href: "/#upcoming-events" },
+  { label: "News & articles", href: "/#latest-news" },
+  { label: "Publication hub", href: "/news-and-articles" },
+];
+
+const accessLinks = [
+  { label: "Student portal", href: "/student/login" },
+  { label: "Marketplace", href: "/marketplace" },
+  { label: "Login", href: "/login" },
+  { label: "Create an account", href: "/register" },
+];
+
+function FooterLink({
+  href,
+  children,
+}: {
+  href: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Link
+      href={href}
+      className="inline-flex w-fit rounded-sm text-sm text-slate-300 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 focus-visible:ring-offset-4 focus-visible:ring-offset-[#172033]"
+    >
+      {children}
+    </Link>
+  );
+}
+
 export function PublicFooter() {
+  const currentYear = new Date().getFullYear();
+
   return (
     <footer className="bg-[#172033] text-white">
-      <div className="mx-auto max-w-7xl px-6 py-16">
-        <div className="grid gap-12 md:grid-cols-2 lg:grid-cols-4">
-          {/* Brand */}
-          <div className="lg:col-span-2">
-            <Link href="/" className="inline-flex items-center">
+      <div className="mx-auto max-w-7xl px-6 py-14 sm:px-8 lg:py-16">
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr] lg:gap-16">
+          <div>
+            <Link
+              href="/"
+              aria-label="Engineering Hub home"
+              className="inline-flex rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 focus-visible:ring-offset-4 focus-visible:ring-offset-[#172033]"
+            >
               <Image
                 src="/logo.png"
                 alt="Engineering Hub"
@@ -19,81 +55,46 @@ export function PublicFooter() {
               />
             </Link>
 
-            <p className="mt-6 max-w-md text-sm leading-7 text-slate-400">
-              A digital space connecting engineering students through
-              academics, innovation, communities and opportunities.
+            <p className="mt-5 max-w-md text-sm leading-7 text-slate-300">
+              A shared space for engineering students at Chuka University to
+              learn, connect, build ideas and discover opportunities.
+            </p>
+
+            <p className="mt-5 text-xs font-medium tracking-wide text-slate-400">
+              Learn. Connect. Innovate.
             </p>
           </div>
 
-          {/* Explore */}
-          <div>
-            <h3 className="text-sm font-bold uppercase tracking-wider text-white">
+          <nav aria-label="Explore Engineering Hub">
+            <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-white">
               Explore
-            </h3>
-
-            <ul className="mt-5 space-y-3 text-sm text-slate-400">
-              <li>
-                <Link href="#explore" className="transition-colors hover:text-white">
-                  Explore Engineering Hub
-                </Link>
-              </li>
-              <li>
-                <Link href="#communities" className="transition-colors hover:text-white">
-                  Communities
-                </Link>
-              </li>
-              <li>
-                <Link href="/events" className="transition-colors hover:text-white">
-                  Upcoming Events
-                </Link>
-              </li>
-              <li>
-                <Link href="#latest-news" className="transition-colors hover:text-white">
-                  Latest News
-                </Link>
-              </li>
+            </h2>
+            <ul className="mt-5 space-y-3">
+              {exploreLinks.map((item) => (
+                <li key={item.href}>
+                  <FooterLink href={item.href}>{item.label}</FooterLink>
+                </li>
+              ))}
             </ul>
-          </div>
+          </nav>
 
-          {/* Quick links */}
-          <div>
-            <h3 className="text-sm font-bold uppercase tracking-wider text-white">
-              Quick Links
-            </h3>
-
-            <ul className="mt-5 space-y-3 text-sm text-slate-400">
-              <li>
-                <Link href="/marketplace" className="transition-colors hover:text-white">
-                  Marketplace
-                </Link>
-              </li>
-              <li>
-                <Link href="/student/login" className="transition-colors hover:text-white">
-                  Student Portal
-                </Link>
-              </li>
-              <li>
-                <Link href="/login" className="transition-colors hover:text-white">
-                  Login
-                </Link>
-              </li>
-              <li>
-                <Link href="/register" className="transition-colors hover:text-white">
-                  Register
-                </Link>
-              </li>
+          <nav aria-label="Account and services">
+            <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-white">
+              Your Engineering Hub
+            </h2>
+            <ul className="mt-5 space-y-3">
+              {accessLinks.map((item) => (
+                <li key={item.href}>
+                  <FooterLink href={item.href}>{item.label}</FooterLink>
+                </li>
+              ))}
             </ul>
-          </div>
+          </nav>
         </div>
 
-        <div className="mt-14 flex flex-col gap-4 border-t border-white/10 pt-7 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-          <p>
-            © 2026 Engineering Hub. All rights reserved.
-       </p>
-
-          <p>
-            Built for the Engineering community at Chuka University.
-          </p>
+        <div className="mt-12 flex flex-col gap-3 border-t border-white/10 pt-6 text-xs leading-6 text-slate-400 sm:flex-row sm:items-center sm:justify-between">
+          <p>© {currentYear} Engineering Hub. All rights reserved.</p>
+          <p>Built for the Engineering community at Chuka University.</p>
         </div>
       </div>
     </footer>
