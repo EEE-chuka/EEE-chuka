@@ -9,6 +9,8 @@ export default defineConfig({
     path: "prisma/migrations",
   },
   datasource: {
-    url: process.env["DATABASE_URL"],
+    // Use the direct database connection for schema migrations.
+    // Fall back to DATABASE_URL for existing local development setups.
+    url: process.env["DIRECT_URL"] || process.env["DATABASE_URL"],
   },
 });
