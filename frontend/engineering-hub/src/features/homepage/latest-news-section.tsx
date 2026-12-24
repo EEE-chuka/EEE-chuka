@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, BookOpen, CalendarDays, Newspaper } from "lucide-react";
+import { ArrowRight, ArrowUpRight, CalendarDays, Newspaper } from "lucide-react";
 import type { EditorialFeedItem } from "@/features/news/types/publication.types";
 
 function formatDate(value: string | null) {
