@@ -53,7 +53,7 @@ const destinations = [
 
 export function ExploreSection() {
   return (
-    <section className="bg-[#F5F8FC] py-20 md:py-28">
+    <section id="explore" className="bg-[#F5F8FC] py-20 md:py-28">
       <div className="mx-auto max-w-7xl px-6">
         {/* Section heading */}
         <div className="max-w-2xl">
