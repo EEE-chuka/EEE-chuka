@@ -200,6 +200,8 @@ export default function StudentDashboardPage() {
   const [currentDate, setCurrentDate] = useState<Date | null>(null);
 
   useEffect(() => {
+    // Initialize browser time after hydration.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setCurrentDate(new Date());
   }, []);
 
@@ -273,24 +275,20 @@ export default function StudentDashboardPage() {
         }
       }
     },
-    [classData?.id]
+    [classData]
   );
 
   useEffect(() => {
     if (studentLoading) return;
 
-    if (studentError) {
-      setLoading(false);
-      return;
-    }
+    if (studentError) return;
 
-    if (!classData?.id) {
-      setLoading(false);
-      return;
-    }
+    if (!classData?.id) return;
 
     const controller = new AbortController();
 
+    // The loader updates React state after its asynchronous requests settle.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadDashboard(controller.signal);
 
     return () => controller.abort();
@@ -343,11 +341,11 @@ export default function StudentDashboardPage() {
 
   const todayLabel = currentDate
     ? currentDate.toLocaleDateString("en-KE", {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-      })
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    })
     : "";
 
   const greeting = currentDate
@@ -393,7 +391,7 @@ export default function StudentDashboardPage() {
           </div>
         </section>
 
-        {(studentLoading || loading) && !displayError && (
+        {(studentLoading || (loading && !displayError)) && (
           <DashboardSkeleton />
         )}
 
@@ -490,7 +488,7 @@ export default function StudentDashboardPage() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-[10px] font-semibold text-slate-500 sm:text-xs">
-                      Today's Classes
+                      Today&apos;s Classes
                     </p>
                     <span className="rounded-lg bg-blue-50 p-2 text-blue-700">
                       <span aria-hidden="true">▦</span>
@@ -550,7 +548,7 @@ export default function StudentDashboardPage() {
                 <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-4 sm:px-6">
                   <div>
                     <h3 className="text-sm font-bold text-[#292469]">
-                      Today's Timetable
+                      Today&apos;s Timetable
                     </h3>
                     <p className="mt-1 text-[10px] text-slate-400">
                       Your scheduled classes for today

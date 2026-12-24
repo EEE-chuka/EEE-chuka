@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { apiClient, ApiError } from "@/lib/api/marketplace-client";
 
@@ -196,6 +197,8 @@ export default function NewProductPage() {
 
   useEffect(() => {
     const urls = images.map((file) => URL.createObjectURL(file));
+    // Keep preview URLs in sync with the selected files.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setPreviews(urls);
 
     return () => {
@@ -373,7 +376,7 @@ export default function NewProductPage() {
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
   }
-    async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setNotice(null);
 
@@ -531,8 +534,8 @@ export default function NewProductPage() {
       setPaymentMessage(
         (typeof paymentData?.message === "string" &&
           paymentData.message) ||
-          response.message ||
-          "Payment prompt requested. Complete the M-Pesa prompt on your phone, then check the payment status.",
+        response.message ||
+        "Payment prompt requested. Complete the M-Pesa prompt on your phone, then check the payment status.",
       );
     } catch (error) {
       setPaymentState("unknown");
@@ -775,7 +778,7 @@ export default function NewProductPage() {
               )}
             </div>
           </section>
-                    <aside className="space-y-6">
+          <aside className="space-y-6">
             <section className="rounded-3xl border border-[#E9DED0] bg-white p-5 shadow-sm sm:p-7">
               <h2 className="text-lg font-bold">Product photos</h2>
 
@@ -817,12 +820,15 @@ export default function NewProductPage() {
                   {previews.map((src, index) => (
                     <div
                       key={`${images[index].name}-${index}`}
-                      className="relative overflow-hidden rounded-xl border border-[#E9DED0] bg-[#F8F3EA]"
+                      className="relative h-32 overflow-hidden rounded-xl border border-[#E9DED0] bg-[#F8F3EA]"
                     >
-                      <img
+                      <Image
                         src={src}
                         alt={`Product preview ${index + 1}`}
-                        className="h-32 w-full object-cover"
+                        fill
+                        sizes="(max-width: 640px) 50vw, 240px"
+                        unoptimized
+                        className="object-cover"
                       />
 
                       <button
@@ -861,11 +867,10 @@ export default function NewProductPage() {
               <div
                 role="status"
                 aria-live="polite"
-                className={`rounded-xl border p-4 text-sm leading-6 ${
-                  notice.type === "success"
+                className={`rounded-xl border p-4 text-sm leading-6 ${notice.type === "success"
                     ? "border-emerald-200 bg-emerald-50 text-emerald-800"
                     : "border-red-200 bg-red-50 text-red-800"
-                }`}
+                  }`}
               >
                 {notice.message}
 
@@ -954,7 +959,7 @@ export default function NewProductPage() {
                     : paymentState === "confirmed"
                       ? "Payment confirmed"
                       : paymentState === "pending" ||
-                          paymentState === "unknown"
+                        paymentState === "unknown"
                         ? "Payment pending"
                         : paymentState === "failed"
                           ? "Retry payment"
@@ -964,29 +969,28 @@ export default function NewProductPage() {
                 {(paymentState === "pending" ||
                   paymentState === "unknown" ||
                   paymentState === "failed") && (
-                  <button
-                    type="button"
-                    onClick={checkListingPaymentStatus}
-                    disabled={isCheckingPayment}
-                    className="mt-3 w-full rounded-xl border border-[#E9DED0] px-5 py-3 text-sm font-semibold hover:bg-[#FFFCF4] disabled:opacity-50"
-                  >
-                    {isCheckingPayment
-                      ? "Checking status..."
-                      : "Check payment status"}
-                  </button>
-                )}
+                    <button
+                      type="button"
+                      onClick={checkListingPaymentStatus}
+                      disabled={isCheckingPayment}
+                      className="mt-3 w-full rounded-xl border border-[#E9DED0] px-5 py-3 text-sm font-semibold hover:bg-[#FFFCF4] disabled:opacity-50"
+                    >
+                      {isCheckingPayment
+                        ? "Checking status..."
+                        : "Check payment status"}
+                    </button>
+                  )}
 
                 {paymentMessage && (
                   <p
                     role="status"
                     aria-live="polite"
-                    className={`mt-4 text-sm leading-6 ${
-                      paymentState === "confirmed"
+                    className={`mt-4 text-sm leading-6 ${paymentState === "confirmed"
                         ? "text-emerald-700"
                         : paymentState === "failed"
                           ? "text-red-700"
                           : "text-[#75685D]"
-                    }`}
+                      }`}
                   >
                     {paymentMessage}
                   </p>

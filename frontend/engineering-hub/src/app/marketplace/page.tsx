@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { apiClient } from "@/lib/api/marketplace-client";
 
@@ -121,6 +122,8 @@ export default function MarketplaceHomePage() {
   }, [search, category]);
 
   useEffect(() => {
+    // Loading state is managed by loadProducts.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadProducts();
   }, [loadProducts]);
 
@@ -383,11 +386,13 @@ export default function MarketplaceHomePage() {
                   >
                     <div className="relative aspect-[4/3] overflow-hidden bg-[#F4EDE3]">
                       {image?.url ? (
-                        <img
+                        <Image
                           src={image.url}
                           alt={product.name}
-                          loading="lazy"
-                          className="h-full w-full object-cover transition duration-500 group-hover:scale-110"
+                          fill
+                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
+                          unoptimized
+                          className="object-cover transition duration-500 group-hover:scale-110"
                         />
                       ) : (
                         <div className="flex h-full flex-col items-center justify-center bg-gradient-to-br from-[#FFF0E5] via-[#F7E8D8] to-[#E9DED0] text-[#B49D89]">

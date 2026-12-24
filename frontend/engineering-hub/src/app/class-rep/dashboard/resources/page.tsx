@@ -96,12 +96,12 @@ const RESOURCE_TYPES: {
   value: ResourceType;
   label: string;
 }[] = [
-  { value: "NOTES", label: "Lecture notes" },
-  { value: "PAST_PAPER", label: "Past papers" },
-  { value: "CAT", label: "CATs" },
-  { value: "ASSIGNMENT", label: "Assignments" },
-  { value: "OTHER", label: "Other materials" },
-];
+    { value: "NOTES", label: "Lecture notes" },
+    { value: "PAST_PAPER", label: "Past papers" },
+    { value: "CAT", label: "CATs" },
+    { value: "ASSIGNMENT", label: "Assignments" },
+    { value: "OTHER", label: "Other materials" },
+  ];
 
 function getResponseData<T>(response: unknown): T {
   const result = response as ApiResponse<T> & {
@@ -137,8 +137,8 @@ async function readApiResponse<T>(
   if (!response.ok || result?.success === false) {
     throw new Error(
       result?.message ||
-        result?.error?.message ||
-        "The request could not be completed."
+      result?.error?.message ||
+      "The request could not be completed."
     );
   }
 
@@ -287,22 +287,22 @@ export default function ClassRepResourcesPage() {
           }),
         ]);
 
-    if (
-  unitsResponse.status === 401 ||
-  resourcesResponse.status === 401
-) {
-  router.replace("/login");
-  return;
-}
+      if (
+        unitsResponse.status === 401 ||
+        resourcesResponse.status === 401
+      ) {
+        router.replace("/login");
+        return;
+      }
 
-if (
-  unitsResponse.status === 403 ||
-  resourcesResponse.status === 403
-) {
-  throw new Error(
-    "You do not have permission to access class units or academic resources."
-  );
-}
+      if (
+        unitsResponse.status === 403 ||
+        resourcesResponse.status === 403
+      ) {
+        throw new Error(
+          "You do not have permission to access class units or academic resources."
+        );
+      }
 
       const [unitsResult, resourcesResult] = await Promise.all([
         readApiResponse<Unit[]>(unitsResponse),
@@ -357,26 +357,23 @@ if (
         }
       }
     },
-    [classData?.id, loadResources]
+    [classData, loadResources]
   );
 
   useEffect(() => {
-    if (classLoading) return;
-
-    if (classError) {
-      setError(classError);
-      setLoading(false);
-      return;
-    }
-
-    if (!classData) return;
+    if (classLoading || classError || !classData?.id) return;
 
     const controller = new AbortController();
 
+    // The loader updates page state after its asynchronous requests settle.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadPage(controller.signal);
 
     return () => controller.abort();
   }, [classLoading, classError, classData, loadPage]);
+
+  const displayError = classError || error;
+  const isPageLoading = classLoading || (Boolean(classData?.id) && loading);
 
   const refreshResources = async () => {
     if (!classData) return;
@@ -766,14 +763,14 @@ if (
         </section>
 
         {/* Alerts */}
-        {error && (
+        {displayError && (
           <div
             role="alert"
             className="flex items-start gap-3 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700"
           >
             <AlertCircle size={18} className="mt-0.5 shrink-0" />
 
-            <p className="flex-1">{error}</p>
+            <p className="flex-1">{displayError}</p>
 
             <button
               type="button"
@@ -861,7 +858,7 @@ if (
           </section>
         )}
 
-        {classLoading || loading ? (
+        {isPageLoading ? (
           <ResourceSkeleton />
         ) : (
           <>
@@ -1080,11 +1077,10 @@ if (
                         className="flex flex-col gap-4 p-4 transition hover:bg-[#FCFBFE] sm:flex-row sm:items-center sm:p-5"
                       >
                         <div
-                          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${
-                            resource.sourceType === "IMAGE"
+                          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${resource.sourceType === "IMAGE"
                               ? "bg-violet-50 text-violet-700"
                               : "bg-[#F0EEFA] text-[#292469]"
-                          }`}
+                            }`}
                         >
                           {resource.sourceType === "IMAGE" ? (
                             <FileImage size={22} />
@@ -1214,7 +1210,7 @@ if (
                               }
                               title={
                                 resource.sourceType === "IMAGE" &&
-                                !resource.extractedText?.trim()
+                                  !resource.extractedText?.trim()
                                   ? "Run OCR before publishing this image resource."
                                   : "Publish resource"
                               }
@@ -1412,11 +1408,10 @@ if (
                         file: null,
                       }))
                     }
-                    className={`rounded-xl border p-3 text-left transition ${
-                      uploadForm.sourceType === "DIGITAL"
+                    className={`rounded-xl border p-3 text-left transition ${uploadForm.sourceType === "DIGITAL"
                         ? "border-[#292469] bg-[#F3F1FA] ring-1 ring-[#292469]"
                         : "border-[#E5E1ED] hover:bg-slate-50"
-                    }`}
+                      }`}
                   >
                     <FileText
                       size={21}
@@ -1445,11 +1440,10 @@ if (
                         file: null,
                       }))
                     }
-                    className={`rounded-xl border p-3 text-left transition ${
-                      uploadForm.sourceType === "IMAGE"
+                    className={`rounded-xl border p-3 text-left transition ${uploadForm.sourceType === "IMAGE"
                         ? "border-[#292469] bg-[#F3F1FA] ring-1 ring-[#292469]"
                         : "border-[#E5E1ED] hover:bg-slate-50"
-                    }`}
+                      }`}
                   >
                     <FileImage
                       size={21}

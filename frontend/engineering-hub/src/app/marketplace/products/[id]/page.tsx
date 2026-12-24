@@ -2,6 +2,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { apiClient, ApiError } from "@/lib/api/marketplace-client";
@@ -60,7 +61,7 @@ function MarketplaceProductDetailsContent() {
   const params = useParams<{ id: string }>();
   const productId = params.id;
   const [contactingSeller, setContactingSeller] = useState(false);
-const [contactError, setContactError] = useState("");
+  const [contactError, setContactError] = useState("");
   const [product, setProduct] = useState<Product | null>(null);
   const [selectedImage, setSelectedImage] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -101,59 +102,61 @@ const [contactError, setContactError] = useState("");
   }, [productId]);
 
 
-const handleContactSeller = async () => {
-  if (!product || !whatsappUrl || contactingSeller) return;
+  const handleContactSeller = async () => {
+    if (!product || !whatsappUrl || contactingSeller) return;
 
-  setContactingSeller(true);
-  setContactError("");
+    setContactingSeller(true);
+    setContactError("");
 
-  // Open a blank tab immediately to avoid browser popup blocking.
-  const contactWindow = window.open("about:blank", "_blank");
-
-  if (contactWindow) {
-    contactWindow.opener = null;
-  }
-
-  try {
-    const response = await apiClient<ContactClickResponse>(
-      `/marketplace/products/${encodeURIComponent(product.id)}/contact-click`,
-      {
-        method: "POST",
-      },
-    );
-
-    if (!response.success || !response.data?.whatsappNumber) {
-      throw new Error("Unable to record your contact request.");
-    }
-
-    const number = response.data.whatsappNumber.replace(/\D/g, "");
-
-    const message = encodeURIComponent(
-      `Hello, I'm interested in "${response.data.productName}" listed on Engineering Hub Marketplace. Is it still available?`,
-    );
-
-    const destination = `https://wa.me/${number}?text=${message}`;
+    // Open a blank tab immediately to avoid browser popup blocking.
+    const contactWindow = window.open("about:blank", "_blank");
 
     if (contactWindow) {
-      contactWindow.location.href = destination;
-    } else {
-      window.location.assign(destination);
+      contactWindow.opener = null;
     }
-  } catch (error) {
-    contactWindow?.close();
 
-    setContactError(
-      error instanceof Error
-        ? error.message
-        : "Unable to contact the seller. Please try again.",
-    );
-  } finally {
-    setContactingSeller(false);
-  }
-};
+    try {
+      const response = await apiClient<ContactClickResponse>(
+        `/marketplace/products/${encodeURIComponent(product.id)}/contact-click`,
+        {
+          method: "POST",
+        },
+      );
+
+      if (!response.success || !response.data?.whatsappNumber) {
+        throw new Error("Unable to record your contact request.");
+      }
+
+      const number = response.data.whatsappNumber.replace(/\D/g, "");
+
+      const message = encodeURIComponent(
+        `Hello, I'm interested in "${response.data.productName}" listed on Engineering Hub Marketplace. Is it still available?`,
+      );
+
+      const destination = `https://wa.me/${number}?text=${message}`;
+
+      if (contactWindow) {
+        contactWindow.location.href = destination;
+      } else {
+        window.location.assign(destination);
+      }
+    } catch (error) {
+      contactWindow?.close();
+
+      setContactError(
+        error instanceof Error
+          ? error.message
+          : "Unable to contact the seller. Please try again.",
+      );
+    } finally {
+      setContactingSeller(false);
+    }
+  };
 
 
   useEffect(() => {
+    // Initial loading is handled by loadProduct.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadProduct();
   }, [loadProduct]);
 
@@ -167,8 +170,8 @@ const handleContactSeller = async () => {
   const whatsappUrl =
     product && whatsappNumber
       ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
-          `Hello, I'm interested in "${product.name}" listed on Engineering Hub Marketplace. Is it still available?`,
-        )}`
+        `Hello, I'm interested in "${product.name}" listed on Engineering Hub Marketplace. Is it still available?`,
+      )}`
       : "";
 
   return (
@@ -203,7 +206,7 @@ const handleContactSeller = async () => {
               Product unavailable
             </p>
             <h1 className="mt-3 text-2xl font-black">
-              We couldn't find this product.
+              We couldn&apos;t find this product.
             </h1>
             <p className="mt-3 text-sm leading-6 text-[#716357]">
               It may have been removed or may no longer be publicly available.
@@ -234,10 +237,13 @@ const handleContactSeller = async () => {
             <section>
               <div className="relative aspect-square overflow-hidden rounded-3xl border border-[#E9DED0] bg-[#F4EDE3]">
                 {currentImage ? (
-                  <img
+                  <Image
                     src={currentImage.url}
                     alt={product.name}
-                    className="h-full w-full object-contain"
+                    fill
+                    sizes="(max-width: 1024px) 100vw, 50vw"
+                    unoptimized
+                    className="object-contain"
                   />
                 ) : (
                   <div className="flex h-full flex-col items-center justify-center text-[#B49D89]">
@@ -268,16 +274,18 @@ const handleContactSeller = async () => {
                       onClick={() => setSelectedImage(index)}
                       aria-label={`View product image ${index + 1}`}
                       aria-pressed={selectedImage === index}
-                      className={`h-20 w-20 shrink-0 overflow-hidden rounded-xl border-2 bg-white transition ${
-                        selectedImage === index
+                      className={`relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border-2 bg-white transition ${selectedImage === index
                           ? "border-[#FF6115]"
                           : "border-[#E9DED0] hover:border-[#F3B18D]"
-                      }`}
+                        }`}
                     >
-                      <img
+                      <Image
                         src={image.url}
                         alt={`${product.name}, image ${index + 1}`}
-                        className="h-full w-full object-cover"
+                        fill
+                        sizes="80px"
+                        unoptimized
+                        className="object-cover"
                       />
                     </button>
                   ))}
@@ -312,32 +320,32 @@ const handleContactSeller = async () => {
                   arrange the purchase.
                 </p>
 
-               
-{whatsappUrl ? (
-  <button
-    type="button"
-    onClick={handleContactSeller}
-    disabled={contactingSeller}
-    className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#FF6115] px-5 py-3 text-center font-bold text-white transition hover:bg-[#E95008] disabled:cursor-not-allowed disabled:opacity-60"
-  >
-    {contactingSeller
-      ? "Opening WhatsApp..."
-      : "Contact seller on WhatsApp"}
-    {!contactingSeller && (
-      <span aria-hidden="true">↗</span>
-    )}
-  </button>
-) : (
-  <p className="mt-4 rounded-xl bg-[#FFF0E5] p-3 text-sm text-[#B9470E]">
-    Seller contact details are currently unavailable.
-  </p>
-)}
 
-{contactError && (
-  <p className="mt-3 text-sm text-red-600" role="alert">
-    {contactError}
-  </p>
-)}
+                {whatsappUrl ? (
+                  <button
+                    type="button"
+                    onClick={handleContactSeller}
+                    disabled={contactingSeller}
+                    className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#FF6115] px-5 py-3 text-center font-bold text-white transition hover:bg-[#E95008] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {contactingSeller
+                      ? "Opening WhatsApp..."
+                      : "Contact seller on WhatsApp"}
+                    {!contactingSeller && (
+                      <span aria-hidden="true">↗</span>
+                    )}
+                  </button>
+                ) : (
+                  <p className="mt-4 rounded-xl bg-[#FFF0E5] p-3 text-sm text-[#B9470E]">
+                    Seller contact details are currently unavailable.
+                  </p>
+                )}
+
+                {contactError && (
+                  <p className="mt-3 text-sm text-red-600" role="alert">
+                    {contactError}
+                  </p>
+                )}
 
 
                 <p className="mt-3 text-center text-xs leading-5 text-[#8A7A6D]">

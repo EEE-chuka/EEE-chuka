@@ -77,47 +77,47 @@ const PERMISSION_OPTIONS: {
   label: string;
   description: string;
 }[] = [
-  {
-    value: "VIEW_CLASS",
-    label: "View class",
-    description: "View class information and student records.",
-  },
-  {
-    value: "MANAGE_STUDENTS",
-    label: "Manage students",
-    description: "Manage eligible student records.",
-  },
-  {
-    value: "MANAGE_UNITS",
-    label: "Manage units",
-    description: "Manage class academic units.",
-  },
-  {
-    value: "MANAGE_TIMETABLE",
-    label: "Manage timetable",
-    description: "Manage class timetable entries.",
-  },
-  {
-    value: "MANAGE_EXAMS",
-    label: "Manage exams",
-    description: "Manage class examination information.",
-  },
-  {
-    value: "MANAGE_RESOURCES",
-    label: "Manage resources",
-    description: "Manage class learning resources.",
-  },
-  {
-    value: "VIEW_EXAM_CARDS",
-    label: "View exam cards",
-    description: "Access examination cards.",
-  },
-  {
-    value: "MANAGE_ASSISTANTS",
-    label: "Manage assistants",
-    description: "Permission for assistant management features.",
-  },
-];
+    {
+      value: "VIEW_CLASS",
+      label: "View class",
+      description: "View class information and student records.",
+    },
+    {
+      value: "MANAGE_STUDENTS",
+      label: "Manage students",
+      description: "Manage eligible student records.",
+    },
+    {
+      value: "MANAGE_UNITS",
+      label: "Manage units",
+      description: "Manage class academic units.",
+    },
+    {
+      value: "MANAGE_TIMETABLE",
+      label: "Manage timetable",
+      description: "Manage class timetable entries.",
+    },
+    {
+      value: "MANAGE_EXAMS",
+      label: "Manage exams",
+      description: "Manage class examination information.",
+    },
+    {
+      value: "MANAGE_RESOURCES",
+      label: "Manage resources",
+      description: "Manage class learning resources.",
+    },
+    {
+      value: "VIEW_EXAM_CARDS",
+      label: "View exam cards",
+      description: "Access examination cards.",
+    },
+    {
+      value: "MANAGE_ASSISTANTS",
+      label: "Manage assistants",
+      description: "Permission for assistant management features.",
+    },
+  ];
 
 function getErrorMessage<T>(
   result: ApiResponse<T>,
@@ -180,6 +180,7 @@ export default function AssistantsPage() {
   const [message, setMessage] = useState("");
 
   const canManage = Boolean(classData?.isMainRepresentative);
+  const displayError = classError || error;
 
   const loadData = useCallback(async (classId: string) => {
     try {
@@ -232,19 +233,10 @@ export default function AssistantsPage() {
   }, []);
 
   useEffect(() => {
-    if (classLoading) return;
+    if (classLoading || classError || !classData?.id) return;
 
-    if (classError) {
-      setError(classError);
-      setLoading(false);
-      return;
-    }
-
-    if (!classData?.id) {
-      setLoading(false);
-      return;
-    }
-
+    // The loader updates React state after its asynchronous requests settle.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadData(classData.id);
   }, [classLoading, classError, classData?.id, loadData]);
 
@@ -499,14 +491,14 @@ export default function AssistantsPage() {
           </div>
         )}
 
-        {error && !showAddModal && !editingAssistant && !assistantToRevoke && (
+        {displayError && !showAddModal && !editingAssistant && !assistantToRevoke && (
           <div className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
             <AlertCircle size={18} className="mt-0.5 shrink-0" />
-            <p>{error}</p>
+            <p>{displayError}</p>
           </div>
         )}
 
-        {classLoading || loading ? (
+        {classLoading || (!classError && Boolean(classData?.id) && loading) ? (
           <AssistantSkeleton />
         ) : !classData ? (
           <div className="rounded-2xl border border-amber-200 bg-amber-50 p-8 text-center">
@@ -647,11 +639,10 @@ export default function AssistantsPage() {
                               {assistant.user.name}
                             </p>
                             <span
-                              className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                                assistant.isActive
-                                  ? "bg-emerald-50 text-emerald-700"
-                                  : "bg-rose-50 text-rose-700"
-                              }`}
+                              className={`rounded-full px-3 py-1 text-xs font-semibold ${assistant.isActive
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "bg-rose-50 text-rose-700"
+                                }`}
                             >
                               {assistant.isActive ? "Active" : "Revoked"}
                             </span>

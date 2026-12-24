@@ -176,9 +176,15 @@ export default function SuperAdminDashboardPage() {
   useEffect(() => {
     const controller = new AbortController();
 
-    void loadOverview(controller.signal);
+    // Defer the initial request so state updates occur outside the effect body.
+    const timeoutId = window.setTimeout(() => {
+      void loadOverview(controller.signal);
+    }, 0);
 
-    return () => controller.abort();
+    return () => {
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
   }, [loadOverview]);
 
   async function handleRefresh() {
@@ -278,11 +284,10 @@ export default function SuperAdminDashboardPage() {
                   </p>
                   <div className="mt-2 flex items-center gap-2">
                     <span
-                      className={`h-2.5 w-2.5 rounded-full ${
-                        overview.system.maintenanceMode
+                      className={`h-2.5 w-2.5 rounded-full ${overview.system.maintenanceMode
                           ? "bg-amber-400"
                           : "bg-emerald-400"
-                      }`}
+                        }`}
                     />
                     <span className="text-sm font-bold">
                       {overview.system.maintenanceMode

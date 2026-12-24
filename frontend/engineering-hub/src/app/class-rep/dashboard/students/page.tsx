@@ -153,28 +153,28 @@ export default function StudentsPage() {
         const result: ApiResponse<ClassListDetails> =
           await response.json();
 
-       if (!response.ok || !result.success || !result.data) {
-  if (response.status === 401) {
-    router.replace("/login");
-    return;
-  }
+        if (!response.ok || !result.success || !result.data) {
+          if (response.status === 401) {
+            router.replace("/login");
+            return;
+          }
 
-  if (response.status === 403) {
-    throw new Error(
-      getErrorMessage(
-        result,
-        "You do not have permission to view these student records."
-      )
-    );
-  }
+          if (response.status === 403) {
+            throw new Error(
+              getErrorMessage(
+                result,
+                "You do not have permission to view these student records."
+              )
+            );
+          }
 
-  throw new Error(
-    getErrorMessage(
-      result,
-      "Unable to load student records."
-    )
-  );
-}
+          throw new Error(
+            getErrorMessage(
+              result,
+              "Unable to load student records."
+            )
+          );
+        }
 
         setStudents(result.data.eligibleStudents ?? []);
       } catch (err) {
@@ -197,31 +197,16 @@ export default function StudentsPage() {
   );
 
   useEffect(() => {
-    if (classLoading) return;
-
-    if (classError) {
-      setError(classError);
-      setLoadingStudents(false);
-      return;
-    }
-
-    if (!classData?.id) {
-      setStudents([]);
-      setLoadingStudents(false);
-      return;
-    }
+    if (classLoading || classError || !classData?.id) return;
 
     const controller = new AbortController();
 
+    // The loader owns the asynchronous loading and error state updates.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadStudents(classData.id, controller.signal);
 
     return () => controller.abort();
-  }, [
-    classLoading,
-    classError,
-    classData?.id,
-    loadStudents,
-  ]);
+  }, [classLoading, classError, classData, loadStudents]);
 
   // Search by student name or registration number.
   const filteredStudents = useMemo(() => {
@@ -236,6 +221,9 @@ export default function StudentsPage() {
       );
     });
   }, [students, search]);
+
+  const displayError = classError || error;
+  const isPageLoading = classLoading || (Boolean(classData?.id) && loadingStudents);
 
   const eligibleCount = students.filter(
     (student) =>
@@ -334,7 +322,7 @@ export default function StudentsPage() {
       setSubmitting(false);
     }
   }
-    // Open the edit form for an eligible student.
+  // Open the edit form for an eligible student.
   function openEditModal(student: EligibleStudent) {
     setEditingStudent(student);
     setEditName(student.name);
@@ -648,15 +636,15 @@ export default function StudentsPage() {
           </div>
         )}
 
-        {error && !showAddModal && (
+        {displayError && !showAddModal && (
           <div className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
             <AlertCircle size={18} className="mt-0.5 shrink-0" />
-            <p>{error}</p>
+            <p>{displayError}</p>
           </div>
         )}
 
         {/* LOADING */}
-        {classLoading || loadingStudents ? (
+        {isPageLoading ? (
           <StudentSkeleton />
         ) : (
           <>
@@ -739,7 +727,7 @@ export default function StudentsPage() {
                     </p>
                   </div>
                 </div>
-                                {/* BULK UPLOAD */}
+                {/* BULK UPLOAD */}
                 <section className="rounded-2xl border border-[#E9E3F5] bg-white p-5 shadow-sm sm:p-6">
                   <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
                     <div className="max-w-xl">
@@ -926,7 +914,7 @@ export default function StudentsPage() {
                                 const isEligible =
                                   !student.eligibilityStatus ||
                                   student.eligibilityStatus ===
-                                    "ELIGIBLE";
+                                  "ELIGIBLE";
 
                                 return (
                                   <tr
@@ -947,11 +935,10 @@ export default function StudentsPage() {
 
                                     <td className="px-6 py-4">
                                       <span
-                                        className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                                          isEligible
+                                        className={`rounded-full px-3 py-1 text-xs font-semibold ${isEligible
                                             ? "bg-emerald-50 text-emerald-700"
                                             : "bg-rose-50 text-rose-700"
-                                        }`}
+                                          }`}
                                       >
                                         {student.eligibilityStatus ??
                                           "ELIGIBLE"}
@@ -999,14 +986,14 @@ export default function StudentsPage() {
                           </tbody>
                         </table>
                       </div>
-                                            {/* MOBILE LIST */}
+                      {/* MOBILE LIST */}
                       <div className="space-y-3 p-4 md:hidden">
                         {filteredStudents.map(
                           (student, index) => {
                             const isEligible =
                               !student.eligibilityStatus ||
                               student.eligibilityStatus ===
-                                "ELIGIBLE";
+                              "ELIGIBLE";
 
                             return (
                               <div
@@ -1039,11 +1026,10 @@ export default function StudentsPage() {
 
                                 <div className="mt-4 border-t border-gray-100 pt-3">
                                   <span
-                                    className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                                      isEligible
+                                    className={`rounded-full px-3 py-1 text-xs font-semibold ${isEligible
                                         ? "bg-emerald-50 text-emerald-700"
                                         : "bg-rose-50 text-rose-700"
-                                    }`}
+                                      }`}
                                   >
                                     {student.eligibilityStatus ??
                                       "ELIGIBLE"}
@@ -1112,7 +1098,7 @@ export default function StudentsPage() {
                   Edit student details
                 </h2>
                 <p className="mt-1 text-sm text-gray-500">
-                  Update the student's class-list information.
+                  Update the student&apos;s class-list information.
                 </p>
               </div>
               <button
@@ -1265,7 +1251,7 @@ export default function StudentsPage() {
                 </h2>
 
                 <p className="mt-1 text-sm text-gray-500">
-                  Enter the student's official details.
+                  Enter the student&apos;s official details.
                 </p>
               </div>
 

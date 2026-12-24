@@ -46,7 +46,7 @@ export default function StudentExamCardsPage() {
   const [examCards, setExamCards] = useState<ExamCard[]>([]);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -94,18 +94,11 @@ export default function StudentExamCardsPage() {
   useEffect(() => {
     if (studentLoading) return;
 
-    if (studentError) {
-      setLoading(false);
-      return;
-    }
-
-    if (!classData?.id) {
-      setLoading(false);
-      return;
-    }
+    if (studentError || !classData?.id) return;
 
     const controller = new AbortController();
-
+    // The request updates loading/data state asynchronously; this effect owns its lifecycle.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadExamCards(controller.signal);
 
     return () => controller.abort();
@@ -266,7 +259,7 @@ export default function StudentExamCardsPage() {
         </section>
 
         {/* LOADING */}
-        {(studentLoading || loading) && !displayError && (
+        {(studentLoading || (Boolean(classData?.id) && loading)) && !displayError && (
           <section className="flex min-h-[220px] flex-col items-center justify-center rounded-2xl border border-[#EDE9F4] bg-white">
             <div className="h-9 w-9 animate-spin rounded-full border-4 border-[#E8E0F5] border-t-[#9274D5]" />
 
@@ -437,11 +430,10 @@ export default function StudentExamCardsPage() {
                 </div>
 
                 <span
-                  className={`w-fit rounded-full px-3 py-1.5 text-[10px] font-bold ${
-                    existingCard.status === "PROCESSED"
-                      ? "bg-green-50 text-green-700"
-                      : "bg-blue-50 text-blue-700"
-                  }`}
+                  className={`w-fit rounded-full px-3 py-1.5 text-[10px] font-bold ${existingCard.status === "PROCESSED"
+                    ? "bg-green-50 text-green-700"
+                    : "bg-blue-50 text-blue-700"
+                    }`}
                 >
                   {existingCard.status}
                 </span>

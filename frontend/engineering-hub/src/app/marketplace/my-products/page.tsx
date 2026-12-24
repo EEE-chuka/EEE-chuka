@@ -3,6 +3,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { apiClient, ApiError } from "@/lib/api/marketplace-client";
@@ -72,7 +73,6 @@ type PaymentResponse = {
   };
 };
 
-const MUTED = "#75685D";
 
 function formatPrice(price: number | string): string {
   const amount = Number(price);
@@ -218,9 +218,13 @@ export default function MyProductsPage() {
     }
   }, [router, loginUrl]);
 
+  // This effect initiates an API request; loadProducts owns the request lifecycle
+  // and updates the component state when the request resolves.
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     void loadProducts();
   }, [loadProducts, reloadKey]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   const handleDeleteProduct = async (product: Product) => {
     const confirmed = window.confirm(
@@ -321,20 +325,20 @@ export default function MyProductsPage() {
         currentProducts.map((product) =>
           product.id === paymentProduct.id
             ? {
-                ...product,
-                status: productStatus ?? product.status,
-                advertisementPayments: response.data?.payment
-                  ? [
-                      {
-                        id: response.data.payment.id ?? "",
-                        amount: response.data.payment.amount ?? 50,
-                        currency: response.data.payment.currency ?? "KES",
-                        status: status ?? "PENDING",
-                        phoneNumber: phoneNumber ?? null,
-                      },
-                    ]
-                  : product.advertisementPayments,
-              }
+              ...product,
+              status: productStatus ?? product.status,
+              advertisementPayments: response.data?.payment
+                ? [
+                  {
+                    id: response.data.payment.id ?? "",
+                    amount: response.data.payment.amount ?? 50,
+                    currency: response.data.payment.currency ?? "KES",
+                    status: status ?? "PENDING",
+                    phoneNumber: phoneNumber ?? null,
+                  },
+                ]
+                : product.advertisementPayments,
+            }
             : product,
         ),
       );
@@ -419,25 +423,25 @@ export default function MyProductsPage() {
 
       setPaymentMessage(
         response.data?.message ||
-          response.message ||
-          "M-Pesa payment prompt requested. Check your phone and enter your M-Pesa PIN to complete the payment.",
+        response.message ||
+        "M-Pesa payment prompt requested. Check your phone and enter your M-Pesa PIN to complete the payment.",
       );
 
       setProducts((currentProducts) =>
         currentProducts.map((product) =>
           product.id === paymentProduct.id
             ? {
-                ...product,
-                advertisementPayments: [
-                  {
-                    id: product.advertisementPayments?.[0]?.id ?? "",
-                    amount: response.data?.amount ?? 50,
-                    currency: response.data?.currency ?? "KES",
-                    status: "PENDING",
-                    phoneNumber,
-                  },
-                ],
-              }
+              ...product,
+              advertisementPayments: [
+                {
+                  id: product.advertisementPayments?.[0]?.id ?? "",
+                  amount: response.data?.amount ?? 50,
+                  currency: response.data?.currency ?? "KES",
+                  status: "PENDING",
+                  phoneNumber,
+                },
+              ],
+            }
             : product,
         ),
       );
@@ -495,9 +499,8 @@ export default function MyProductsPage() {
           <p className="text-sm text-[#75685D]">
             {loading
               ? "Loading your listings..."
-              : `${products.length} ${
-                  products.length === 1 ? "listing" : "listings"
-                }`}
+              : `${products.length} ${products.length === 1 ? "listing" : "listings"
+              }`}
           </p>
 
           <button
@@ -599,7 +602,7 @@ export default function MyProductsPage() {
             <h2 className="mt-5 text-xl font-bold">Your shop starts here</h2>
 
             <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#75685D]">
-              You don't have any listings to display yet. Your products will
+              You don&apos;t have any listings to display yet. Your products will
               appear here when returned by the backend.
             </p>
 
@@ -635,12 +638,15 @@ export default function MyProductsPage() {
                   className="overflow-hidden rounded-2xl border border-[#E9DED0] bg-white transition hover:-translate-y-0.5 hover:shadow-md"
                 >
                   <Link href={detailsUrl} className="block">
-                    <div className="flex h-52 items-center justify-center overflow-hidden bg-[#F8F3EA]">
+                    <div className="relative flex h-52 items-center justify-center overflow-hidden bg-[#F8F3EA]">
                       {image ? (
-                        <img
+                        <Image
                           src={image}
                           alt={product.name}
-                          className="h-full w-full object-cover"
+                          fill
+                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                          unoptimized
+                          className="object-cover"
                         />
                       ) : (
                         <span className="text-sm text-[#75685D]">
@@ -789,15 +795,14 @@ export default function MyProductsPage() {
                 </span>
 
                 <span
-                  className={`rounded-full border px-3 py-1 text-xs font-bold ${
-                    paymentStatus === "CONFIRMED"
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                      : paymentStatus === "FAILED" ||
-                          paymentStatus === "CANCELLED" ||
-                          paymentStatus === "CANCELED"
-                        ? "border-red-200 bg-red-50 text-red-800"
-                        : "border-amber-200 bg-amber-50 text-amber-800"
-                  }`}
+                  className={`rounded-full border px-3 py-1 text-xs font-bold ${paymentStatus === "CONFIRMED"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                    : paymentStatus === "FAILED" ||
+                      paymentStatus === "CANCELLED" ||
+                      paymentStatus === "CANCELED"
+                      ? "border-red-200 bg-red-50 text-red-800"
+                      : "border-amber-200 bg-amber-50 text-amber-800"
+                    }`}
                 >
                   {formatStatus(paymentStatus)}
                 </span>

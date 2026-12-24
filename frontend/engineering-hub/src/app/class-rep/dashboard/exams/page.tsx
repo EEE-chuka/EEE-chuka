@@ -187,11 +187,9 @@ function ExamFormModal({
   onClose: () => void;
   onSubmit: (values: FormValues) => void;
 }) {
-  const [values, setValues] = useState(initialValues);
-
-  useEffect(() => {
-    setValues(initialValues);
-  }, [initialValues]);
+  // The parent keys this modal by the selected exam, so initial values are
+  // applied once when the modal opens or the selected exam changes.
+  const [values, setValues] = useState<FormValues>(() => initialValues);
 
   function update<K extends keyof FormValues>(
     key: K,
@@ -471,22 +469,22 @@ export default function ClassRepExamsPage() {
 
         if (signal?.aborted) return;
 
-      if (
-  unitsResponse.status === 401 ||
-  examsResponse.status === 401
-) {
-  router.replace("/login");
-  return;
-}
+        if (
+          unitsResponse.status === 401 ||
+          examsResponse.status === 401
+        ) {
+          router.replace("/login");
+          return;
+        }
 
-if (
-  unitsResponse.status === 403 ||
-  examsResponse.status === 403
-) {
-  throw new Error(
-    "You do not have permission to access the class units or examination timetable."
-  );
-}
+        if (
+          unitsResponse.status === 403 ||
+          examsResponse.status === 403
+        ) {
+          throw new Error(
+            "You do not have permission to access the class units or examination timetable."
+          );
+        }
 
         if (!unitsResponse.ok || !unitsResult.success) {
           throw new Error(
@@ -516,26 +514,24 @@ if (
         }
       }
     },
-    [classData?.id, router]
+    [classData, router]
   );
 
   useEffect(() => {
-    if (classLoading) return;
-
-    if (classError) {
-      setLoadError(classError);
-      setLoading(false);
-      return;
-    }
-
-    if (!classData) return;
+    if (classLoading || classError || !classData?.id) return;
 
     const controller = new AbortController();
 
+    // The loader updates React state after its asynchronous requests settle.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadData(controller.signal);
 
     return () => controller.abort();
   }, [classLoading, classError, classData, loadData]);
+
+  const displayLoadError = classError || loadError;
+  const isPageLoading =
+    classLoading || (loading && Boolean(classData?.id) && !classError);
 
   const filteredEntries = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -562,7 +558,7 @@ if (
       .sort(
         (a, b) =>
           new Date(a.examDate).getTime() -
-            new Date(b.examDate).getTime() ||
+          new Date(b.examDate).getTime() ||
           a.startTime.localeCompare(b.startTime)
       );
   }, [entries, search, typeFilter]);
@@ -633,9 +629,9 @@ if (
         venue: values.venue.trim(),
         ...(editing
           ? {
-              status: values.status,
-              statusNote: values.statusNote.trim(),
-            }
+            status: values.status,
+            statusNote: values.statusNote.trim(),
+          }
           : {}),
       };
 
@@ -714,15 +710,15 @@ if (
 
   const initialValues: FormValues = selectedEntry
     ? {
-        unitId: selectedEntry.unitId,
-        examType: selectedEntry.examType,
-        examDate: toDateInput(selectedEntry.examDate),
-        startTime: selectedEntry.startTime,
-        endTime: selectedEntry.endTime,
-        venue: selectedEntry.venue,
-        status: selectedEntry.status,
-        statusNote: selectedEntry.statusNote ?? "",
-      }
+      unitId: selectedEntry.unitId,
+      examType: selectedEntry.examType,
+      examDate: toDateInput(selectedEntry.examDate),
+      startTime: selectedEntry.startTime,
+      endTime: selectedEntry.endTime,
+      venue: selectedEntry.venue,
+      status: selectedEntry.status,
+      statusNote: selectedEntry.statusNote ?? "",
+    }
     : EMPTY_FORM;
 
   return (
@@ -732,7 +728,7 @@ if (
       description="Schedule and manage examinations for your class"
       userName="Class Representative"
     >
-      {classLoading || loading ? (
+      {isPageLoading ? (
         <div
           className="mx-auto max-w-[1400px] space-y-5"
           aria-busy="true"
@@ -780,7 +776,7 @@ if (
             </button>
           </section>
 
-          {(loadError || classError) && (
+          {displayLoadError && (
             <section className="flex flex-col gap-3 rounded-2xl border border-rose-100 bg-rose-50 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-start gap-3">
                 <AlertCircle
@@ -794,7 +790,7 @@ if (
                   </p>
 
                   <p className="mt-1 text-xs text-rose-700">
-                    {loadError || classError}
+                    {displayLoadError}
                   </p>
                 </div>
               </div>
@@ -1076,6 +1072,7 @@ if (
 
       {formMode && (
         <ExamFormModal
+          key={selectedEntry?.id ?? "create"}
           mode={formMode}
           units={units}
           initialValues={initialValues}

@@ -85,8 +85,8 @@ async function readApiResponse<T>(
   if (!response.ok || result?.success === false) {
     throw new Error(
       result?.message ||
-        result?.error?.message ||
-        "The request could not be completed."
+      result?.error?.message ||
+      "The request could not be completed."
     );
   }
 
@@ -185,16 +185,16 @@ export default function ClassRepExamCardsPage() {
         }
       );
 
-     if (response.status === 401) {
-  router.replace("/login");
-  return;
-}
+      if (response.status === 401) {
+        router.replace("/login");
+        return;
+      }
 
-if (response.status === 403) {
-  throw new Error(
-    "You do not have permission to view exam card submissions."
-  );
-}
+      if (response.status === 403) {
+        throw new Error(
+          "You do not have permission to view exam card submissions."
+        );
+      }
 
       const result = await readApiResponse<ExamCard[]>(response);
 
@@ -242,25 +242,16 @@ if (response.status === 403) {
         }
       }
     },
-    [classData?.id, loadExamCards]
+    [classData, loadExamCards]
   );
 
   useEffect(() => {
-    if (classLoading) return;
-
-    if (classError) {
-      setError(classError);
-      setLoading(false);
-      return;
-    }
-
-    if (!classData) {
-      setLoading(false);
-      return;
-    }
+    if (classLoading || classError || !classData?.id) return;
 
     const controller = new AbortController();
 
+    // The loader updates React state after its asynchronous requests settle.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadPage(controller.signal);
 
     return () => controller.abort();
@@ -270,6 +261,8 @@ if (response.status === 403) {
     classData,
     loadPage,
   ]);
+
+  const displayError = classError || error;
 
   /* -------------------------------------------------------
      REFRESH
@@ -323,16 +316,16 @@ if (response.status === 403) {
         }
       );
 
-    if (response.status === 401) {
-  router.replace("/login");
-  return;
-}
+      if (response.status === 401) {
+        router.replace("/login");
+        return;
+      }
 
-if (response.status === 403) {
-  throw new Error(
-    "You do not have permission to download this exam card."
-  );
-}
+      if (response.status === 403) {
+        throw new Error(
+          "You do not have permission to download this exam card."
+        );
+      }
 
       const result =
         await readApiResponse<DownloadResponse>(response);
@@ -370,79 +363,79 @@ if (response.status === 403) {
    BULK ZIP DOWNLOAD
 ------------------------------------------------------- */
 
-async function handleDownloadAll() {
-  if (!classData?.id || submittedCount === 0) return;
+  async function handleDownloadAll() {
+    if (!classData?.id || submittedCount === 0) return;
 
-  try {
-    setDownloadingAll(true);
-    setError("");
-    setNotice("");
+    try {
+      setDownloadingAll(true);
+      setError("");
+      setNotice("");
 
-    const response = await fetch(
-      `/api/exam-cards/class/${encodeURIComponent(
-        classData.id
-      )}/download`,
-      {
-        method: "GET",
-        cache: "no-store",
-      }
-    );
+      const response = await fetch(
+        `/api/exam-cards/class/${encodeURIComponent(
+          classData.id
+        )}/download`,
+        {
+          method: "GET",
+          cache: "no-store",
+        }
+      );
 
-    if (response.status === 401) {
-      router.replace("/login");
-      return;
-    }
-
-    if (!response.ok) {
-      let message = "Unable to download the class exam cards.";
-
-      try {
-        const result = await response.json();
-        message = result?.message || message;
-      } catch {
-        // Keep the default error message.
+      if (response.status === 401) {
+        router.replace("/login");
+        return;
       }
 
-      throw new Error(message);
+      if (!response.ok) {
+        let message = "Unable to download the class exam cards.";
+
+        try {
+          const result = await response.json();
+          message = result?.message || message;
+        } catch {
+          // Keep the default error message.
+        }
+
+        throw new Error(message);
+      }
+
+      const blob = await response.blob();
+
+      if (!blob.size) {
+        throw new Error("The ZIP file is empty.");
+      }
+
+      const downloadUrl = window.URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+      link.href = downloadUrl;
+      link.download = "exam-cards.zip";
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      window.URL.revokeObjectURL(downloadUrl);
+
+      const fileCount = response.headers.get(
+        "X-Exam-Card-Count"
+      );
+
+      setNotice(
+        fileCount
+          ? `ZIP download started. ${fileCount} exam cards included.`
+          : "Class exam cards ZIP download started."
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to download class exam cards."
+      );
+    } finally {
+      setDownloadingAll(false);
     }
-
-    const blob = await response.blob();
-
-    if (!blob.size) {
-      throw new Error("The ZIP file is empty.");
-    }
-
-    const downloadUrl = window.URL.createObjectURL(blob);
-
-    const link = document.createElement("a");
-    link.href = downloadUrl;
-    link.download = "exam-cards.zip";
-
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-
-    window.URL.revokeObjectURL(downloadUrl);
-
-    const fileCount = response.headers.get(
-      "X-Exam-Card-Count"
-    );
-
-    setNotice(
-      fileCount
-        ? `ZIP download started. ${fileCount} exam cards included.`
-        : "Class exam cards ZIP download started."
-    );
-  } catch (err) {
-    setError(
-      err instanceof Error
-        ? err.message
-        : "Unable to download class exam cards."
-    );
-  } finally {
-    setDownloadingAll(false);
   }
-}
 
   /* -------------------------------------------------------
      STATISTICS
@@ -458,7 +451,7 @@ async function handleDownloadAll() {
      LOADING STATE
   ------------------------------------------------------- */
 
-  if (classLoading || loading) {
+  if (classLoading || (loading && !classError && Boolean(classData?.id))) {
     return (
       <DashboardShell
         role="CLASS_REP"
@@ -495,38 +488,38 @@ async function handleDownloadAll() {
             </p>
           </div>
 
-         <div className="flex flex-col gap-3 sm:flex-row">
-  <button
-    type="button"
-    onClick={handleDownloadAll}
-    disabled={
-      downloadingAll ||
-      submittedCount === 0 ||
-      !classData?.id
-    }
-    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#292469] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#40368D] disabled:cursor-not-allowed disabled:opacity-60"
-  >
-    <Download size={16} />
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <button
+              type="button"
+              onClick={handleDownloadAll}
+              disabled={
+                downloadingAll ||
+                submittedCount === 0 ||
+                !classData?.id
+              }
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#292469] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#40368D] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <Download size={16} />
 
-    {downloadingAll
-      ? "Preparing ZIP..."
-      : "Download All (ZIP)"}
-  </button>
+              {downloadingAll
+                ? "Preparing ZIP..."
+                : "Download All (ZIP)"}
+            </button>
 
-  <button
-    type="button"
-    onClick={handleRefresh}
-    disabled={refreshing || !classData?.id}
-    className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#E5E0EF] bg-white px-4 py-2.5 text-sm font-semibold text-[#292469] transition hover:bg-[#F5F2FA] disabled:cursor-not-allowed disabled:opacity-60"
-  >
-    <RefreshCw
-      size={16}
-      className={refreshing ? "animate-spin" : ""}
-    />
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={refreshing || !classData?.id}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#E5E0EF] bg-white px-4 py-2.5 text-sm font-semibold text-[#292469] transition hover:bg-[#F5F2FA] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <RefreshCw
+                size={16}
+                className={refreshing ? "animate-spin" : ""}
+              />
 
-    {refreshing ? "Refreshing..." : "Refresh"}
-  </button>
-</div>
+              {refreshing ? "Refreshing..." : "Refresh"}
+            </button>
+          </div>
         </section>
 
         {/* CLASS INFORMATION */}
@@ -587,7 +580,7 @@ async function handleDownloadAll() {
 
         {/* ERROR */}
 
-        {error && (
+        {displayError && (
           <div
             role="alert"
             className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
@@ -597,7 +590,7 @@ async function handleDownloadAll() {
               className="mt-0.5 shrink-0"
             />
 
-            <p className="flex-1">{error}</p>
+            <p className="flex-1">{displayError}</p>
 
             <button
               type="button"
@@ -689,10 +682,10 @@ async function handleDownloadAll() {
                   ) - totalSubmissions < 0
                     ? 0
                     : Math.max(
-                        0,
-                        (classData?.eligibleStudentCount ?? 0) -
-                          totalSubmissions
-                      )}
+                      0,
+                      (classData?.eligibleStudentCount ?? 0) -
+                      totalSubmissions
+                    )}
                 </p>
               </div>
 
@@ -883,7 +876,7 @@ async function handleDownloadAll() {
 
         </section>
 
-       
+
 
       </div>
     </DashboardShell>

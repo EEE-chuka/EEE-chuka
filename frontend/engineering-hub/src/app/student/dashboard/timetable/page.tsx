@@ -70,14 +70,14 @@ const DAYS: {
   label: string;
   short: string;
 }[] = [
-  { value: "MONDAY", label: "Monday", short: "Mon" },
-  { value: "TUESDAY", label: "Tuesday", short: "Tue" },
-  { value: "WEDNESDAY", label: "Wednesday", short: "Wed" },
-  { value: "THURSDAY", label: "Thursday", short: "Thu" },
-  { value: "FRIDAY", label: "Friday", short: "Fri" },
-  { value: "SATURDAY", label: "Saturday", short: "Sat" },
-  { value: "SUNDAY", label: "Sunday", short: "Sun" },
-];
+    { value: "MONDAY", label: "Monday", short: "Mon" },
+    { value: "TUESDAY", label: "Tuesday", short: "Tue" },
+    { value: "WEDNESDAY", label: "Wednesday", short: "Wed" },
+    { value: "THURSDAY", label: "Thursday", short: "Thu" },
+    { value: "FRIDAY", label: "Friday", short: "Fri" },
+    { value: "SATURDAY", label: "Saturday", short: "Sat" },
+    { value: "SUNDAY", label: "Sunday", short: "Sun" },
+  ];
 
 function getTodayDay(): DayOfWeek {
   const days: DayOfWeek[] = [
@@ -221,17 +221,20 @@ export default function StudentTimetablePage() {
   const [search, setSearch] = useState("");
   const [currentDate, setCurrentDate] = useState<Date | null>(null);
 
-  // Read the current date after mounting.
   useEffect(() => {
-    const now = new Date();
+    // Initialize browser-dependent values after hydration.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setCurrentDate(new Date());
 
-    setCurrentDate(now);
+
     setSelectedDay(getTodayDay());
   }, []);
 
   const loadTimetable = useCallback(
     async (signal?: AbortSignal) => {
-      if (!classData?.id) return;
+      if (!classData?.id) {
+        return;
+      }
 
       try {
         setLoading(true);
@@ -268,7 +271,7 @@ export default function StudentTimetablePage() {
         if (!response.ok || !result.success) {
           throw new Error(
             result.message ||
-              "Unable to load your class timetable."
+            "Unable to load your class timetable."
           );
         }
 
@@ -291,24 +294,20 @@ export default function StudentTimetablePage() {
         }
       }
     },
-    [classData?.id]
+    [classData]
   );
 
   useEffect(() => {
     if (studentLoading) return;
 
-    if (studentError) {
-      setLoading(false);
-      return;
-    }
+    if (studentError) return;
 
-    if (!classData?.id) {
-      setLoading(false);
-      return;
-    }
+    if (!classData?.id) return;
 
     const controller = new AbortController();
 
+    // The loader updates React state after its asynchronous requests settle.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadTimetable(controller.signal);
 
     return () => controller.abort();
@@ -363,11 +362,11 @@ export default function StudentTimetablePage() {
 
     const today = currentDate
       ? entries.filter(
-          (entry) =>
-            entry.dayOfWeek === getTodayDay() &&
-            getEntryStatus(entry) !== "CANCELLED" &&
-            getEntryStatus(entry) !== "BOUNCED"
-        ).length
+        (entry) =>
+          entry.dayOfWeek === getTodayDay() &&
+          getEntryStatus(entry) !== "CANCELLED" &&
+          getEntryStatus(entry) !== "BOUNCED"
+      ).length
       : 0;
 
     return {
@@ -380,11 +379,11 @@ export default function StudentTimetablePage() {
 
   const todayLabel = currentDate
     ? currentDate.toLocaleDateString("en-KE", {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-      })
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    })
     : "Loading date...";
 
   const displayError = studentError || error;
@@ -441,8 +440,17 @@ export default function StudentTimetablePage() {
         </section>
 
         {/* LOADING */}
-        {(studentLoading || loading) && !displayError && (
+        {(studentLoading ||
+          (Boolean(classData?.id) && loading && !displayError)) && (
           <TimetableSkeleton />
+        )}
+
+        {/* NO CLASS */}
+        {!studentLoading && !studentError && student && !classData?.id && (
+          <EmptyState
+            title="No class assigned"
+            description="Your student account is not currently linked to a class. Contact your department or class representative to have your class assignment updated."
+          />
         )}
 
         {/* ERROR */}
@@ -634,22 +642,20 @@ export default function StudentTimetablePage() {
                           key={day.value}
                           type="button"
                           onClick={() => setSelectedDay(day.value)}
-                          className={`min-w-[65px] rounded-xl border px-3 py-2.5 text-center transition ${
-                            active
-                              ? "border-[#292469] bg-[#292469] text-white shadow-sm"
-                              : "border-slate-200 bg-white text-slate-600 hover:border-[#B9A8E5] hover:bg-[#F8F6FC]"
-                          }`}
+                          className={`min-w-[65px] rounded-xl border px-3 py-2.5 text-center transition ${active
+                            ? "border-[#292469] bg-[#292469] text-white shadow-sm"
+                            : "border-slate-200 bg-white text-slate-600 hover:border-[#B9A8E5] hover:bg-[#F8F6FC]"
+                            }`}
                         >
                           <span className="block text-[10px] font-bold">
                             {day.short}
                           </span>
 
                           <span
-                            className={`mt-1 block text-[9px] ${
-                              active
-                                ? "text-white/70"
-                                : "text-slate-400"
-                            }`}
+                            className={`mt-1 block text-[9px] ${active
+                              ? "text-white/70"
+                              : "text-slate-400"
+                              }`}
                           >
                             {count} {count === 1 ? "class" : "classes"}
                           </span>
@@ -694,11 +700,10 @@ export default function StudentTimetablePage() {
                       description={
                         search
                           ? "Try another search term."
-                          : `There are currently no classes scheduled for ${
-                              DAYS.find(
-                                (day) => day.value === selectedDay
-                              )?.label
-                            }.`
+                          : `There are currently no classes scheduled for ${DAYS.find(
+                            (day) => day.value === selectedDay
+                          )?.label
+                          }.`
                       }
                     />
                   </div>

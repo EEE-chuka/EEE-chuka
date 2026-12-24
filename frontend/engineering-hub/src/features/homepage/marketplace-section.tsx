@@ -1,6 +1,7 @@
 
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiClient } from "@/lib/api/marketplace-client";
@@ -23,16 +24,16 @@ type MarketplaceProduct = {
 type MarketplaceResponse = {
   success: boolean;
   data:
-    | MarketplaceProduct[]
-    | {
-        products?: MarketplaceProduct[];
-        pagination?: {
-          page: number;
-          limit: number;
-          total: number;
-          totalPages: number;
-        };
-      };
+  | MarketplaceProduct[]
+  | {
+    products?: MarketplaceProduct[];
+    pagination?: {
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    };
+  };
 };
 
 type ContactClickResponse = {
@@ -96,11 +97,13 @@ function ProductImage({
       />
 
       {image ? (
-        <img
+        <Image
           src={image}
           alt={product.name}
-          loading="lazy"
-          className="relative h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+          fill
+          sizes="(max-width: 768px) 280px, 320px"
+          unoptimized
+          className="object-cover transition-transform duration-500 group-hover:scale-105"
         />
       ) : (
         <div className="relative flex h-24 w-24 items-center justify-center rounded-2xl bg-white text-2xl font-bold text-[#29258F] shadow-md">

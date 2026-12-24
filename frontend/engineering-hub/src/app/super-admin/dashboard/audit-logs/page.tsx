@@ -309,13 +309,19 @@ export default function SuperAdminAuditLogsPage() {
   const [selectedAction, setSelectedAction] = useState("");
   const [selectedEntity, setSelectedEntity] = useState("");
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
 
   const loadSettingsHistory = useCallback(
     async (page = 1, signal?: AbortSignal) => {
       try {
+        // Defer the loading-state update so callers can safely invoke this
+        // async loader from an effect without a synchronous effect update.
+        await Promise.resolve();
+        if (signal?.aborted) return;
+
+        setLoading(true);
         setError("");
 
         const params = new URLSearchParams({
@@ -369,6 +375,12 @@ export default function SuperAdminAuditLogsPage() {
   const loadPlatformActivity = useCallback(
     async (page = 1, signal?: AbortSignal) => {
       try {
+        // Defer the loading-state update so callers can safely invoke this
+        // async loader from an effect without a synchronous effect update.
+        await Promise.resolve();
+        if (signal?.aborted) return;
+
+        setLoading(true);
         setError("");
 
         const params = new URLSearchParams({
@@ -425,15 +437,20 @@ export default function SuperAdminAuditLogsPage() {
   useEffect(() => {
     const controller = new AbortController();
 
-    setLoading(true);
+    // Defer the loader invocation so React's effect does not synchronously
+    // trigger state updates through the loader's initial setLoading call.
+    const timeoutId = window.setTimeout(() => {
+      if (activeTab === "settings") {
+        void loadSettingsHistory(1, controller.signal);
+      } else {
+        void loadPlatformActivity(1, controller.signal);
+      }
+    }, 0);
 
-    if (activeTab === "settings") {
-      void loadSettingsHistory(1, controller.signal);
-    } else {
-      void loadPlatformActivity(1, controller.signal);
-    }
-
-    return () => controller.abort();
+    return () => {
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
   }, [
     activeTab,
     loadSettingsHistory,

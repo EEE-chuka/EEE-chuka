@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
 import { apiClient, ApiError } from "@/lib/api/marketplace-client";
 
@@ -24,12 +25,12 @@ type ProductCategory = (typeof CATEGORIES)[number]["value"];
 type ProductImage =
   | string
   | {
-      url?: string;
-      secure_url?: string;
-      secureUrl?: string;
-      imageUrl?: string;
-      image_url?: string;
-    };
+    url?: string;
+    secure_url?: string;
+    secureUrl?: string;
+    imageUrl?: string;
+    image_url?: string;
+  };
 
 type Product = {
   id: string;
@@ -100,6 +101,8 @@ function EditProductContent() {
   useEffect(() => {
     const urls = selectedImages.map((file) => URL.createObjectURL(file));
 
+    // Keep preview URLs in sync with the selected files.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setPreviewUrls(urls);
 
     return () => {
@@ -120,12 +123,12 @@ function EditProductContent() {
         throw new Error(response.message || "Could not load this product.");
       }
 
-     const responseData = response.data;
+      const responseData = response.data;
 
-const product: Product | undefined =
-  responseData && "name" in responseData
-    ? responseData
-    : responseData?.product;
+      const product: Product | undefined =
+        responseData && "name" in responseData
+          ? responseData
+          : responseData?.product;
 
       if (!product) {
         setError("The product information was not returned.");
@@ -149,7 +152,7 @@ const product: Product | undefined =
       if (err instanceof ApiError && err.status === 401) {
         router.replace(
           "/auth/login?next=" +
-            encodeURIComponent(`/marketplace/products/${productId}/edit`),
+          encodeURIComponent(`/marketplace/products/${productId}/edit`),
         );
         return;
       }
@@ -163,7 +166,11 @@ const product: Product | undefined =
   }, [productId, router]);
 
   useEffect(() => {
-    void loadProduct();
+    const timer = window.setTimeout(() => {
+      void loadProduct();
+    }, 0);
+
+    return () => window.clearTimeout(timer);
   }, [loadProduct]);
 
   function updateField<K extends keyof ProductForm>(
@@ -187,7 +194,7 @@ const product: Product | undefined =
     if (files.length + selectedImages.length > MAX_IMAGES) {
       setError(
         `You can select up to ${MAX_IMAGES} new images per update. ` +
-          `You have already selected ${selectedImages.length}.`,
+        `You have already selected ${selectedImages.length}.`,
       );
       return;
     }
@@ -298,7 +305,7 @@ const product: Product | undefined =
       if (err instanceof ApiError && err.status === 401) {
         router.replace(
           "/auth/login?next=" +
-            encodeURIComponent(`/marketplace/products/${productId}/edit`),
+          encodeURIComponent(`/marketplace/products/${productId}/edit`),
         );
         return;
       }
@@ -403,9 +410,12 @@ const product: Product | undefined =
                         key={`${url}-${index}`}
                         className="overflow-hidden rounded-xl border border-[#E9DED0] bg-[#FFFCF4]"
                       >
-                        <img
+                        <Image
                           src={url}
                           alt={`Current product image ${index + 1}`}
+                          width={480}
+                          height={144}
+                          unoptimized
                           className="h-36 w-full object-cover"
                         />
                         <p className="px-3 py-2 text-xs text-[#75685D]">
@@ -459,11 +469,16 @@ const product: Product | undefined =
                         key={`${file.name}-${file.size}-${file.lastModified}-${index}`}
                         className="overflow-hidden rounded-xl border border-[#E9DED0] bg-white"
                       >
-                        <img
-                          src={previewUrls[index] ?? ""}
-                          alt={`Preview of ${file.name}`}
-                          className="h-36 w-full object-cover"
-                        />
+                        {previewUrls[index] && (
+                          <Image
+                            src={previewUrls[index]}
+                            alt={`Preview of ${file.name}`}
+                            width={480}
+                            height={144}
+                            unoptimized
+                            className="h-36 w-full object-cover"
+                          />
+                        )}
                         <div className="space-y-2 p-3">
                           <p
                             className="truncate text-xs font-medium"

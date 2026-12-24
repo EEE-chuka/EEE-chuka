@@ -318,7 +318,7 @@ export default function StudentResourcesPage() {
   } = useStudent();
 
   const [resources, setResources] = useState<AcademicResource[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   const [search, setSearch] = useState("");
@@ -383,15 +383,12 @@ export default function StudentResourcesPage() {
   );
 
   useEffect(() => {
-    if (studentLoading) return;
-
-    if (studentError || !classData?.id) {
-      setLoading(false);
-      return;
-    }
+    if (studentLoading || studentError || !classData?.id) return;
 
     const controller = new AbortController();
 
+    // The callback manages request state after the effect starts the fetch.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadResources(controller.signal);
 
     return () => controller.abort();

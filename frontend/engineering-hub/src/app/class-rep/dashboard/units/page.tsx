@@ -411,17 +411,17 @@ export default function ClassRepUnitsPage() {
 
         if (signal?.aborted) return;
 
-      if (unitsResponse.status === 401) {
-  router.replace("/login");
-  return;
-}
+        if (unitsResponse.status === 401) {
+          router.replace("/login");
+          return;
+        }
 
-if (unitsResponse.status === 403) {
-  throw new Error(
-    unitsResult.message ||
-      "You do not have permission to view your class units."
-  );
-}
+        if (unitsResponse.status === 403) {
+          throw new Error(
+            unitsResult.message ||
+            "You do not have permission to view your class units."
+          );
+        }
 
         if (!unitsResponse.ok || !unitsResult.success) {
           throw new Error(
@@ -444,22 +444,16 @@ if (unitsResponse.status === 403) {
         }
       }
     },
-    [classData?.id, router]
+    [classData, router]
   );
 
   useEffect(() => {
-    if (classLoading) return;
-
-    if (classError) {
-      setLoadError(classError);
-      setLoading(false);
-      return;
-    }
-
-    if (!classData) return;
+    if (classLoading || classError || !classData?.id) return;
 
     const controller = new AbortController();
 
+    // The loader owns asynchronous loading and error state updates.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadUnits(controller.signal);
 
     return () => controller.abort();
@@ -607,6 +601,8 @@ if (unitsResponse.status === 403) {
   ========================================================= */
 
   const programmeName = classData?.programme?.name ?? "Your programme";
+  const displayError = classError || loadError;
+  const isPageLoading = classLoading || (Boolean(classData?.id) && loading);
 
   const classLabel = classData
     ? `Year ${classData.yearOfStudy} · Semester ${classData.semester}`
@@ -623,7 +619,7 @@ if (unitsResponse.status === 403) {
       description="Manage the academic units for your class"
       userName="Class Representative"
     >
-      {classLoading || loading ? (
+      {isPageLoading ? (
         <UnitsPageSkeleton />
       ) : (
         <div className="mx-auto max-w-[1400px] space-y-5">
@@ -659,7 +655,7 @@ if (unitsResponse.status === 403) {
           </section>
 
           {/* LOAD ERROR */}
-          {(loadError || classError) && (
+          {displayError && (
             <section className="flex flex-col gap-3 rounded-2xl border border-rose-100 bg-rose-50 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-start gap-3">
                 <AlertCircle
@@ -673,7 +669,7 @@ if (unitsResponse.status === 403) {
                   </p>
 
                   <p className="mt-1 text-xs leading-5 text-rose-700">
-                    {loadError || classError}
+                    {displayError}
                   </p>
                 </div>
               </div>
@@ -695,7 +691,7 @@ if (unitsResponse.status === 403) {
             </section>
           )}
 
-          {!loadError && !classError && classData && (
+          {!displayError && classData && (
             <>
               {/* =================================================
                   COMPACT CLASS INFORMATION BANNER

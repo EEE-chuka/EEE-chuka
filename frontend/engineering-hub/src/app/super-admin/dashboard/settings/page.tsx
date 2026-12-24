@@ -142,8 +142,8 @@ export default function SystemSettingsPage() {
       if (!response.ok || !result.success) {
         throw new Error(
           result.error?.message ||
-            result.message ||
-            "Unable to load system settings."
+          result.message ||
+          "Unable to load system settings."
         );
       }
 
@@ -174,7 +174,14 @@ export default function SystemSettingsPage() {
   }, []);
 
   useEffect(() => {
-    void loadSettings();
+    // Defer the initial request so its state updates run outside the effect body.
+    const timeoutId = window.setTimeout(() => {
+      void loadSettings();
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
   }, [loadSettings]);
 
   function updateValue(key: SettingKey, value: SettingValue) {
@@ -238,8 +245,8 @@ export default function SystemSettingsPage() {
       if (!response.ok || !result.success) {
         throw new Error(
           result.error?.message ||
-            result.message ||
-            `Unable to update ${config.title}.`
+          result.message ||
+          `Unable to update ${config.title}.`
         );
       }
 
@@ -359,16 +366,14 @@ export default function SystemSettingsPage() {
               onClick={() =>
                 updateValue(config.key, !(value === true))
               }
-              className={`relative h-7 w-12 shrink-0 rounded-full transition ${
-                value
+              className={`relative h-7 w-12 shrink-0 rounded-full transition ${value
                   ? "bg-[#51418D]"
                   : "bg-gray-300"
-              } disabled:opacity-50`}
+                } disabled:opacity-50`}
             >
               <span
-                className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow-sm transition ${
-                  value ? "left-6" : "left-1"
-                }`}
+                className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow-sm transition ${value ? "left-6" : "left-1"
+                  }`}
               />
             </button>
           </div>

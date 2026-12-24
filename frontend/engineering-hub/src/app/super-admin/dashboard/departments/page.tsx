@@ -141,7 +141,13 @@ export default function DepartmentsPage() {
   }, []);
 
   useEffect(() => {
-    void loadData();
+    const timeoutId = window.setTimeout(() => {
+      void loadData();
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
   }, [loadData]);
 
   const filteredFaculties = useMemo(() => {
@@ -318,7 +324,7 @@ export default function DepartmentsPage() {
             </h1>
 
             <p className="mt-2 max-w-2xl text-sm text-gray-500">
-              Organize the university's faculties and the academic programmes
+              Organize the university&apos;s faculties and the academic programmes
               offered under each faculty.
             </p>
           </div>

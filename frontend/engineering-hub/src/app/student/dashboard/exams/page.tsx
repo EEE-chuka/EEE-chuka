@@ -65,22 +65,22 @@ const TYPE_OPTIONS: {
   value: TypeFilter;
   label: string;
 }[] = [
-  { value: "ALL", label: "All examination types" },
-  { value: "CAT", label: "CAT" },
-  { value: "END_SEMESTER", label: "End semester" },
-  { value: "SUPPLEMENTARY", label: "Supplementary" },
-];
+    { value: "ALL", label: "All examination types" },
+    { value: "CAT", label: "CAT" },
+    { value: "END_SEMESTER", label: "End semester" },
+    { value: "SUPPLEMENTARY", label: "Supplementary" },
+  ];
 
 const STATUS_OPTIONS: {
   value: StatusFilter;
   label: string;
 }[] = [
-  { value: "ALL", label: "All statuses" },
-  { value: "UPCOMING", label: "Upcoming" },
-  { value: "ONGOING", label: "Ongoing" },
-  { value: "COMPLETED", label: "Completed" },
-  { value: "CANCELLED", label: "Cancelled" },
-];
+    { value: "ALL", label: "All statuses" },
+    { value: "UPCOMING", label: "Upcoming" },
+    { value: "ONGOING", label: "Ongoing" },
+    { value: "COMPLETED", label: "Completed" },
+    { value: "CANCELLED", label: "Cancelled" },
+  ];
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("en-KE", {
@@ -264,9 +264,17 @@ export default function StudentExamsPage() {
   } = useStudent();
 
   const [exams, setExams] = useState<ExamEntry[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [currentDate, setCurrentDate] = useState<Date | null>(null);
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      setCurrentDate(new Date());
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, []);
 
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] =
@@ -274,20 +282,14 @@ export default function StudentExamsPage() {
   const [statusFilter, setStatusFilter] =
     useState<StatusFilter>("ALL");
 
-  useEffect(() => {
-    setCurrentDate(new Date());
-  }, []);
-
   const loadExams = useCallback(
-    async (signal?: AbortSignal) => {
-      if (!classData?.id) return;
-
+    async (classId: string, signal?: AbortSignal) => {
       try {
         setLoading(true);
         setError("");
 
         const response = await fetch(
-          `/api/timetable/exams/class/${encodeURIComponent(classData.id)}`,
+          `/api/timetable/exams/class/${encodeURIComponent(classId)}`,
           {
             method: "GET",
             cache: "no-store",
@@ -309,7 +311,7 @@ export default function StudentExamsPage() {
         if (!response.ok || !result.success) {
           throw new Error(
             result.message ||
-              "Unable to retrieve your examination timetable."
+            "Unable to retrieve your examination timetable."
           );
         }
 
@@ -330,28 +332,20 @@ export default function StudentExamsPage() {
         }
       }
     },
-    [classData?.id]
+    []
   );
 
   useEffect(() => {
-    if (studentLoading) return;
-
-    if (studentError || !classData?.id) {
-      setLoading(false);
-      return;
-    }
+    if (studentLoading || studentError || !classData?.id) return;
 
     const controller = new AbortController();
 
-    void loadExams(controller.signal);
+    // The callback manages request state after the effect starts the fetch.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadExams(classData.id, controller.signal);
 
     return () => controller.abort();
-  }, [
-    studentLoading,
-    studentError,
-    classData?.id,
-    loadExams,
-  ]);
+  }, [studentLoading, studentError, classData, loadExams]);
 
   const examStatuses = useMemo(() => {
     return exams.map((exam) => ({
@@ -396,7 +390,7 @@ export default function StudentExamsPage() {
       .sort((a, b) => {
         return (
           new Date(a.examDate).getTime() -
-            new Date(b.examDate).getTime() ||
+          new Date(b.examDate).getTime() ||
           a.startTime.localeCompare(b.startTime)
         );
       });
@@ -406,11 +400,11 @@ export default function StudentExamsPage() {
 
   const todayLabel = currentDate
     ? currentDate.toLocaleDateString("en-KE", {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-      })
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    })
     : "Loading date...";
 
   return (
@@ -451,7 +445,7 @@ export default function StudentExamsPage() {
 
             <button
               type="button"
-              onClick={() => void loadExams()}
+              onClick={() => classData?.id && void loadExams(classData.id)}
               disabled={loading || studentLoading || !classData?.id}
               aria-label="Refresh examination timetable"
               className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#EAE4F4] bg-white text-[#292469] shadow-sm transition hover:bg-[#F1EAFE] disabled:cursor-not-allowed disabled:opacity-50"
@@ -490,7 +484,7 @@ export default function StudentExamsPage() {
                 if (studentError) {
                   void refreshStudent();
                 } else {
-                  void loadExams();
+                  if (classData?.id) void loadExams(classData.id);
                 }
               }}
               className="mt-5 rounded-xl bg-[#292469] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#40368D]"

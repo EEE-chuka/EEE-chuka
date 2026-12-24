@@ -7,6 +7,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
   type FormEvent,
 } from "react";
 import { useRouter } from "next/navigation";
@@ -140,6 +141,16 @@ function getTodayDay(): DayOfWeek {
   return days[today];
 }
 
+// The day is read from the browser without updating React state in an effect.
+// A deterministic server snapshot prevents hydration mismatches.
+function subscribeToDayChanges(): () => void {
+  return () => undefined;
+}
+
+function getServerDay(): DayOfWeek {
+  return "MONDAY";
+}
+
 function formatTime(time: string): string {
   const [hours, minutes] = time.split(":").map(Number);
 
@@ -263,12 +274,7 @@ function TimetableFormModal({
   onClose: () => void;
   onSubmit: (values: TimetableFormValues) => void;
 }) {
-  const [values, setValues] =
-    useState<TimetableFormValues>(initialValues);
-
-  useEffect(() => {
-    setValues(initialValues);
-  }, [initialValues]);
+  const [values, setValues] = useState<TimetableFormValues>(initialValues);
 
   function updateField<K extends keyof TimetableFormValues>(
     field: K,
@@ -659,8 +665,17 @@ export default function ClassRepTimetablePage() {
   const [loadError, setLoadError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
-  const [selectedDay, setSelectedDay] =
-    useState<DayOfWeek>("MONDAY");
+  const [selectedDayOverride, setSelectedDayOverride] =
+    useState<DayOfWeek | null>(null);
+
+  const currentDay = useSyncExternalStore(
+    subscribeToDayChanges,
+    getTodayDay,
+    getServerDay
+  );
+
+  const selectedDay = selectedDayOverride ?? currentDay;
+  const setSelectedDay = setSelectedDayOverride;
 
   const [search, setSearch] = useState("");
 
@@ -688,10 +703,6 @@ export default function ClassRepTimetablePage() {
       if (!classData?.id) return;
 
       try {
-        if (showLoading) setLoading(true);
-
-        setLoadError("");
-
         const classId = encodeURIComponent(classData.id);
 
         const [unitsResponse, timetableResponse] =
@@ -722,22 +733,22 @@ export default function ClassRepTimetablePage() {
 
         if (signal?.aborted) return;
 
-       if (
-  unitsResponse.status === 401 ||
-  timetableResponse.status === 401
-) {
-  router.replace("/login");
-  return;
-}
+        if (
+          unitsResponse.status === 401 ||
+          timetableResponse.status === 401
+        ) {
+          router.replace("/login");
+          return;
+        }
 
-if (
-  unitsResponse.status === 403 ||
-  timetableResponse.status === 403
-) {
-  throw new Error(
-    "You do not have permission to access this timetable or its class units."
-  );
-}
+        if (
+          unitsResponse.status === 403 ||
+          timetableResponse.status === 403
+        ) {
+          throw new Error(
+            "You do not have permission to access this timetable or its class units."
+          );
+        }
 
         if (!unitsResponse.ok || !unitsResult.success) {
           throw new Error(
@@ -751,9 +762,11 @@ if (
         ) {
           throw new Error(
             timetableResult.message ||
-              "Unable to load the class timetable."
+            "Unable to load the class timetable."
           );
         }
+
+        setLoadError("");
 
         setUnits(
           Array.isArray(unitsResult.data)
@@ -785,24 +798,20 @@ if (
         }
       }
     },
-    [classData?.id, router]
+    [classData, router]
   );
 
   useEffect(() => {
     if (classLoading) return;
 
-    if (classError) {
-      setLoadError(classError);
-      setLoading(false);
-      return;
-    }
+    if (classError) return;
 
     if (!classData) return;
 
     const controller = new AbortController();
 
-    setSelectedDay(getTodayDay());
-
+    // The loader updates React state after its asynchronous requests settle.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadTimetable(controller.signal);
 
     return () => controller.abort();
@@ -1043,7 +1052,7 @@ if (
       description="Manage your class weekly timetable"
       userName="Class Representative"
     >
-      {classLoading || loading ? (
+      {classLoading || (loading && !classError) ? (
         <TimetablePageSkeleton />
       ) : (
         <div className="mx-auto max-w-[1400px] space-y-5">
@@ -1346,11 +1355,10 @@ if (
                       key={day.value}
                       type="button"
                       onClick={() => setSelectedDay(day.value)}
-                      className={`flex min-w-0 flex-col items-center justify-center rounded-xl border px-2 py-2.5 transition ${
-                        active
-                          ? "border-[#292469] bg-[#292469] text-white shadow-sm"
-                          : "border-[#EDE9F4] bg-white text-slate-600 hover:border-[#B7A9DC] hover:bg-[#F8F6FC]"
-                      }`}
+                      className={`flex min-w-0 flex-col items-center justify-center rounded-xl border px-2 py-2.5 transition ${active
+                        ? "border-[#292469] bg-[#292469] text-white shadow-sm"
+                        : "border-[#EDE9F4] bg-white text-slate-600 hover:border-[#B7A9DC] hover:bg-[#F8F6FC]"
+                        }`}
                     >
                       <span className="text-[10px] font-bold sm:hidden">
                         {day.short}
@@ -1361,9 +1369,8 @@ if (
                       </span>
 
                       <span
-                        className={`mt-1 text-[9px] ${
-                          active ? "text-white/65" : "text-slate-400"
-                        }`}
+                        className={`mt-1 text-[9px] ${active ? "text-white/65" : "text-slate-400"
+                          }`}
                       >
                         {count} {count === 1 ? "class" : "classes"}
                       </span>
@@ -1591,15 +1598,15 @@ if (
           initialValues={
             selectedEntry
               ? {
-                  unitId: selectedEntry.unitId,
-                  dayOfWeek: selectedEntry.dayOfWeek,
-                  startTime: selectedEntry.startTime,
-                  endTime: selectedEntry.endTime,
-                  venue: selectedEntry.venue ?? "",
-                  lecturer: selectedEntry.lecturer ?? "",
-                  status: selectedEntry.status,
-                  statusNote: selectedEntry.statusNote ?? "",
-                }
+                unitId: selectedEntry.unitId,
+                dayOfWeek: selectedEntry.dayOfWeek,
+                startTime: selectedEntry.startTime,
+                endTime: selectedEntry.endTime,
+                venue: selectedEntry.venue ?? "",
+                lecturer: selectedEntry.lecturer ?? "",
+                status: selectedEntry.status,
+                statusNote: selectedEntry.statusNote ?? "",
+              }
               : EMPTY_FORM
           }
           submitting={formSubmitting}

@@ -9,7 +9,6 @@ import {
   ShieldCheck,
   Shield,
   UserCog,
-  GraduationCap,
   Pencil,
   Trash2,
   X,
@@ -138,47 +137,47 @@ const PERMISSION_OPTIONS: {
   label: string;
   description: string;
 }[] = [
-  {
-    value: "VIEW_CLASS",
-    label: "View class",
-    description: "View class information and student records.",
-  },
-  {
-    value: "MANAGE_STUDENTS",
-    label: "Manage students",
-    description: "Manage eligible student records.",
-  },
-  {
-    value: "MANAGE_UNITS",
-    label: "Manage units",
-    description: "Manage class academic units.",
-  },
-  {
-    value: "MANAGE_TIMETABLE",
-    label: "Manage timetable",
-    description: "Manage class timetable entries.",
-  },
-  {
-    value: "MANAGE_EXAMS",
-    label: "Manage exams",
-    description: "Manage class examination information.",
-  },
-  {
-    value: "MANAGE_RESOURCES",
-    label: "Manage resources",
-    description: "Manage class learning resources.",
-  },
-  {
-    value: "VIEW_EXAM_CARDS",
-    label: "View exam cards",
-    description: "Access examination cards.",
-  },
-  {
-    value: "MANAGE_ASSISTANTS",
-    label: "Manage assistants",
-    description: "Manage class assistant features.",
-  },
-];
+    {
+      value: "VIEW_CLASS",
+      label: "View class",
+      description: "View class information and student records.",
+    },
+    {
+      value: "MANAGE_STUDENTS",
+      label: "Manage students",
+      description: "Manage eligible student records.",
+    },
+    {
+      value: "MANAGE_UNITS",
+      label: "Manage units",
+      description: "Manage class academic units.",
+    },
+    {
+      value: "MANAGE_TIMETABLE",
+      label: "Manage timetable",
+      description: "Manage class timetable entries.",
+    },
+    {
+      value: "MANAGE_EXAMS",
+      label: "Manage exams",
+      description: "Manage class examination information.",
+    },
+    {
+      value: "MANAGE_RESOURCES",
+      label: "Manage resources",
+      description: "Manage class learning resources.",
+    },
+    {
+      value: "VIEW_EXAM_CARDS",
+      label: "View exam cards",
+      description: "Access examination cards.",
+    },
+    {
+      value: "MANAGE_ASSISTANTS",
+      label: "Manage assistants",
+      description: "Manage class assistant features.",
+    },
+  ];
 
 function getErrorMessage<T>(
   result: ApiResponse<T>,
@@ -332,7 +331,6 @@ export default function SuperAdminUsersPage() {
   // Shared UI state
   const [saving, setSaving] = useState(false);
   const [revoking, setRevoking] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -453,7 +451,11 @@ export default function SuperAdminUsersPage() {
   }, [assistantSearch, assistantStatus]);
 
   useEffect(() => {
-    void loadClasses();
+    const timer = window.setTimeout(() => {
+      void loadClasses();
+    }, 0);
+
+    return () => window.clearTimeout(timer);
   }, [loadClasses]);
 
   useEffect(() => {
@@ -974,11 +976,10 @@ export default function SuperAdminUsersPage() {
               setError("");
               setMessage("");
             }}
-            className={`inline-flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition ${
-              activeTab === "users"
+            className={`inline-flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition ${activeTab === "users"
                 ? "border-[#51418D] text-[#292469]"
                 : "border-transparent text-gray-500 hover:text-[#51418D]"
-            }`}
+              }`}
           >
             <Users size={17} />
             Users & Roles
@@ -991,11 +992,10 @@ export default function SuperAdminUsersPage() {
               setError("");
               setMessage("");
             }}
-            className={`inline-flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition ${
-              activeTab === "assistants"
+            className={`inline-flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition ${activeTab === "assistants"
                 ? "border-[#51418D] text-[#292469]"
                 : "border-transparent text-gray-500 hover:text-[#51418D]"
-            }`}
+              }`}
           >
             <UserCog size={17} />
             Class Assistants
@@ -1265,11 +1265,10 @@ export default function SuperAdminUsersPage() {
                             {assistant.user.name}
                           </p>
                           <span
-                            className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                              assistant.isActive
+                            className={`rounded-full px-3 py-1 text-xs font-semibold ${assistant.isActive
                                 ? "bg-emerald-50 text-emerald-700"
                                 : "bg-rose-50 text-rose-700"
-                            }`}
+                              }`}
                           >
                             {assistant.isActive ? "Active" : "Revoked"}
                           </span>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState } from "react";
 import { Eye, FileText, Users, ClipboardList, CheckCircle2, AlertCircle } from "lucide-react";
 
 type Contributor = { name: string; role?: string; organization?: string; bio?: string };
@@ -52,7 +52,8 @@ export function EventArchiveWorkspace({ event }: { event: ArchiveEvent }) {
   const summaryReady = summary.trim().length > 0;
   const outcomesReady = outcomes.trim().length > 0;
   const canPublish = summaryReady && outcomesReady && invalidContributors.length === 0;
-  const completed = new Date(event.endsAt).getTime() <= Date.now();
+  const [now] = useState(() => Date.now());
+  const completed = new Date(event.endsAt).getTime() <= now;
 
   async function persistArchive(publishTarget: boolean) {
     setError("");
@@ -99,7 +100,7 @@ export function EventArchiveWorkspace({ event }: { event: ArchiveEvent }) {
           </div>
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#E2E8F0]"><div className="h-full rounded-full bg-[#2EC4B6] transition-all" style={{ width: `${(completedCount / checklist.length) * 100}%` }} /></div>
           <div className="mt-3 grid gap-2 sm:grid-cols-3">
-            {checklist.map((item) => <div key={item.label} className="flex items-center gap-2 text-xs"><span className={item.ready ? "text-[#0F766E]" : "text-[#9FB3C8]"}>{item.ready ? <CheckCircle2 size={15}/> : <AlertCircle size={15}/>}</span><span className={item.ready ? "text-[#486581]" : "text-[#829AB1]"}>{item.label}</span></div>)}
+            {checklist.map((item) => <div key={item.label} className="flex items-center gap-2 text-xs"><span className={item.ready ? "text-[#0F766E]" : "text-[#9FB3C8]"}>{item.ready ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}</span><span className={item.ready ? "text-[#486581]" : "text-[#829AB1]"}>{item.label}</span></div>)}
           </div>
         </div>
       </div>
@@ -112,26 +113,26 @@ export function EventArchiveWorkspace({ event }: { event: ArchiveEvent }) {
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
             <div className="space-y-7">
               <section>
-                <div className="flex items-center gap-2"><FileText size={18} className="text-[#0F766E]"/><h3 className="font-semibold text-[#102A43]">01 · Event story</h3></div>
+                <div className="flex items-center gap-2"><FileText size={18} className="text-[#0F766E]" /><h3 className="font-semibold text-[#102A43]">01 · Event story</h3></div>
                 <label className={`${labelClass} mt-4`}>Highlights and archive summary <span className="font-normal text-red-600">*</span>
-                  <textarea value={summary} onChange={(e) => setSummary(e.target.value)} rows={5} maxLength={12000} className={fieldClass} placeholder="Describe the purpose, key moments, programme highlights and overall experience."/>
+                  <textarea value={summary} onChange={(e) => setSummary(e.target.value)} rows={5} maxLength={12000} className={fieldClass} placeholder="Describe the purpose, key moments, programme highlights and overall experience." />
                   <span className="mt-1 block text-right text-xs font-normal text-[#829AB1]">{summary.length.toLocaleString()} / 12,000 characters</span>
                 </label>
                 <label className={`${labelClass} mt-5`}>Outcomes and impact <span className="font-normal text-red-600">*</span>
-                  <textarea value={outcomes} onChange={(e) => setOutcomes(e.target.value)} rows={5} maxLength={12000} className={fieldClass} placeholder="What was achieved? What knowledge, skills or connections did participants gain? Include measurable results where available."/>
+                  <textarea value={outcomes} onChange={(e) => setOutcomes(e.target.value)} rows={5} maxLength={12000} className={fieldClass} placeholder="What was achieved? What knowledge, skills or connections did participants gain? Include measurable results where available." />
                   <span className="mt-1 block text-right text-xs font-normal text-[#829AB1]">{outcomes.length.toLocaleString()} / 12,000 characters</span>
                 </label>
               </section>
 
               <section className="border-t border-[#E2E8F0] pt-6">
-                <div className="flex items-center gap-2"><ClipboardList size={18} className="text-[#0F766E]"/><h3 className="font-semibold text-[#102A43]">02 · Reports and follow-up</h3></div>
+                <div className="flex items-center gap-2"><ClipboardList size={18} className="text-[#0F766E]" /><h3 className="font-semibold text-[#102A43]">02 · Reports and follow-up</h3></div>
                 <label className={`${labelClass} mt-4`}>Official report / proceedings summary <span className="font-normal text-[#829AB1]">(optional)</span>
-                  <textarea value={report} onChange={(e) => setReport(e.target.value)} rows={4} maxLength={12000} className={fieldClass} placeholder="Summarise the official report, proceedings, key decisions or recommendations. Upload the full document under Event resources."/>
+                  <textarea value={report} onChange={(e) => setReport(e.target.value)} rows={4} maxLength={12000} className={fieldClass} placeholder="Summarise the official report, proceedings, key decisions or recommendations. Upload the full document under Event resources." />
                 </label>
               </section>
 
               <section className="border-t border-[#E2E8F0] pt-6">
-                <div className="flex items-center gap-2"><Users size={18} className="text-[#0F766E]"/><h3 className="font-semibold text-[#102A43]">03 · People and organisations</h3></div>
+                <div className="flex items-center gap-2"><Users size={18} className="text-[#0F766E]" /><h3 className="font-semibold text-[#102A43]">03 · People and organisations</h3></div>
                 <label className={`${labelClass} mt-4`}>Contributors <span className="font-normal text-[#829AB1]">(optional)</span>
                   <textarea value={contributorsText} onChange={(e) => setContributorsText(e.target.value)} rows={5} className={fieldClass} placeholder={"One contributor per line: Name | Role | Organisation\nExample: Jane Doe | Keynote speaker | EEE Chuka"} />
                   <span className="mt-1 block text-xs font-normal text-[#829AB1]">Each non-empty line must contain all three fields, separated by |.</span>
@@ -145,10 +146,10 @@ export function EventArchiveWorkspace({ event }: { event: ArchiveEvent }) {
               <div className="rounded-xl border border-[#D9E2EC] bg-[#F8FAFC] p-4">
                 <p className="text-sm font-semibold text-[#243B53]">Archive publishing</p>
                 <p className="mt-2 text-xs leading-5 text-[#627D98]">Drafts are visible only to authorised organisers. Publishing makes the archive details available on the public event page.</p>
-                <label className="mt-4 flex items-start gap-3 text-sm"><input type="checkbox" checked={published} onChange={(e) => setPublished(e.target.checked)} className="mt-0.5 accent-[#0F766E]"/><span><strong className="block text-[#243B53]">Publish archive details</strong><span className="mt-1 block text-xs leading-5 text-[#627D98]">You can unpublish later without deleting the documentation.</span></span></label>
+                <label className="mt-4 flex items-start gap-3 text-sm"><input type="checkbox" checked={published} onChange={(e) => setPublished(e.target.checked)} className="mt-0.5 accent-[#0F766E]" /><span><strong className="block text-[#243B53]">Publish archive details</strong><span className="mt-1 block text-xs leading-5 text-[#627D98]">You can unpublish later without deleting the documentation.</span></span></label>
                 {published && !canPublish && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-800">Complete the required fields and fix contributor errors before publishing.</p>}
               </div>
-              <button type="button" onClick={() => setPreview((value) => !value)} className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#D9E2EC] bg-white px-4 py-3 text-sm font-semibold text-[#243B53] hover:bg-[#F8FAFC]"><Eye size={16}/>{preview ? "Close public preview" : "Preview public archive"}</button>
+              <button type="button" onClick={() => setPreview((value) => !value)} className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#D9E2EC] bg-white px-4 py-3 text-sm font-semibold text-[#243B53] hover:bg-[#F8FAFC]"><Eye size={16} />{preview ? "Close public preview" : "Preview public archive"}</button>
               <div className="rounded-xl border border-[#D9E2EC] p-4">
                 <p className="text-sm font-semibold text-[#243B53]">Before you publish</p>
                 <ul className="mt-3 space-y-2 text-xs leading-5 text-[#627D98]">

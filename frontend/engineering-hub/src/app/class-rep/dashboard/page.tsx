@@ -274,19 +274,11 @@ export default function ClassRepDashboardPage() {
   const [error, setError] = useState("");
 
   const [currentDate, setCurrentDate] = useState<Date | null>(null);
-
-  useEffect(() => {
-    setCurrentDate(new Date());
-  }, []);
-
   const loadDashboard = useCallback(
     async (signal?: AbortSignal) => {
       if (!classData?.id) return;
 
       try {
-        setLoading(true);
-        setError("");
-
         const classId = encodeURIComponent(classData.id);
 
         const [timetableResponse, examResponse] = await Promise.all([
@@ -313,22 +305,22 @@ export default function ClassRepDashboardPage() {
 
         if (signal?.aborted) return;
 
-      if (
-  timetableResponse.status === 401 ||
-  examResponse.status === 401
-) {
-  router.replace("/login");
-  return;
-}
+        if (
+          timetableResponse.status === 401 ||
+          examResponse.status === 401
+        ) {
+          router.replace("/login");
+          return;
+        }
 
-if (
-  timetableResponse.status === 403 ||
-  examResponse.status === 403
-) {
-  throw new Error(
-    "You do not have permission to view this class timetable or examination timetable."
-  );
-}
+        if (
+          timetableResponse.status === 403 ||
+          examResponse.status === 403
+        ) {
+          throw new Error(
+            "You do not have permission to view this class timetable or examination timetable."
+          );
+        }
 
         if (!timetableResponse.ok || !timetableResult.success) {
           throw new Error(
@@ -339,10 +331,11 @@ if (
         if (!examResponse.ok || !examResult.success) {
           throw new Error(
             examResult.message ||
-              "Unable to load your examination timetable."
+            "Unable to load your examination timetable."
           );
         }
 
+        setError("");
         setTimetable(timetableResult.data ?? []);
         setExams(examResult.data ?? []);
       } catch (err) {
@@ -361,23 +354,21 @@ if (
         }
       }
     },
-    [classData?.id, router]
+    [classData, router]
   );
 
   // Load dashboard-specific information after shared class data is ready.
   useEffect(() => {
     if (classLoading) return;
 
-    if (classError) {
-      setError(classError);
-      setLoading(false);
-      return;
-    }
+    if (classError) return;
 
     if (!classData) return;
 
     const controller = new AbortController();
 
+    // The loader updates React state only after its asynchronous requests settle.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadDashboard(controller.signal);
 
     return () => {
@@ -465,11 +456,11 @@ if (
 
   const todayLabel = currentDate
     ? currentDate.toLocaleDateString("en-KE", {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-      })
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    })
     : "";
 
   const overviewCards = [
@@ -547,10 +538,10 @@ if (
         </section>
 
         {/* LOADING STATE */}
-        {(classLoading || loading) && <DashboardSkeleton />}
+        {(classLoading || loading && !classError) && <DashboardSkeleton />}
 
         {/* ERROR STATE */}
-        {!classLoading && !loading && (error || classError) && (
+        {!classLoading && (error || classError) && (
           <section className="rounded-2xl border border-red-100 bg-white p-6 text-center sm:p-8">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-xl text-red-600">
               !

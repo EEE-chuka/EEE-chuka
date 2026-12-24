@@ -1,6 +1,7 @@
 
 "use client";
 
+import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
 
 interface HeroSlide {
@@ -138,7 +139,7 @@ export function HeroSlideManager() {
           (a, b) =>
             a.sortOrder - b.sortOrder ||
             new Date(b.createdAt).getTime() -
-              new Date(a.createdAt).getTime()
+            new Date(a.createdAt).getTime()
         )
       );
     } catch (err) {
@@ -153,7 +154,11 @@ export function HeroSlideManager() {
   }, []);
 
   useEffect(() => {
-    void loadSlides();
+    const timer = window.setTimeout(() => {
+      void loadSlides();
+    }, 0);
+
+    return () => window.clearTimeout(timer);
   }, [loadSlides]);
 
   // --------------------------------------------------
@@ -162,14 +167,22 @@ export function HeroSlideManager() {
 
   useEffect(() => {
     if (!selectedImage) {
-      setImagePreview("");
-      return;
+      const timer = window.setTimeout(() => {
+        setImagePreview("");
+      }, 0);
+
+      return () => window.clearTimeout(timer);
     }
 
     const objectUrl = URL.createObjectURL(selectedImage);
-    setImagePreview(objectUrl);
+    const timer = window.setTimeout(() => {
+      setImagePreview(objectUrl);
+    }, 0);
 
-    return () => URL.revokeObjectURL(objectUrl);
+    return () => {
+      window.clearTimeout(timer);
+      URL.revokeObjectURL(objectUrl);
+    };
   }, [selectedImage]);
 
   // --------------------------------------------------
@@ -258,7 +271,7 @@ export function HeroSlideManager() {
       form.startsAt &&
       form.endsAt &&
       new Date(form.endsAt).getTime() <=
-        new Date(form.startsAt).getTime()
+      new Date(form.startsAt).getTime()
     ) {
       setError("The ending date must be later than the starting date.");
       return;
@@ -516,11 +529,14 @@ export function HeroSlideManager() {
                 key={slide.id}
                 className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center"
               >
-                <div className="h-28 w-full shrink-0 overflow-hidden rounded-xl bg-[#F2F4F7] sm:w-44">
-                  <img
+                <div className="relative h-28 w-full shrink-0 overflow-hidden rounded-xl bg-[#F2F4F7] sm:w-44">
+                  <Image
                     src={slide.imageUrl}
                     alt={slide.altText || slide.title}
-                    className="h-full w-full object-cover"
+                    fill
+                    unoptimized
+                    sizes="(max-width: 640px) 100vw, 176px"
+                    className="object-cover"
                   />
                 </div>
 
@@ -531,11 +547,10 @@ export function HeroSlideManager() {
                     </h3>
 
                     <span
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                        slide.isActive
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${slide.isActive
                           ? "bg-green-50 text-green-700"
                           : "bg-gray-100 text-gray-600"
-                      }`}
+                        }`}
                     >
                       {slide.isActive ? "Active" : "Inactive"}
                     </span>
@@ -629,12 +644,15 @@ export function HeroSlideManager() {
                     </p>
                   </div>
 
-                  <div className="h-28 overflow-hidden rounded-xl border border-[#EAECF0] bg-[#F2F4F7]">
+                  <div className="relative h-28 overflow-hidden rounded-xl border border-[#EAECF0] bg-[#F2F4F7]">
                     {imagePreview || editingSlide?.imageUrl ? (
-                      <img
+                      <Image
                         src={imagePreview || editingSlide?.imageUrl || ""}
                         alt="Hero slide preview"
-                        className="h-full w-full object-cover"
+                        fill
+                        unoptimized
+                        sizes="180px"
+                        className="object-cover"
                       />
                     ) : (
                       <div className="flex h-full items-center justify-center text-xs text-[#98A2B3]">
