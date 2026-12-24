@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -21,7 +21,7 @@ function isActiveRoute(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function PublicHeader() {
+function PublicHeaderContent() {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -224,5 +224,17 @@ export function PublicHeader() {
         </aside>
       </div>
     </header>
+  );
+}
+
+export function PublicHeader() {
+  return (
+    <Suspense
+      fallback={
+        <header className="sticky top-0 z-50 h-16 w-full border-b border-slate-200/80 bg-white/95 shadow-sm backdrop-blur-xl sm:h-20" />
+      }
+    >
+      <PublicHeaderContent />
+    </Suspense>
   );
 }
