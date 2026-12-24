@@ -8,8 +8,8 @@ import { ChevronRight, Menu, X } from "lucide-react";
 
 const navigation = [
   { label: "Home", href: "/" },
-  { label: "Communities", href: "/#communities", section: true },
-  { label: "Events", href: "/#upcoming-events", section: true },
+  { label: "Communities", href: "/#communities" },
+  { label: "Events", href: "/#upcoming-events" },
   { label: "News & Articles", href: "/news-and-articles" },
   { label: "Marketplace", href: "/marketplace" },
 ];
@@ -47,9 +47,6 @@ export function PublicHeader() {
     };
   }, [menuOpen]);
 
-  useEffect(() => {
-    setMenuOpen(false);
-  }, [pathname]);
 
   function closeAndRestoreFocus() {
     closeMenu();
