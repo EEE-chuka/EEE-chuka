@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, CalendarDays, Newspaper } from "lucide-react";
-import type { EditorialFeedItem } from "@/features/news/types/publication.types";
+import { getPublicationFeed } from "@/features/news/publication.data";
 
 function formatDate(value: string | null) {
   if (!value) return "Recently published";
@@ -13,11 +13,9 @@ function formatDate(value: string | null) {
   }).format(new Date(value));
 }
 
-export function LatestNewsSection({
-  articles,
-}: {
-  articles: EditorialFeedItem[];
-}) {
+export async function LatestNewsSection() {
+  const articles = (await getPublicationFeed()).slice(0, 3);
+
   return (
     <section id="latest-news" className="relative overflow-hidden bg-white py-20 md:py-28">
       <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-[#6C7EEA]/10 blur-3xl" />
