@@ -1,43 +1,43 @@
 
 const communities = [
   {
-    name: "Engineering Community",
-    category: "Community",
+    name: "Collaborative Learning",
+    category: "Interest area",
     description:
       "Connect with fellow engineering students, share ideas and collaborate.",
     initials: "EC",
   },
   {
     name: "Technical Innovation",
-    category: "Technical",
+    category: "Interest area",
     description:
       "Explore technology, innovation and practical engineering projects.",
     initials: "TI",
   },
   {
-    name: "Engineering Society",
-    category: "Society",
+    name: "Professional Development",
+    category: "Interest area",
     description:
       "A community for students interested in professional engineering.",
     initials: "ES",
   },
   {
     name: "Robotics & Automation",
-    category: "Technical",
+    category: "Interest area",
     description:
       "Build, experiment and learn through robotics and automation.",
     initials: "RA",
   },
   {
     name: "Renewable Energy",
-    category: "Technical",
+    category: "Interest area",
     description:
       "Explore sustainable energy technologies and engineering solutions.",
     initials: "RE",
   },
   {
-    name: "Women in Engineering",
-    category: "Community",
+    name: "Inclusive Engineering",
+    category: "Interest area",
     description:
       "Connect, support and empower women pursuing engineering.",
     initials: "WE",
@@ -114,7 +114,7 @@ export function CommunitiesSection() {
           <div className="max-w-2xl">
             <div className="inline-flex items-center gap-2 rounded-full border border-[#6C7EEA]/20 bg-white/70 px-3 py-1.5 text-xs font-bold uppercase tracking-[0.18em] text-[#6C7EEA] shadow-sm backdrop-blur-sm">
               <span className="h-1.5 w-1.5 rounded-full bg-[#0EA5A8]" />
-              Engineering Communities
+              Engineering Interests
             </div>
 
             <h2 className="mt-5 text-4xl font-bold tracking-tight text-[#172033] md:text-5xl lg:text-6xl">
@@ -138,7 +138,7 @@ export function CommunitiesSection() {
           </div>
         </div>
 
-        {/* Community grid */}
+        <p className="mt-8 max-w-3xl text-xs leading-6 text-slate-500">These are areas of interest, not a directory of active clubs or membership groups. Official community listings will be shown when they are available.</p>\n\n        {/* Interest areas */}
         <div className="mt-16 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {communities.map((community) => (
             <article
@@ -166,7 +166,7 @@ export function CommunitiesSection() {
               </div>
 
               <div className="mt-7 text-sm font-semibold text-[#29258F]">
-                Engineering Hub community
+                Area to explore
               </div>
 
               <div className="pointer-events-none absolute -bottom-16 -right-16 h-32 w-32 rounded-full bg-[#6C7EEA]/5 blur-2xl transition-all duration-500 group-hover:bg-[#6C7EEA]/15" />
