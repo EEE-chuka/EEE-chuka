@@ -1,13 +1,17 @@
-name: Frontend publication checks
+name: Frontend validation
 
 on:
   pull_request:
-    branches: [backend/setup]
+    branches:
+      - integration/main-consolidation
+      - backend/setup
     paths:
       - "frontend/engineering-hub/**"
       - ".github/workflows/frontend-publication.yml"
   push:
-    branches: [feature/news-articles]
+    branches:
+      - cleanup/frontend-consolidation
+      - feature/news-articles
     paths:
       - "frontend/engineering-hub/**"
       - ".github/workflows/frontend-publication.yml"
@@ -29,8 +33,8 @@ jobs:
           cache-dependency-path: frontend/engineering-hub/package-lock.json
       - name: Install frontend dependencies
         run: npm ci
-      - name: Run ESLint
-        run: npx eslint src/features/news src/app/news-and-articles src/app/api/publication src/app/contributor/publications src/app/editorial/publications
+      - name: Run ESLint across the complete frontend
+        run: npm run lint
       - name: Type-check frontend
         run: npm run typecheck
       - name: Build Next.js application
