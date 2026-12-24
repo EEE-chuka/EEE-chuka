@@ -134,8 +134,14 @@ useEffect(() => {
     } catch (error) {
       console.error("Homepage slides error:", error);
 
-      // Do not show fallback slides when the API fails.
-      // We cannot know whether configured slides exist.
+      // Keep the public homepage usable when the slides API is unavailable.
+      // Configured slides take precedence whenever the API responds successfully.
+      if (!cancelled) {
+        setSlides(fallbackSlides);
+        setCurrentSlide(0);
+        setPreviousSlideIndex(null);
+        setIsTransitioning(false);
+      }
     } finally {
       if (!cancelled) {
         setIsLoading(false);
