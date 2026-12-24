@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { CurrentYear } from "@/components/layout/current-year";
 
 const exploreLinks = [
   { label: "Explore Engineering Hub", href: "/#explore" },
@@ -35,8 +36,6 @@ function FooterLink({
 }
 
 export function PublicFooter() {
-  const currentYear = new Date().getFullYear();
-
   return (
     <footer className="bg-[#172033] text-white">
       <div className="mx-auto max-w-7xl px-6 py-14 sm:px-8 lg:py-16">
@@ -94,7 +93,7 @@ export function PublicFooter() {
         </div>
 
         <div className="mt-12 flex flex-col gap-3 border-t border-white/10 pt-6 text-xs leading-6 text-slate-400 sm:flex-row sm:items-center sm:justify-between">
-          <p>© {currentYear} Engineering Hub. All rights reserved.</p>
+          <p>© <CurrentYear /> Engineering Hub. All rights reserved.</p>
           <p>Built for the Engineering community at Chuka University.</p>
         </div>
       </div>
