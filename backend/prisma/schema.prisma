@@ -320,6 +320,7 @@ model User {
   systemSettingChanges  SystemSettingChange[] @relation("SystemSettingChangedBy")
 
   // Class assistant appointments.
+  classAcademicAvailabilityUpdated ClassAcademicAvailability[]
   classAssistantAssignments ClassAssistant[]
 
   // Assistant appointments made by this user.
