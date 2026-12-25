@@ -31,9 +31,13 @@ let unitId = "";
 let timetableEntryId = "";
 let examEntryId = "";
 let studentUserId = "";
+const studentUserIds: string[] = [];
 let representative: AuthenticatedUser;
 let secondRepresentative: AuthenticatedUser;
+let thirdRepresentative: AuthenticatedUser;
 let student: AuthenticatedUser;
+let secondStudent: AuthenticatedUser;
+let thirdStudent: AuthenticatedUser;
 let outsider: AuthenticatedUser;
 
 function expectAppError(action: () => Promise<unknown>, statusCode: number, code: string) {
@@ -72,18 +76,25 @@ before(async () => {
   await prisma.$connect();
 
   const users = await Promise.all([
-    prisma.user.create({ data: { name: "Availability Test Representative", email: `availability-rep-${suffix}@example.test` } }),
-    prisma.user.create({ data: { name: "Availability Test Second Representative", email: `availability-rep-two-${suffix}@example.test` } }),
-    prisma.user.create({ data: { name: "Availability Test Student", email: `availability-student-${suffix}@example.test` } }),
+    prisma.user.create({ data: { name: "Availability Test Representative One", email: `availability-rep-one-${suffix}@example.test` } }),
+    prisma.user.create({ data: { name: "Availability Test Representative Two", email: `availability-rep-two-${suffix}@example.test` } }),
+    prisma.user.create({ data: { name: "Availability Test Representative Three", email: `availability-rep-three-${suffix}@example.test` } }),
+    prisma.user.create({ data: { name: "Availability Test Student One", email: `availability-student-one-${suffix}@example.test` } }),
+    prisma.user.create({ data: { name: "Availability Test Student Two", email: `availability-student-two-${suffix}@example.test` } }),
+    prisma.user.create({ data: { name: "Availability Test Student Three", email: `availability-student-three-${suffix}@example.test` } }),
     prisma.user.create({ data: { name: "Availability Test Outsider", email: `availability-outsider-${suffix}@example.test` } }),
   ]);
   userIds.push(...users.map((user) => user.id));
-  const [repRecord, secondRepRecord, studentRecord, outsiderRecord] = users;
+  const [repRecord, secondRepRecord, thirdRepRecord, studentRecord, secondStudentRecord, thirdStudentRecord, outsiderRecord] = users;
   studentUserId = studentRecord.id;
+  studentUserIds.push(studentRecord.id, secondStudentRecord.id, thirdStudentRecord.id);
 
   representative = { id: repRecord.id, platformRole: "USER", organizationRoles: ["CLASS_REP"] };
   secondRepresentative = { id: secondRepRecord.id, platformRole: "USER", organizationRoles: ["CLASS_REP"] };
+  thirdRepresentative = { id: thirdRepRecord.id, platformRole: "USER", organizationRoles: ["CLASS_REP"] };
   student = { id: studentRecord.id, platformRole: "USER", organizationRoles: ["STUDENT"] };
+  secondStudent = { id: secondStudentRecord.id, platformRole: "USER", organizationRoles: ["STUDENT"] };
+  thirdStudent = { id: thirdStudentRecord.id, platformRole: "USER", organizationRoles: ["STUDENT"] };
   outsider = { id: outsiderRecord.id, platformRole: "USER", organizationRoles: [] };
 
   const faculty = await prisma.faculty.create({
@@ -97,6 +108,9 @@ before(async () => {
     }),
     prisma.programme.create({
       data: { name: `Availability Test Programme Two ${suffix}`, code: `ATP2${suffix.toUpperCase()}`, facultyId },
+    }),
+    prisma.programme.create({
+      data: { name: `Availability Test Programme Three ${suffix}`, code: `ATP3${suffix.toUpperCase()}`, facultyId },
     }),
   ]);
   programmeIds = programmes.map((programme) => programme.id);
@@ -126,21 +140,44 @@ before(async () => {
         representativeId: secondRepresentative.id,
       },
     }),
+    prisma.classList.create({
+      data: {
+        programmeId: programmeIds[2],
+        academicYearId,
+        yearOfStudy: 1,
+        semester: 1,
+        representativeId: thirdRepresentative.id,
+      },
+    }),
   ]);
   classListIds.push(...classes.map((classList) => classList.id));
 
-  const [eligibleStudent, representativeEligibleStudent] = await Promise.all([
+  const [eligibleStudent, secondEligibleStudent, thirdEligibleStudent, representativeEligibleStudent] = await Promise.all([
     prisma.eligibleStudent.create({
       data: {
-        registrationNumber: `AT-${suffix.toUpperCase()}`,
-        name: "Availability Test Student",
+        registrationNumber: `AT1-${suffix.toUpperCase()}`,
+        name: "Availability Test Student One",
         classListId: classListIds[0],
       },
     }),
     prisma.eligibleStudent.create({
       data: {
+        registrationNumber: `AT2-${suffix.toUpperCase()}`,
+        name: "Availability Test Student Two",
+        classListId: classListIds[1],
+      },
+    }),
+    prisma.eligibleStudent.create({
+      data: {
+        registrationNumber: `AT3-${suffix.toUpperCase()}`,
+        name: "Availability Test Student Three",
+        classListId: classListIds[2],
+      },
+    }),
+    prisma.eligibleStudent.create({
+      data: {
         registrationNumber: `AR-${suffix.toUpperCase()}`,
-        name: "Availability Test Representative",
+        name: "Availability Test Representative One",
         classListId: classListIds[0],
       },
     }),
@@ -148,6 +185,12 @@ before(async () => {
   await Promise.all([
     prisma.studentProfile.create({
       data: { userId: studentUserId, eligibleStudentId: eligibleStudent.id },
+    }),
+    prisma.studentProfile.create({
+      data: { userId: secondStudent.id, eligibleStudentId: secondEligibleStudent.id },
+    }),
+    prisma.studentProfile.create({
+      data: { userId: thirdStudent.id, eligibleStudentId: thirdEligibleStudent.id },
     }),
     prisma.studentProfile.create({
       data: { userId: representative.id, eligibleStudentId: representativeEligibleStudent.id },
@@ -188,9 +231,9 @@ before(async () => {
 
 after(async () => {
   if (!prisma) return;
-  if (studentUserId || representative?.id) {
+  if (studentUserIds.length || representative?.id) {
     await prisma.studentProfile.deleteMany({
-      where: { userId: { in: [studentUserId, representative?.id ?? ""].filter(Boolean) } },
+      where: { userId: { in: [...studentUserIds, representative?.id ?? ""].filter(Boolean) } },
     });
   }
   if (examEntryId) await prisma.examEntry.deleteMany({ where: { id: examEntryId } });
@@ -211,9 +254,10 @@ after(async () => {
 });
 
 test("class academic availability defaults to disabled and remains isolated per class", async () => {
-  const [first, second] = await Promise.all([
+  const [first, second, third] = await Promise.all([
     getClassAvailability(representative, classListIds[0]),
     getClassAvailability(secondRepresentative, classListIds[1]),
+    getClassAvailability(thirdRepresentative, classListIds[2]),
   ]);
 
   assert.equal(first.classTimetableEnabled, false);
@@ -224,6 +268,10 @@ test("class academic availability defaults to disabled and remains isolated per 
   assert.equal(second.catTimetableEnabled, false);
   assert.equal(second.examTimetableEnabled, false);
   assert.equal(second.examCardsEnabled, false);
+  assert.equal(third.classTimetableEnabled, false);
+  assert.equal(third.catTimetableEnabled, false);
+  assert.equal(third.examTimetableEnabled, false);
+  assert.equal(third.examCardsEnabled, false);
 });
 
 test("only the assigned Class Rep or Super Admin can update class availability", async () => {
@@ -239,6 +287,12 @@ test("only the assigned Class Rep or Super Admin can update class availability",
     "CLASS_ACCESS_DENIED",
   );
 
+  await expectAppError(
+    () => updateClassAvailability(thirdRepresentative, classListIds[0], { classTimetableEnabled: true }),
+    403,
+    "CLASS_ACCESS_DENIED",
+  );
+
   const updated = await updateClassAvailability(representative, classListIds[0], {
     classTimetableEnabled: true,
     catTimetableEnabled: true,
@@ -249,12 +303,23 @@ test("only the assigned Class Rep or Super Admin can update class availability",
   assert.equal(updated.examCardsEnabled, false);
 });
 
-test("students can read only their own class availability", async () => {
-  const ownClass = await getClassAvailability(student, classListIds[0]);
-  assert.equal(ownClass.classTimetableEnabled, true);
+test("students can read only their own class availability across three classes", async () => {
+  const [first, second, third] = await Promise.all([
+    getClassAvailability(student, classListIds[0]),
+    getClassAvailability(secondStudent, classListIds[1]),
+    getClassAvailability(thirdStudent, classListIds[2]),
+  ]);
+  assert.equal(first.classTimetableEnabled, true);
+  assert.equal(second.classTimetableEnabled, false);
+  assert.equal(third.classTimetableEnabled, false);
 
   await expectAppError(
     () => getClassAvailability(student, classListIds[1]),
+    403,
+    "CLASS_ACCESS_DENIED",
+  );
+  await expectAppError(
+    () => getClassAvailability(thirdStudent, classListIds[0]),
     403,
     "CLASS_ACCESS_DENIED",
   );
@@ -278,6 +343,16 @@ test("students cannot view unpublished schedules while class managers can previe
     404,
     "EXAM_TIMETABLE_UNAVAILABLE",
   );
+  await expectAppError(
+    () => getClassTimetable(secondStudent, classListIds[1]),
+    404,
+    "CLASS_TIMETABLE_UNAVAILABLE",
+  );
+  await expectAppError(
+    () => getClassExamTimetable(thirdStudent, classListIds[2]),
+    404,
+    "EXAM_TIMETABLE_UNAVAILABLE",
+  );
 
   // The main Class Rep must still be able to review unpublished entries
   // while preparing the timetable and examination schedule.
@@ -292,6 +367,16 @@ test("students cannot view unpublished schedules while class managers can previe
 
   assert.equal((await getClassTimetable(student, classListIds[0])).length, 1);
   assert.equal((await getClassExamTimetable(student, classListIds[0])).length, 1);
+  await expectAppError(
+    () => getClassTimetable(secondStudent, classListIds[1]),
+    404,
+    "CLASS_TIMETABLE_UNAVAILABLE",
+  );
+  await expectAppError(
+    () => getClassExamTimetable(thirdStudent, classListIds[2]),
+    404,
+    "EXAM_TIMETABLE_UNAVAILABLE",
+  );
 });
 
 test("exam-card listing and personal retrieval are denied while exam-card service is disabled", async () => {
@@ -306,6 +391,16 @@ test("exam-card listing and personal retrieval are denied while exam-card servic
     403,
     "EXAM_CARDS_UNAVAILABLE",
   );
+  await expectAppError(
+    () => getMyExamCards(secondStudent.id),
+    403,
+    "EXAM_CARDS_UNAVAILABLE",
+  );
+  await expectAppError(
+    () => getClassExamCards(secondRepresentative, classListIds[1]),
+    403,
+    "EXAM_CARDS_UNAVAILABLE",
+  );
 
   await updateClassAvailability(representative, classListIds[0], { examCardsEnabled: true });
 
@@ -313,4 +408,9 @@ test("exam-card listing and personal retrieval are denied while exam-card servic
   const personalCards = await getMyExamCards(studentUserId);
   assert.deepEqual(classCards, []);
   assert.deepEqual(personalCards, []);
+  await expectAppError(
+    () => getMyExamCards(secondStudent.id),
+    403,
+    "EXAM_CARDS_UNAVAILABLE",
+  );
 });
