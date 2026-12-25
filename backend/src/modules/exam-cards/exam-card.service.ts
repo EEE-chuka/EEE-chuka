@@ -8,6 +8,7 @@ import {
 import type { UploadApiResponse } from "cloudinary";
 import type { AuthenticatedUser } from "../auth/auth.types";
 import { loadClassAccessContext } from "../auth/class-access.service";
+import { isClassServiceEnabled } from "../academics/availability.service";
 import * as archiver from "archiver";
 import { PassThrough, Readable } from "node:stream";
 interface UploadExamCardInput {
@@ -72,6 +73,10 @@ export async function uploadExamCard({
   }
 
   const classListId = student.eligibleStudent.classListId;
+
+  if (!(await isClassServiceEnabled(classListId, "examCardsEnabled"))) {
+    throw new AppError("Exam-card submissions are not currently available for your class.", 403, "EXAM_CARDS_UNAVAILABLE");
+  }
 
   const existingExamCard = await prisma.examCard.findUnique({
     where: {
@@ -157,6 +162,14 @@ export async function getMyExamCards(userId: string) {
     );
   }
 
+  const eligibleStudent = await prisma.eligibleStudent.findUnique({
+    where: { id: student.eligibleStudentId },
+    select: { classListId: true },
+  });
+  if (!eligibleStudent || !(await isClassServiceEnabled(eligibleStudent.classListId, "examCardsEnabled"))) {
+    throw new AppError("Exam-card services are not currently available for your class.", 403, "EXAM_CARDS_UNAVAILABLE");
+  }
+
   return prisma.examCard.findMany({
     where: {
       studentId: student.id,
@@ -221,6 +234,14 @@ export async function getExamCardById(
       403,
       "EXAM_CARD_ACCESS_DENIED"
     );
+  }
+
+  const ownerProfile = await prisma.studentProfile.findUnique({
+    where: { userId },
+    select: { eligibleStudent: { select: { classListId: true } } },
+  });
+  if (!ownerProfile || !(await isClassServiceEnabled(ownerProfile.eligibleStudent.classListId, "examCardsEnabled"))) {
+    throw new AppError("Exam-card services are not currently available for your class.", 403, "EXAM_CARDS_UNAVAILABLE");
   }
 
   return examCard;
@@ -316,6 +337,14 @@ export async function getExamCardDownloadUrl(
       user,
       examCard.classList.id
     );
+  } else {
+    const ownerProfile = await prisma.studentProfile.findUnique({
+      where: { userId: user.id },
+      select: { eligibleStudent: { select: { classListId: true } } },
+    });
+    if (!ownerProfile || !(await isClassServiceEnabled(ownerProfile.eligibleStudent.classListId, "examCardsEnabled"))) {
+      throw new AppError("Exam-card services are not currently available for your class.", 403, "EXAM_CARDS_UNAVAILABLE");
+    }
   }
 
   const downloadUrl =
