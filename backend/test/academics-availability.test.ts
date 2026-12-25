@@ -204,27 +204,38 @@ test("students can read only their own class availability", async () => {
   );
 });
 
-test("timetable and examination records remain hidden until their respective services are enabled", async () => {
+test("students cannot view unpublished schedules while class managers can preview them", async () => {
+  await updateClassAvailability(representative, classListIds[0], {
+    classTimetableEnabled: false,
+    catTimetableEnabled: false,
+    examTimetableEnabled: false,
+  });
+
   await expectAppError(
-    () => getClassTimetable(representative, classListIds[1]),
+    () => getClassTimetable(student, classListIds[0]),
     404,
     "CLASS_TIMETABLE_UNAVAILABLE",
   );
 
   await expectAppError(
-    () => getClassExamTimetable(secondRepresentative, classListIds[1]),
+    () => getClassExamTimetable(student, classListIds[0]),
     404,
     "EXAM_TIMETABLE_UNAVAILABLE",
   );
 
-  const catOnly = await getClassExamTimetable(representative, classListIds[0]);
-  assert.deepEqual(catOnly, []);
+  // The main Class Rep must still be able to review unpublished entries
+  // while preparing the timetable and examination schedule.
+  assert.deepEqual(await getClassTimetable(representative, classListIds[0]), []);
+  assert.deepEqual(await getClassExamTimetable(representative, classListIds[0]), []);
 
-  await updateClassAvailability(representative, classListIds[0], { examTimetableEnabled: true });
-  const enabledTimetable = await getClassTimetable(representative, classListIds[0]);
-  const enabledExams = await getClassExamTimetable(representative, classListIds[0]);
-  assert.deepEqual(enabledTimetable, []);
-  assert.deepEqual(enabledExams, []);
+  await updateClassAvailability(representative, classListIds[0], {
+    classTimetableEnabled: true,
+    catTimetableEnabled: true,
+    examTimetableEnabled: true,
+  });
+
+  assert.deepEqual(await getClassTimetable(student, classListIds[0]), []);
+  assert.deepEqual(await getClassExamTimetable(student, classListIds[0]), []);
 });
 
 test("exam-card listing and personal retrieval are denied while exam-card service is disabled", async () => {
