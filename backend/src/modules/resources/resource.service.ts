@@ -710,6 +710,7 @@ export async function getPublishedResourceFile(
     select: {
       originalUrl: true,
       originalFileName: true,
+      originalPublicId: true,
       mimeType: true,
     },
   });
