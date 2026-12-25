@@ -112,9 +112,10 @@ function getDisplayStatus(
 async function authorizeClassScheduleAccess(
   authenticatedUser: AuthenticatedUser,
   classListId: string,
+  managementPermission: "MANAGE_TIMETABLE" | "MANAGE_EXAMS",
   deniedMessage: string,
   deniedCode: string,
-) {
+): Promise<{ canManage: boolean }> {
   const student = await prisma.studentProfile.findUnique({
     where: {
       userId: authenticatedUser.id,
@@ -132,7 +133,7 @@ async function authorizeClassScheduleAccess(
     student?.eligibleStudent.classListId === classListId;
 
   if (isStudent) {
-    return;
+    return { canManage: false };
   }
 
   const access = await loadClassAccessContext(
@@ -140,10 +141,12 @@ async function authorizeClassScheduleAccess(
     classListId,
   );
 
-  const canView =
+  const canManage =
     access.isSuperAdmin ||
     access.isMainRepresentative ||
-    access.permissions.includes("VIEW_CLASS");
+    access.permissions.includes(managementPermission);
+
+  const canView = canManage || access.permissions.includes("VIEW_CLASS");
 
   if (!canView) {
     throw new AppError(
@@ -152,6 +155,8 @@ async function authorizeClassScheduleAccess(
       deniedCode,
     );
   }
+
+  return { canManage };
 }
 
 /**
@@ -280,14 +285,15 @@ export async function getClassTimetable(
   authenticatedUser: AuthenticatedUser,
   classListId: string,
 ) {
-  await authorizeClassScheduleAccess(
+  const access = await authorizeClassScheduleAccess(
     authenticatedUser,
     classListId,
+    "MANAGE_TIMETABLE",
     "You do not have access to this class timetable.",
     "TIMETABLE_ACCESS_DENIED",
   );
 
-  if (!(await isClassServiceEnabled(classListId, "classTimetableEnabled"))) {
+  if (!access.canManage && !(await isClassServiceEnabled(classListId, "classTimetableEnabled"))) {
     throw new AppError("The class timetable has not been made available yet.", 404, "CLASS_TIMETABLE_UNAVAILABLE");
   }
 
@@ -399,14 +405,15 @@ export async function getTimetableEntry(
     );
   }
 
-  await authorizeClassScheduleAccess(
+  const access = await authorizeClassScheduleAccess(
     authenticatedUser,
     entry.classList.id,
+    "MANAGE_TIMETABLE",
     "You do not have access to this timetable entry.",
     "TIMETABLE_ACCESS_DENIED",
   );
 
-  if (!(await isClassServiceEnabled(entry.classList.id, "classTimetableEnabled"))) {
+  if (!access.canManage && !(await isClassServiceEnabled(entry.classList.id, "classTimetableEnabled"))) {
     throw new AppError("The class timetable has not been made available yet.", 404, "CLASS_TIMETABLE_UNAVAILABLE");
   }
 
@@ -764,16 +771,17 @@ export async function getClassExamTimetable(
   authenticatedUser: AuthenticatedUser,
   classListId: string,
 ) {
-  await authorizeClassScheduleAccess(
+  const access = await authorizeClassScheduleAccess(
     authenticatedUser,
     classListId,
+    "MANAGE_EXAMS",
     "You do not have access to this exam timetable.",
     "EXAM_TIMETABLE_ACCESS_DENIED",
   );
 
   const catEnabled = await isClassServiceEnabled(classListId, "catTimetableEnabled");
   const examEnabled = await isClassServiceEnabled(classListId, "examTimetableEnabled");
-  if (!catEnabled && !examEnabled) {
+  if (!access.canManage && !catEnabled && !examEnabled) {
     throw new AppError("Examination information has not been made available yet.", 404, "EXAM_TIMETABLE_UNAVAILABLE");
   }
 
@@ -840,7 +848,9 @@ export async function getTodayExams(userId: string) {
   const entries = await prisma.examEntry.findMany({
     where: {
       classListId,
-      examType: { in: [...(catEnabled ? ["CAT" as const] : []), ...(examEnabled ? ["END_SEMESTER" as const, "SUPPLEMENTARY" as const] : [])] },
+      examType: { in: access.canManage
+        ? ["CAT" as const, "END_SEMESTER" as const, "SUPPLEMENTARY" as const]
+        : [...(catEnabled ? ["CAT" as const] : []), ...(examEnabled ? ["END_SEMESTER" as const, "SUPPLEMENTARY" as const] : [])] },
       examDate: {
         gte: startOfDay,
         lte: endOfDay,
@@ -898,15 +908,16 @@ export async function getExamEntry(
     );
   }
 
-  await authorizeClassScheduleAccess(
+  const access = await authorizeClassScheduleAccess(
     authenticatedUser,
     entry.classList.id,
+    "MANAGE_EXAMS",
     "You do not have access to this exam entry.",
     "EXAM_TIMETABLE_ACCESS_DENIED",
   );
 
   const requiredAvailability = entry.examType === "CAT" ? "catTimetableEnabled" : "examTimetableEnabled";
-  if (!(await isClassServiceEnabled(entry.classList.id, requiredAvailability))) {
+  if (!access.canManage && !(await isClassServiceEnabled(entry.classList.id, requiredAvailability))) {
     throw new AppError("This examination information has not been made available yet.", 404, "EXAM_TIMETABLE_UNAVAILABLE");
   }
 
