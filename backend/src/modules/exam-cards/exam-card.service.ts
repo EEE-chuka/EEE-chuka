@@ -41,6 +41,14 @@ async function requireExamCardViewPermission(
     );
   }
 
+  if (!(await isClassServiceEnabled(classListId, "examCardsEnabled"))) {
+    throw new AppError(
+      "Exam-card services are not currently available for this class.",
+      403,
+      "EXAM_CARDS_UNAVAILABLE"
+    );
+  }
+
   return access;
 }
 
