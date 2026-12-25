@@ -36,6 +36,12 @@ export const dashboardNavigation: Record<
       requiredPermission: "VIEW_CLASS",
     },
     {
+      label: "Availability",
+      href: "/class-rep/dashboard/availability",
+      icon: "settings",
+      mainRepresentativeOnly: true,
+    },
+    {
       label: "My Class",
       href: "/class-rep/dashboard/class-list",
       icon: "users",
@@ -195,9 +201,20 @@ export function getDashboardNavigation(
   options?: {
     permissions?: ClassAssistantPermission[];
     isMainRepresentative?: boolean;
+    availability?: ClassAcademicAvailability | null;
   }
 ): DashboardNavItem[] {
   const navigation = dashboardNavigation[role];
+
+  if (role === "STUDENT") {
+    const availability = options?.availability;
+    return navigation.filter((item) => {
+      if (item.href.endsWith("/timetable")) return Boolean(availability?.classTimetableEnabled);
+      if (item.href.endsWith("/exams")) return Boolean(availability?.catTimetableEnabled || availability?.examTimetableEnabled);
+      if (item.href.endsWith("/exam-cards")) return Boolean(availability?.examCardsEnabled);
+      return true;
+    });
+  }
 
   if (role !== "CLASS_REP") {
     return navigation;
