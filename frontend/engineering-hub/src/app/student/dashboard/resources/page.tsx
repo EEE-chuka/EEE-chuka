@@ -232,9 +232,9 @@ function ResourcePreview({
 
         <div className="min-h-0 flex-1 overflow-auto bg-slate-50">
           {resource.sourceType === "DIGITAL" ? (
-            resource.digitalUrl ? (
+            resource.fileUrl ? (
               <iframe
-                src={resource.digitalUrl}
+                src={resource.fileUrl}
                 title={resource.title}
                 className="h-[70vh] w-full bg-white"
               />
@@ -847,7 +847,7 @@ export default function StudentResourcesPage() {
                             <div className="space-y-2">
                               <button
                                 type="button"
-                                disabled={!resource.digitalUrl}
+                                disabled={!resource.fileUrl}
                                 onClick={() =>
                                   setSelectedResource(resource)
                                 }
@@ -856,9 +856,9 @@ export default function StudentResourcesPage() {
                                 Open PDF Online ↗
                               </button>
 
-                              {resource.digitalUrl && (
+                              {resource.fileUrl && (
                                 <a
-                                  href={resource.digitalUrl}
+                                  href={resource.fileUrl}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="block text-center text-[10px] font-semibold text-[#7651B7] hover:underline"
