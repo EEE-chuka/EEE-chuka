@@ -24,6 +24,9 @@ const classListIds: string[] = [];
 let facultyId = "";
 let programmeIds: string[] = [];
 let academicYearId = "";
+let unitId = "";
+let timetableEntryId = "";
+let examEntryId = "";
 let studentUserId = "";
 let representative: AuthenticatedUser;
 let secondRepresentative: AuthenticatedUser;
@@ -147,6 +150,37 @@ before(async () => {
       data: { userId: representative.id, eligibleStudentId: representativeEligibleStudent.id },
     }),
   ]);
+
+  const unit = await prisma.unit.create({
+    data: { code: `AT-${suffix.toUpperCase()}`, name: "Availability Test Unit", classListId: classListIds[0] },
+  });
+  unitId = unit.id;
+
+  const [timetableEntry, examEntry] = await Promise.all([
+    prisma.timetableEntry.create({
+      data: {
+        classListId: classListIds[0],
+        unitId,
+        dayOfWeek: "MONDAY",
+        startTime: "08:00",
+        endTime: "10:00",
+        venue: "Test Room",
+      },
+    }),
+    prisma.examEntry.create({
+      data: {
+        classListId: classListIds[0],
+        unitId,
+        examType: "CAT",
+        examDate: new Date("2099-10-01T00:00:00.000Z"),
+        startTime: "09:00",
+        endTime: "10:00",
+        venue: "Test Room",
+      },
+    }),
+  ]);
+  timetableEntryId = timetableEntry.id;
+  examEntryId = examEntry.id;
 });
 
 after(async () => {
@@ -156,6 +190,9 @@ after(async () => {
       where: { userId: { in: [studentUserId, representative?.id ?? ""].filter(Boolean) } },
     });
   }
+  if (examEntryId) await prisma.examEntry.deleteMany({ where: { id: examEntryId } });
+  if (timetableEntryId) await prisma.timetableEntry.deleteMany({ where: { id: timetableEntryId } });
+  if (unitId) await prisma.unit.deleteMany({ where: { id: unitId } });
   if (classListIds.length) {
     await prisma.classAcademicAvailability.deleteMany({ where: { classListId: { in: classListIds } } });
     await prisma.eligibleStudent.deleteMany({ where: { classListId: { in: classListIds } } });
@@ -241,8 +278,8 @@ test("students cannot view unpublished schedules while class managers can previe
 
   // The main Class Rep must still be able to review unpublished entries
   // while preparing the timetable and examination schedule.
-  assert.deepEqual(await getClassTimetable(representative, classListIds[0]), []);
-  assert.deepEqual(await getClassExamTimetable(representative, classListIds[0]), []);
+  assert.equal((await getClassTimetable(representative, classListIds[0])).length, 1);
+  assert.equal((await getClassExamTimetable(representative, classListIds[0])).length, 1);
 
   await updateClassAvailability(representative, classListIds[0], {
     classTimetableEnabled: true,
@@ -250,8 +287,8 @@ test("students cannot view unpublished schedules while class managers can previe
     examTimetableEnabled: true,
   });
 
-  assert.deepEqual(await getClassTimetable(student, classListIds[0]), []);
-  assert.deepEqual(await getClassExamTimetable(student, classListIds[0]), []);
+  assert.equal((await getClassTimetable(student, classListIds[0])).length, 1);
+  assert.equal((await getClassExamTimetable(student, classListIds[0])).length, 1);
 });
 
 test("exam-card listing and personal retrieval are denied while exam-card service is disabled", async () => {
