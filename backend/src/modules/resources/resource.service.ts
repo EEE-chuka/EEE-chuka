@@ -326,7 +326,10 @@ export async function createResource({
     try {
       await cloudinary.uploader.destroy(uploadResult.public_id, {
         resource_type: "image",
-        type: "upload",
+        type:
+          sourceType === ResourceSourceType.DIGITAL
+            ? "authenticated"
+            : "upload",
       });
     } catch {
       // Preserve the original database error.
@@ -359,6 +362,10 @@ function uploadResourceToCloudinary(
         // Both PDFs and images use Cloudinary's image resource type.
         // This allows PDFs to be delivered through PDF-compatible URLs.
         resource_type: "image",
+        type:
+          sourceType === ResourceSourceType.DIGITAL
+            ? "authenticated"
+            : "upload",
         folder,
       },
 
@@ -711,21 +718,36 @@ export async function getPublishedResourceFile(
     throw new AppError("Resource file not found.", 404, "RESOURCE_FILE_NOT_FOUND");
   }
 
-  const fileUrl = new URL(resource.originalUrl);
+  const storedUrl = new URL(resource.originalUrl);
   const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
   if (
-    fileUrl.protocol !== "https:" ||
-    fileUrl.hostname !== "res.cloudinary.com" ||
+    storedUrl.protocol !== "https:" ||
+    storedUrl.hostname !== "res.cloudinary.com" ||
     !cloudName ||
-    !fileUrl.pathname.startsWith(`/${cloudName}/`)
+    !storedUrl.pathname.startsWith(`/${cloudName}/`)
   ) {
     throw new AppError("Resource storage URL is invalid.", 502, "RESOURCE_STORAGE_URL_INVALID");
   }
 
+  // New academic PDFs use Cloudinary authenticated delivery. Legacy upload-type
+  // PDFs remain supported during the transition, but their URLs stay server-side.
+  const deliveryType = storedUrl.pathname.split("/")[3];
+  const downloadUrl =
+    deliveryType === "authenticated" && resource.originalPublicId
+      ? cloudinary.utils.private_download_url(
+          resource.originalPublicId,
+          "pdf",
+          {
+            resource_type: "image",
+            type: "authenticated",
+            expires_at: Math.floor(Date.now() / 1000) + 60,
+          }
+        )
+      : storedUrl.toString();
+
   return {
-    url: fileUrl.toString(),
+    url: downloadUrl,
     fileName: resource.originalFileName || "academic-resource.pdf",
-    mimeType: resource.mimeType || "application/pdf",
   };
 }
 
@@ -1099,11 +1121,28 @@ export async function deleteResource(
       resource.originalPublicId,
       {
         resource_type: "image",
-        type: "upload",
+        type:
+          resource.sourceType === ResourceSourceType.DIGITAL
+            ? "authenticated"
+            : "upload",
       }
     );
 
-    // Preserve compatibility with older PDF uploads.
+    // Older academic PDFs were uploaded with public delivery.
+    if (
+      destroyResult.result === "not found" &&
+      resource.sourceType === ResourceSourceType.DIGITAL
+    ) {
+      destroyResult = await cloudinary.uploader.destroy(
+        resource.originalPublicId,
+        {
+          resource_type: "image",
+          type: "upload",
+        }
+      );
+    }
+
+    // Preserve compatibility with the earliest raw-PDF upload workflow.
     if (
       destroyResult.result === "not found" &&
       resource.sourceType === ResourceSourceType.DIGITAL
