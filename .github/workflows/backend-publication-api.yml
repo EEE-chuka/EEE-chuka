@@ -7,7 +7,7 @@ on:
       - "backend/**"
       - ".github/workflows/backend-publication-api.yml"
   push:
-    branches: [feature/news-articles]
+    branches: [feature/news-articles, feature/academics-availability-workflow]
     paths:
       - "backend/**"
       - ".github/workflows/backend-publication-api.yml"
@@ -61,3 +61,6 @@ jobs:
       - name: Run publication API integration tests
         working-directory: backend
         run: npm run test:api
+      - name: Run academic availability integration tests
+        working-directory: backend
+        run: npm run test:academics-availability
