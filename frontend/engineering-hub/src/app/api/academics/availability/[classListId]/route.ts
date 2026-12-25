@@ -53,7 +53,7 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 
     const result = await apiClient.get(
       `/academics/availability/${encodeURIComponent(classListId)}`,
-      { headers: createAuthHeaders(token), params: { _ts: Date.now() } }
+      { headers: createAuthHeaders(token) }
     );
     return NextResponse.json(result.data, { status: result.status });
   } catch (error) {
