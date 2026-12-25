@@ -117,43 +117,42 @@ async function authorizeClassScheduleAccess(
   deniedCode: string,
 ): Promise<{ canManage: boolean }> {
   const student = await prisma.studentProfile.findUnique({
-    where: {
-      userId: authenticatedUser.id,
-    },
-    select: {
-      eligibleStudent: {
-        select: {
-          classListId: true,
-        },
-      },
-    },
+    where: { userId: authenticatedUser.id },
+    select: { eligibleStudent: { select: { classListId: true } } },
   });
 
   const isStudent =
     student?.eligibleStudent.classListId === classListId;
 
-  if (isStudent) {
-    return { canManage: false };
+  let access;
+  try {
+    access = await loadClassAccessContext(authenticatedUser, classListId);
+  } catch (error) {
+    // A normal student may view their own class schedule once published.
+    // Class Reps, assistants and Super Admins still resolve through the
+    // class access service so their management permissions are preserved.
+    if (
+      isStudent &&
+      error instanceof AppError &&
+      error.code === "CLASS_ACCESS_DENIED"
+    ) {
+      return { canManage: false };
+    }
+    throw error;
   }
-
-  const access = await loadClassAccessContext(
-    authenticatedUser,
-    classListId,
-  );
 
   const canManage =
     access.isSuperAdmin ||
     access.isMainRepresentative ||
     access.permissions.includes(managementPermission);
 
-  const canView = canManage || access.permissions.includes("VIEW_CLASS");
+  const canView =
+    isStudent ||
+    canManage ||
+    access.permissions.includes("VIEW_CLASS");
 
   if (!canView) {
-    throw new AppError(
-      deniedMessage,
-      403,
-      deniedCode,
-    );
+    throw new AppError(deniedMessage, 403, deniedCode);
   }
 
   return { canManage };
