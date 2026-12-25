@@ -8,6 +8,7 @@ import {
   getResourceByIdController,
   getPublishedResourcesController,
   getPublishedResourceByIdController,
+  getPublishedResourceFileController,
   publishResourceController,
   unpublishResourceController,
   processResourceOcrController,
@@ -92,6 +93,17 @@ router.get(
   authMiddleware,
   validate(resourceIdParamsSchema, "params"),
   asyncHandler(getPublishedResourceByIdController)
+);
+
+// ============================================================
+// STUDENT - GET AUTHORIZED PDF FILE
+// ============================================================
+
+router.get(
+  "/:id/file",
+  authMiddleware,
+  validate(resourceIdParamsSchema, "params"),
+  asyncHandler(getPublishedResourceFileController)
 );
 
 // ============================================================
