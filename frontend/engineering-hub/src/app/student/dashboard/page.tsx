@@ -380,7 +380,7 @@ export default function StudentDashboardPage() {
             </h2>
 
             <p className="mt-1 text-xs text-slate-500 sm:text-sm">
-              Your timetable, examinations and academic resources.
+              Your available academic information and learning resources.
             </p>
           </div>
 
@@ -432,7 +432,8 @@ export default function StudentDashboardPage() {
           !loading &&
           !displayError &&
           student &&
-          classData && (
+          classData &&
+          availability && (
             <>
               {/* STUDENT AND CLASS INFORMATION */}
               <section className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#292469] via-[#40358B] to-[#7256B7] p-5 text-white shadow-md sm:p-7">
@@ -486,47 +487,47 @@ export default function StudentDashboardPage() {
               {/* OVERVIEW CARDS */}
               <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
                 {availability.classTimetableEnabled && (
-                                  <Link
-                                    href="/student/dashboard/timetable"
-                                    className="rounded-2xl border border-[#EDE9F4] bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-                                  >
-                                    <div className="flex items-center justify-between gap-2">
-                                      <p className="text-[10px] font-semibold text-slate-500 sm:text-xs">
-                                        Today&apos;s Classes
-                                      </p>
-                                      <span className="rounded-lg bg-blue-50 p-2 text-blue-700">
-                                        <span aria-hidden="true">▦</span>
-                                      </span>
-                                    </div>
-                                    <p className="mt-3 text-2xl font-extrabold text-[#292469]">
-                                      {todayClasses.length}
-                                    </p>
-                                    <p className="mt-1 text-[10px] text-slate-400">
-                                      Scheduled today
-                                    </p>
-                                  </Link>
+                  <Link
+                    href="/student/dashboard/timetable"
+                    className="rounded-2xl border border-[#EDE9F4] bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[10px] font-semibold text-slate-500 sm:text-xs">
+                        Today&apos;s Classes
+                      </p>
+                      <span className="rounded-lg bg-blue-50 p-2 text-blue-700">
+                        <span aria-hidden="true">▦</span>
+                      </span>
+                    </div>
+                    <p className="mt-3 text-2xl font-extrabold text-[#292469]">
+                      {todayClasses.length}
+                    </p>
+                    <p className="mt-1 text-[10px] text-slate-400">
+                      Scheduled today
+                    </p>
+                  </Link>
                 )}
 
                 {(availability.catTimetableEnabled || availability.examTimetableEnabled) && (
-                                  <Link
-                                    href="/student/dashboard/exams"
-                                    className="rounded-2xl border border-[#EDE9F4] bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-                                  >
-                                    <div className="flex items-center justify-between gap-2">
-                                      <p className="text-[10px] font-semibold text-slate-500 sm:text-xs">
-                                        Upcoming Exams
-                                      </p>
-                                      <span className="rounded-lg bg-amber-50 p-2 text-amber-700">
-                                        <span aria-hidden="true">▣</span>
-                                      </span>
-                                    </div>
-                                    <p className="mt-3 text-2xl font-extrabold text-[#292469]">
-                                      {upcomingExams.length}
-                                    </p>
-                                    <p className="mt-1 text-[10px] text-slate-400">
-                                      Upcoming assessments
-                                    </p>
-                                  </Link>
+                  <Link
+                    href="/student/dashboard/exams"
+                    className="rounded-2xl border border-[#EDE9F4] bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[10px] font-semibold text-slate-500 sm:text-xs">
+                        Upcoming Exams
+                      </p>
+                      <span className="rounded-lg bg-amber-50 p-2 text-amber-700">
+                        <span aria-hidden="true">▣</span>
+                      </span>
+                    </div>
+                    <p className="mt-3 text-2xl font-extrabold text-[#292469]">
+                      {upcomingExams.length}
+                    </p>
+                    <p className="mt-1 text-[10px] text-slate-400">
+                      Upcoming assessments
+                    </p>
+                  </Link>
                 )}
 
                 <Link
@@ -732,18 +733,18 @@ export default function StudentDashboardPage() {
                   </Link>
 
                   {availability.examCardsEnabled && (
-                                      <Link
-                                        href="/student/dashboard/exam-cards"
-                                        className="col-span-2 rounded-xl border border-slate-100 p-3 transition hover:border-[#9274D5] hover:bg-[#F8F6FC] sm:col-span-1"
-                                      >
-                                        <span className="text-lg text-[#7651B7]">▧</span>
-                                        <p className="mt-2 text-xs font-bold text-slate-700">
-                                          Exam Cards
-                                        </p>
-                                        <p className="mt-1 text-[10px] text-slate-400">
-                                          Access exam card services
-                                        </p>
-                                      </Link>
+                    <Link
+                      href="/student/dashboard/exam-cards"
+                      className="col-span-2 rounded-xl border border-slate-100 p-3 transition hover:border-[#9274D5] hover:bg-[#F8F6FC] sm:col-span-1"
+                    >
+                      <span className="text-lg text-[#7651B7]">▧</span>
+                      <p className="mt-2 text-xs font-bold text-slate-700">
+                        Exam Cards
+                      </p>
+                      <p className="mt-1 text-[10px] text-slate-400">
+                        Access exam card services
+                      </p>
+                    </Link>
                   )}
                 </div>
               </section>
