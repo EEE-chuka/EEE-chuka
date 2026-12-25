@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { apiClient } from "@/lib/api/client";
 import axios from "axios";
+import { Readable } from "node:stream";
 
 type RouteContext = {
   params: Promise<{
@@ -38,6 +39,42 @@ async function forwardRequest(
     const resourcePath = `/resources/${path
       .map((segment) => encodeURIComponent(segment))
       .join("/")}`;
+
+    // PDF delivery must remain a stream so browser PDF viewers can use byte ranges.
+    if (method === "GET" && path.length === 2 && path[1] === "file") {
+      const response = await apiClient.get(
+        `/resources/${encodeURIComponent(path[0])}/file`,
+        {
+          responseType: "stream",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            ...(request.headers.get("range")
+              ? { Range: request.headers.get("range") as string }
+              : {}),
+          },
+          validateStatus: (status) => status === 200 || status === 206,
+        }
+      );
+
+      const headers = new Headers();
+      for (const name of [
+        "content-type",
+        "content-length",
+        "content-range",
+        "accept-ranges",
+        "content-disposition",
+        "cache-control",
+        "x-content-type-options",
+      ]) {
+        const value = response.headers[name];
+        if (value) headers.set(name, value);
+      }
+      headers.set("Cache-Control", "private, no-store");
+      return new NextResponse(
+        Readable.toWeb(response.data) as ReadableStream,
+        { status: response.status, headers }
+      );
+    }
 
     let data: unknown = undefined;
 
