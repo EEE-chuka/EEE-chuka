@@ -7,20 +7,6 @@ type RouteContext = {
   params: Promise<{ classListId: string }>;
 };
 
-async function getToken() {
-  const token = await getSessionToken();
-  if (!token) {
-    return {
-      token: null,
-      response: NextResponse.json(
-        { success: false, message: "Authentication required." },
-        { status: 401 }
-      ),
-    };
-  }
-  return { token, response: null };
-}
-
 function errorResponse(error: unknown, fallback: string) {
   if (axios.isAxiosError(error)) {
     const data = error.response?.data;
@@ -48,8 +34,13 @@ export async function GET(_request: NextRequest, context: RouteContext) {
       );
     }
 
-    const { token, response: authResponse } = await getToken();
-    if (!token) return authResponse;
+    const token = await getSessionToken();
+    if (!token) {
+      return NextResponse.json(
+        { success: false, message: "Authentication required." },
+        { status: 401 }
+      );
+    }
 
     const result = await apiClient.get(
       `/academics/availability/${encodeURIComponent(classListId)}`,
