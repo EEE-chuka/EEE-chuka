@@ -95,8 +95,9 @@ before(async () => {
   ]);
   programmeIds = programmes.map((programme) => programme.id);
 
+  const startYear = 3000 + Number.parseInt(suffix.slice(0, 4), 16);
   const academicYear = await prisma.academicYear.create({
-    data: { name: `2098/2099-${suffix}`, startYear: 2098, endYear: 2099 },
+    data: { name: `${startYear}/${startYear + 1}`, startYear, endYear: startYear + 1 },
   });
   academicYearId = academicYear.id;
 
