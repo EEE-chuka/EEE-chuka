@@ -186,6 +186,7 @@ export default function StudentDashboardPage() {
   const {
     student,
     classData,
+    availability,
     isLoading: studentLoading,
     error: studentError,
     refreshStudent,
@@ -207,62 +208,65 @@ export default function StudentDashboardPage() {
 
   const loadDashboard = useCallback(
     async (signal?: AbortSignal) => {
-      if (!classData?.id) return;
+      if (!classData?.id || !availability) return;
 
       try {
         setLoading(true);
         setError("");
 
         const classId = encodeURIComponent(classData.id);
+        const shouldLoadTimetable = availability.classTimetableEnabled;
+        const shouldLoadExams =
+          availability.catTimetableEnabled || availability.examTimetableEnabled;
 
         const [timetableResponse, examResponse] = await Promise.all([
-          fetch(`/api/timetable/class/${classId}`, {
-            method: "GET",
-            cache: "no-store",
-            signal,
-          }),
-
-          fetch(`/api/timetable/exams/class/${classId}`, {
-            method: "GET",
-            cache: "no-store",
-            signal,
-          }),
+          shouldLoadTimetable
+            ? fetch(`/api/timetable/class/${classId}`, {
+                method: "GET",
+                cache: "no-store",
+                signal,
+              })
+            : Promise.resolve(null),
+          shouldLoadExams
+            ? fetch(`/api/timetable/exams/class/${classId}`, {
+                method: "GET",
+                cache: "no-store",
+                signal,
+              })
+            : Promise.resolve(null),
         ]);
 
         const [timetableResult, examResult] = await Promise.all([
-          timetableResponse.json() as Promise<
-            ApiResponse<TimetableEntry[]>
-          >,
-          examResponse.json() as Promise<ApiResponse<ExamEntry[]>>,
+          timetableResponse
+            ? timetableResponse.json() as Promise<ApiResponse<TimetableEntry[]>>
+            : Promise.resolve(null),
+          examResponse
+            ? examResponse.json() as Promise<ApiResponse<ExamEntry[]>>
+            : Promise.resolve(null),
         ]);
 
         if (signal?.aborted) return;
 
-        if (
-          timetableResponse.status === 401 ||
-          examResponse.status === 401
-        ) {
+        if (timetableResponse?.status === 401 || examResponse?.status === 401) {
           throw new Error("Your session has expired. Please sign in again.");
         }
 
-        if (!timetableResponse.ok || !timetableResult.success) {
+        if (timetableResponse && (!timetableResponse.ok || !timetableResult?.success)) {
           throw new Error(
-            timetableResult.message || "Unable to load your class timetable."
+            timetableResult?.message || "Unable to load your class timetable."
           );
         }
 
-        if (!examResponse.ok || !examResult.success) {
+        if (examResponse && (!examResponse.ok || !examResult?.success)) {
           throw new Error(
-            examResult.message || "Unable to load your exam timetable."
+            examResult?.message || "Unable to load your exam timetable."
           );
         }
 
-        setTimetable(timetableResult.data ?? []);
-        setExams(examResult.data ?? []);
+        setTimetable(timetableResult?.data ?? []);
+        setExams(examResult?.data ?? []);
       } catch (err) {
-        if (err instanceof Error && err.name === "AbortError") {
-          return;
-        }
+        if (err instanceof Error && err.name === "AbortError") return;
 
         setError(
           err instanceof Error
@@ -270,12 +274,10 @@ export default function StudentDashboardPage() {
             : "Unable to load your academic information."
         );
       } finally {
-        if (!signal?.aborted) {
-          setLoading(false);
-        }
+        if (!signal?.aborted) setLoading(false);
       }
     },
-    [classData]
+    [classData, availability]
   );
 
   useEffect(() => {
@@ -283,7 +285,7 @@ export default function StudentDashboardPage() {
 
     if (studentError) return;
 
-    if (!classData?.id) return;
+    if (!classData?.id || !availability) return;
 
     const controller = new AbortController();
 
@@ -296,6 +298,7 @@ export default function StudentDashboardPage() {
     studentLoading,
     studentError,
     classData?.id,
+    availability,
     loadDashboard,
   ]);
 
@@ -482,45 +485,49 @@ export default function StudentDashboardPage() {
 
               {/* OVERVIEW CARDS */}
               <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
-                <Link
-                  href="/student/dashboard/timetable"
-                  className="rounded-2xl border border-[#EDE9F4] bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-[10px] font-semibold text-slate-500 sm:text-xs">
-                      Today&apos;s Classes
-                    </p>
-                    <span className="rounded-lg bg-blue-50 p-2 text-blue-700">
-                      <span aria-hidden="true">▦</span>
-                    </span>
-                  </div>
-                  <p className="mt-3 text-2xl font-extrabold text-[#292469]">
-                    {todayClasses.length}
-                  </p>
-                  <p className="mt-1 text-[10px] text-slate-400">
-                    Scheduled today
-                  </p>
-                </Link>
+                {availability.classTimetableEnabled && (
+                                  <Link
+                                    href="/student/dashboard/timetable"
+                                    className="rounded-2xl border border-[#EDE9F4] bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+                                  >
+                                    <div className="flex items-center justify-between gap-2">
+                                      <p className="text-[10px] font-semibold text-slate-500 sm:text-xs">
+                                        Today&apos;s Classes
+                                      </p>
+                                      <span className="rounded-lg bg-blue-50 p-2 text-blue-700">
+                                        <span aria-hidden="true">▦</span>
+                                      </span>
+                                    </div>
+                                    <p className="mt-3 text-2xl font-extrabold text-[#292469]">
+                                      {todayClasses.length}
+                                    </p>
+                                    <p className="mt-1 text-[10px] text-slate-400">
+                                      Scheduled today
+                                    </p>
+                                  </Link>
+                )}
 
-                <Link
-                  href="/student/dashboard/exams"
-                  className="rounded-2xl border border-[#EDE9F4] bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-[10px] font-semibold text-slate-500 sm:text-xs">
-                      Upcoming Exams
-                    </p>
-                    <span className="rounded-lg bg-amber-50 p-2 text-amber-700">
-                      <span aria-hidden="true">▣</span>
-                    </span>
-                  </div>
-                  <p className="mt-3 text-2xl font-extrabold text-[#292469]">
-                    {upcomingExams.length}
-                  </p>
-                  <p className="mt-1 text-[10px] text-slate-400">
-                    Upcoming assessments
-                  </p>
-                </Link>
+                {(availability.catTimetableEnabled || availability.examTimetableEnabled) && (
+                                  <Link
+                                    href="/student/dashboard/exams"
+                                    className="rounded-2xl border border-[#EDE9F4] bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+                                  >
+                                    <div className="flex items-center justify-between gap-2">
+                                      <p className="text-[10px] font-semibold text-slate-500 sm:text-xs">
+                                        Upcoming Exams
+                                      </p>
+                                      <span className="rounded-lg bg-amber-50 p-2 text-amber-700">
+                                        <span aria-hidden="true">▣</span>
+                                      </span>
+                                    </div>
+                                    <p className="mt-3 text-2xl font-extrabold text-[#292469]">
+                                      {upcomingExams.length}
+                                    </p>
+                                    <p className="mt-1 text-[10px] text-slate-400">
+                                      Upcoming assessments
+                                    </p>
+                                  </Link>
+                )}
 
                 <Link
                   href="/student/dashboard/units"
@@ -543,8 +550,10 @@ export default function StudentDashboardPage() {
                 </Link>
               </section>
 
-              {/* TODAY'S TIMETABLE */}
-              <section className="overflow-hidden rounded-2xl border border-[#EDE9F4] bg-white shadow-sm">
+              {availability.classTimetableEnabled && (
+                <>
+                  {/* TODAY'S TIMETABLE */}
+                  <section className="overflow-hidden rounded-2xl border border-[#EDE9F4] bg-white shadow-sm">
                 <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-4 sm:px-6">
                   <div>
                     <h3 className="text-sm font-bold text-[#292469]">
@@ -613,9 +622,13 @@ export default function StudentDashboardPage() {
                     })
                   )}
                 </div>
-              </section>
+                  </section>
+                </>
+              )}
 
-              {/* UPCOMING EXAMINATIONS */}
+              { (availability.catTimetableEnabled || availability.examTimetableEnabled) && (
+                <>
+                  {/* UPCOMING EXAMINATIONS */}
               <section className="overflow-hidden rounded-2xl border border-[#EDE9F4] bg-white shadow-sm">
                 <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-4 sm:px-6">
                   <div>
@@ -678,7 +691,9 @@ export default function StudentDashboardPage() {
                     ))
                   )}
                 </div>
-              </section>
+                  </section>
+                </>
+              )}
 
               {/* QUICK ACCESS */}
               <section className="rounded-2xl border border-[#EDE9F4] bg-white p-4 shadow-sm sm:p-6">
@@ -716,18 +731,20 @@ export default function StudentDashboardPage() {
                     </p>
                   </Link>
 
-                  <Link
-                    href="/student/dashboard/exam-cards"
-                    className="col-span-2 rounded-xl border border-slate-100 p-3 transition hover:border-[#9274D5] hover:bg-[#F8F6FC] sm:col-span-1"
-                  >
-                    <span className="text-lg text-[#7651B7]">▧</span>
-                    <p className="mt-2 text-xs font-bold text-slate-700">
-                      Exam Cards
-                    </p>
-                    <p className="mt-1 text-[10px] text-slate-400">
-                      Access exam card services
-                    </p>
-                  </Link>
+                  {availability.examCardsEnabled && (
+                                      <Link
+                                        href="/student/dashboard/exam-cards"
+                                        className="col-span-2 rounded-xl border border-slate-100 p-3 transition hover:border-[#9274D5] hover:bg-[#F8F6FC] sm:col-span-1"
+                                      >
+                                        <span className="text-lg text-[#7651B7]">▧</span>
+                                        <p className="mt-2 text-xs font-bold text-slate-700">
+                                          Exam Cards
+                                        </p>
+                                        <p className="mt-1 text-[10px] text-slate-400">
+                                          Access exam card services
+                                        </p>
+                                      </Link>
+                  )}
                 </div>
               </section>
             </>
