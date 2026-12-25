@@ -12,6 +12,7 @@ on:
     branches:
       - cleanup/frontend-consolidation
       - feature/news-articles
+      - feature/academics-availability-workflow
     paths:
       - "frontend/engineering-hub/**"
       - ".github/workflows/frontend-publication.yml"
