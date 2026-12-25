@@ -597,8 +597,8 @@ async function getStudentClassListId(
  * - Never expose the original Cloudinary public ID.
  *
  * DIGITAL resources:
- * - Return the direct Cloudinary PDF URL.
- * - The browser loads the PDF directly from Cloudinary.
+ * - Return an application-owned file endpoint.
+ * - The backend rechecks authorization and streams the PDF.
  */
 export async function getPublishedResources(
   userId: string,
