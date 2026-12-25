@@ -477,6 +477,7 @@ model ClassList {
   // Each class list owns its own year/semester unit catalogue.
   units  Unit[]
   events Event[]
+  academicAvailability ClassAcademicAvailability?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
