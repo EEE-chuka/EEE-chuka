@@ -785,7 +785,17 @@ export async function getClassExamTimetable(
   }
 
   const entries = await prisma.examEntry.findMany({
-    where: { classListId, examType: { in: [...(catEnabled ? ["CAT" as const] : []), ...(examEnabled ? ["END_SEMESTER" as const, "SUPPLEMENTARY" as const] : [])] } },
+    where: {
+      classListId,
+      examType: {
+        in: access.canManage
+          ? ["CAT" as const, "END_SEMESTER" as const, "SUPPLEMENTARY" as const]
+          : [
+              ...(catEnabled ? ["CAT" as const] : []),
+              ...(examEnabled ? ["END_SEMESTER" as const, "SUPPLEMENTARY" as const] : []),
+            ],
+      },
+    },
     include: {
       unit: {
         select: {
