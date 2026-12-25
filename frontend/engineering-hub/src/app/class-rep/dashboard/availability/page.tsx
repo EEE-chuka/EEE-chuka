@@ -73,7 +73,11 @@ export default function ClassAvailabilityPage() {
   }, [classData?.id]);
 
   useEffect(() => {
-    if (classLoading || !classData?.id || !classData.isMainRepresentative) return;
+    if (classLoading) return;
+    if (!classData?.id || !classData.isMainRepresentative) {
+      setLoading(false);
+      return;
+    }
     const controller = new AbortController();
     void loadSettings(controller.signal);
     return () => controller.abort();
