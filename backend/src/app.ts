@@ -4,6 +4,7 @@ import cors from "cors";
 
 import healthRoutes from "./modules/health/health.routes";
 import academicsRoutes from "./modules/academics/academics.routes";
+import availabilityRoutes from "./modules/academics/availability.routes";
 import authRoutes from "./modules/auth/auth.routes";
 import userRoleRoutes from "./modules/users/user-role.routes";
 import examCardRoutes from "./modules/exam-cards/exam-card.routes";
@@ -83,6 +84,7 @@ app.get("/", (_req, res) => {
 
 app.use("/api/health", healthRoutes);
 app.use("/api/academics", academicsRoutes);
+app.use("/api/academics/availability", availabilityRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoleRoutes);
 app.use("/api/exam-cards", examCardRoutes);
