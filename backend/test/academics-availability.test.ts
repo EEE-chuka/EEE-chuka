@@ -8,6 +8,9 @@ if (!process.env.TEST_DATABASE_URL) {
 }
 
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+process.env.CLOUDINARY_CLOUD_NAME = process.env.CLOUDINARY_CLOUD_NAME || "availability-test";
+process.env.CLOUDINARY_API_KEY = process.env.CLOUDINARY_API_KEY || "availability-test-key";
+process.env.CLOUDINARY_API_SECRET = process.env.CLOUDINARY_API_SECRET || "availability-test-secret";
 
 let prisma: typeof import("../src/lib/prisma").prisma;
 let AppError: typeof import("../src/utils/AppError").AppError;
