@@ -406,6 +406,10 @@ export async function getTimetableEntry(
     "TIMETABLE_ACCESS_DENIED",
   );
 
+  if (!(await isClassServiceEnabled(entry.classList.id, "classTimetableEnabled"))) {
+    throw new AppError("The class timetable has not been made available yet.", 404, "CLASS_TIMETABLE_UNAVAILABLE");
+  }
+
   return {
     ...entry,
     displayStatus: getDisplayStatus(entry),
@@ -900,6 +904,11 @@ export async function getExamEntry(
     "You do not have access to this exam entry.",
     "EXAM_TIMETABLE_ACCESS_DENIED",
   );
+
+  const requiredAvailability = entry.examType === "CAT" ? "catTimetableEnabled" : "examTimetableEnabled";
+  if (!(await isClassServiceEnabled(entry.classList.id, requiredAvailability))) {
+    throw new AppError("This examination information has not been made available yet.", 404, "EXAM_TIMETABLE_UNAVAILABLE");
+  }
 
   return {
     ...entry,
