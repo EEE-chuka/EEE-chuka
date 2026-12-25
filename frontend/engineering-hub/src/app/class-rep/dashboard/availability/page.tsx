@@ -75,7 +75,7 @@ export default function ClassAvailabilityPage() {
   useEffect(() => {
     if (classLoading || !classData?.id || !classData.isMainRepresentative) return;
     const controller = new AbortController();
-    void loadSettings(controller.signal);
+    void Promise.resolve().then(() => loadSettings(controller.signal));
     return () => controller.abort();
   }, [classLoading, classData, loadSettings]);
 
