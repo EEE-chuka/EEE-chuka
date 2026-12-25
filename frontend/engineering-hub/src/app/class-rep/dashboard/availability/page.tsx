@@ -70,15 +70,10 @@ export default function ClassAvailabilityPage() {
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, [classData?.id]);
+  }, [classData]);
 
   useEffect(() => {
-    if (classLoading) return;
-    if (!classData?.id || !classData.isMainRepresentative) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setLoading(false);
-      return;
-    }
+    if (classLoading || !classData?.id || !classData.isMainRepresentative) return;
     const controller = new AbortController();
     void loadSettings(controller.signal);
     return () => controller.abort();
@@ -144,7 +139,7 @@ export default function ClassAvailabilityPage() {
           </p>
         </header>
 
-        {classLoading || loading ? (
+        {classLoading ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500" role="status">
             Loading class availability…
           </div>
@@ -154,6 +149,10 @@ export default function ClassAvailabilityPage() {
             <p className="mt-2 text-sm text-slate-600">
               Only the assigned main Class Representative can change these settings.
             </p>
+          </div>
+        ) : loading ? (
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500" role="status">
+            Loading class availability…
           </div>
         ) : error && !settings ? (
           <div className="rounded-2xl border border-red-100 bg-white p-6">
