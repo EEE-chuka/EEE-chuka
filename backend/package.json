@@ -11,7 +11,8 @@
     "db:migrate:deploy": "prisma migrate deploy --config prisma7.config.ts",
     "test:api": "tsx --test test/publication-api.test.ts",
     "typecheck": "tsc --noEmit",
-    "db:validate": "prisma validate --config prisma7.config.ts"
+    "db:validate": "prisma validate --config prisma7.config.ts",
+    "test:academics-availability": "tsx --test test/academics-availability.test.ts"
   },
   "keywords": [],
   "author": "",
