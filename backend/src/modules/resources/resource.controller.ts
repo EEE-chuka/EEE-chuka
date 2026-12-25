@@ -1,5 +1,6 @@
 
 import { Response } from "express";
+import axios from "axios";
 
 import { AuthenticatedRequest } from "../auth/auth.types";
 
@@ -12,6 +13,7 @@ import {
   getResourceById,
   getPublishedResources,
   getPublishedResourceById,
+  getPublishedResourceFile,
   publishResource,
   unpublishResource,
   updateResourceText,
@@ -195,6 +197,53 @@ export async function getPublishedResourceByIdController(
     success: true,
     data: resource,
   });
+}
+
+// ============================================================
+// STUDENT - STREAM AUTHORIZED PDF
+// ============================================================
+
+export async function getPublishedResourceFileController(
+  req: AuthenticatedRequest,
+  res: Response
+) {
+  const userId = getAuthenticatedUserId(req);
+  const resourceId = getParam(req, "id");
+  const file = await getPublishedResourceFile(resourceId, userId);
+
+  try {
+    const upstream = await axios.get(file.url, {
+      responseType: "stream",
+      timeout: 30000,
+      headers: req.headers.range ? { Range: req.headers.range } : undefined,
+      validateStatus: (status) => status === 200 || status === 206,
+    });
+
+    res.status(upstream.status);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `inline; filename="${file.fileName.replace(/["\\\\\r\n]/g, "_")}"`
+    );
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    for (const header of ["content-length", "content-range", "accept-ranges"]) {
+      const value = upstream.headers[header];
+      if (value) res.setHeader(header, value);
+    }
+
+    upstream.data.on("error", () => res.destroy());
+    upstream.data.pipe(res);
+  } catch {
+    if (!res.headersSent) {
+      res.status(502).json({
+        success: false,
+        message: "Unable to retrieve the academic resource file.",
+      });
+    } else {
+      res.destroy();
+    }
+  }
 }
 
 // ============================================================
