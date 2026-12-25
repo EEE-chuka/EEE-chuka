@@ -75,6 +75,7 @@ export default function ClassAvailabilityPage() {
   useEffect(() => {
     if (classLoading) return;
     if (!classData?.id || !classData.isMainRepresentative) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setLoading(false);
       return;
     }
