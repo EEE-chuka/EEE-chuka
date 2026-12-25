@@ -14,6 +14,7 @@ import {
 } from "./dashboard-navigation";
 
 import { useOptionalClassRep } from "../class-rep/class-rep-provider";
+import { useOptionalStudent } from "../student/student-provider";
 
 type DashboardShellProps = {
   role: DashboardRole;
@@ -33,6 +34,7 @@ export default function DashboardShell({
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const classRepContext = useOptionalClassRep();
+  const studentContext = useOptionalStudent();
   const classData = classRepContext?.classData;
 
   return (
@@ -45,6 +47,7 @@ export default function DashboardShell({
           onClose={() => setMobileOpen(false)}
           permissions={classData?.permissions ?? []}
           isMainRepresentative={classData?.isMainRepresentative ?? false}
+          availability={studentContext?.availability ?? null}
         />
 
         <div className="min-h-screen lg:pl-[250px]">
