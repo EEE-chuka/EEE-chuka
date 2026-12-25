@@ -1630,3 +1630,28 @@ model AuditLog {
   @@index([actorId, createdAt])
   @@index([createdAt])
 }
+
+
+// ============================================================
+// CLASS-SPECIFIC ACADEMIC SERVICE AVAILABILITY
+// ============================================================
+
+model ClassAcademicAvailability {
+  id String @id @default(cuid())
+
+  classListId String @unique
+  classList   ClassList @relation(fields: [classListId], references: [id], onDelete: Cascade)
+
+  classTimetableEnabled Boolean @default(false)
+  catTimetableEnabled   Boolean @default(false)
+  examTimetableEnabled  Boolean @default(false)
+  examCardsEnabled      Boolean @default(false)
+
+  updatedById String?
+  updatedBy   User? @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([updatedById])
+}
