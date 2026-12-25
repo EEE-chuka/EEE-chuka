@@ -1,4 +1,5 @@
 
+import axios from "axios";
 import type { AuthenticatedUser } from "../auth/auth.types";
 import { loadClassAccessContext } from "../auth/class-access.service";
 import cloudinary from "../../lib/cloudinary";
@@ -667,6 +668,51 @@ export async function getPublishedResourceById(
   return toStudentResource(resource);
 }
 
+/**
+ * Resolve a published digital resource for an authorized student.
+ * The Cloudinary URL remains server-side and is never returned to the browser.
+ */
+export async function getPublishedResourceFile(
+  resourceId: string,
+  userId: string
+) {
+  const classListId = await getStudentClassListId(userId);
+  const resource = await prisma.academicResource.findFirst({
+    where: {
+      id: resourceId,
+      published: true,
+      sourceType: ResourceSourceType.DIGITAL,
+      unit: { is: { classListId } },
+    },
+    select: {
+      originalUrl: true,
+      originalFileName: true,
+      mimeType: true,
+    },
+  });
+
+  if (!resource?.originalUrl) {
+    throw new AppError("Resource file not found.", 404, "RESOURCE_FILE_NOT_FOUND");
+  }
+
+  const fileUrl = new URL(resource.originalUrl);
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+  if (
+    fileUrl.protocol !== "https:" ||
+    fileUrl.hostname !== "res.cloudinary.com" ||
+    !cloudName ||
+    !fileUrl.pathname.startsWith(`/${cloudName}/`)
+  ) {
+    throw new AppError("Resource storage URL is invalid.", 502, "RESOURCE_STORAGE_URL_INVALID");
+  }
+
+  return {
+    url: fileUrl.toString(),
+    fileName: resource.originalFileName || "academic-resource.pdf",
+    mimeType: resource.mimeType || "application/pdf",
+  };
+}
+
 // ============================================================
 // STUDENT RESOURCE TRANSFORMATION
 // ============================================================
@@ -726,7 +772,7 @@ function toStudentResource(resource: {
     academicYear: resource.academicYear,
     semester: resource.semester,
 
-    digitalUrl: resource.originalUrl,
+    fileUrl: `/api/resources/${resource.id}/file`,
     fileName: resource.originalFileName,
 
     published: resource.published,
