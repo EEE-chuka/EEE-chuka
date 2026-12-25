@@ -124,7 +124,7 @@ async function authorizeClassScheduleAccess(
   const isStudent =
     student?.eligibleStudent.classListId === classListId;
 
-  let access;
+  let access: Awaited<ReturnType<typeof loadClassAccessContext>>;
   try {
     access = await loadClassAccessContext(authenticatedUser, classListId);
   } catch (error) {
