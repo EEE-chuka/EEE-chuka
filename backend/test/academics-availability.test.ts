@@ -123,22 +123,38 @@ before(async () => {
   ]);
   classListIds.push(...classes.map((classList) => classList.id));
 
-  const eligibleStudent = await prisma.eligibleStudent.create({
-    data: {
-      registrationNumber: `AT-${suffix.toUpperCase()}`,
-      name: "Availability Test Student",
-      classListId: classListIds[0],
-    },
-  });
-  await prisma.studentProfile.create({
-    data: { userId: studentUserId, eligibleStudentId: eligibleStudent.id },
-  });
+  const [eligibleStudent, representativeEligibleStudent] = await Promise.all([
+    prisma.eligibleStudent.create({
+      data: {
+        registrationNumber: `AT-${suffix.toUpperCase()}`,
+        name: "Availability Test Student",
+        classListId: classListIds[0],
+      },
+    }),
+    prisma.eligibleStudent.create({
+      data: {
+        registrationNumber: `AR-${suffix.toUpperCase()}`,
+        name: "Availability Test Representative",
+        classListId: classListIds[0],
+      },
+    }),
+  ]);
+  await Promise.all([
+    prisma.studentProfile.create({
+      data: { userId: studentUserId, eligibleStudentId: eligibleStudent.id },
+    }),
+    prisma.studentProfile.create({
+      data: { userId: representative.id, eligibleStudentId: representativeEligibleStudent.id },
+    }),
+  ]);
 });
 
 after(async () => {
   if (!prisma) return;
-  if (studentUserId) {
-    await prisma.studentProfile.deleteMany({ where: { userId: studentUserId } });
+  if (studentUserId || representative?.id) {
+    await prisma.studentProfile.deleteMany({
+      where: { userId: { in: [studentUserId, representative?.id ?? ""].filter(Boolean) } },
+    });
   }
   if (classListIds.length) {
     await prisma.classAcademicAvailability.deleteMany({ where: { classListId: { in: classListIds } } });
