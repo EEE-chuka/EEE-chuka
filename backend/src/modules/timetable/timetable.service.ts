@@ -15,6 +15,7 @@ import {
 import { createAuditLog } from "../audit-logs/audit-logs.writer";
 import type { AuthenticatedUser } from "../auth/auth.types";
 import { loadClassAccessContext } from "../auth/class-access.service";
+import { isClassServiceEnabled } from "../academics/availability.service";
 
 // ============================================================
 // DAY AND TIME HELPERS
@@ -286,6 +287,10 @@ export async function getClassTimetable(
     "TIMETABLE_ACCESS_DENIED",
   );
 
+  if (!(await isClassServiceEnabled(classListId, "classTimetableEnabled"))) {
+    throw new AppError("The class timetable has not been made available yet.", 404, "CLASS_TIMETABLE_UNAVAILABLE");
+  }
+
   const entries = await prisma.timetableEntry.findMany({
     where: { classListId },
     include: {
@@ -334,6 +339,7 @@ export async function getTodayTimetable(userId: string) {
   }
 
   const classListId = student.eligibleStudent.classListId;
+  if (!(await isClassServiceEnabled(classListId, "classTimetableEnabled"))) return [];
   const today = getCurrentDay();
 
   const entries = await prisma.timetableEntry.findMany({
@@ -761,8 +767,14 @@ export async function getClassExamTimetable(
     "EXAM_TIMETABLE_ACCESS_DENIED",
   );
 
+  const catEnabled = await isClassServiceEnabled(classListId, "catTimetableEnabled");
+  const examEnabled = await isClassServiceEnabled(classListId, "examTimetableEnabled");
+  if (!catEnabled && !examEnabled) {
+    throw new AppError("Examination information has not been made available yet.", 404, "EXAM_TIMETABLE_UNAVAILABLE");
+  }
+
   const entries = await prisma.examEntry.findMany({
-    where: { classListId },
+    where: { classListId, examType: { in: [...(catEnabled ? ["CAT" as const] : []), ...(examEnabled ? ["END_SEMESTER" as const, "SUPPLEMENTARY" as const] : [])] } },
     include: {
       unit: {
         select: {
@@ -809,6 +821,9 @@ export async function getTodayExams(userId: string) {
   }
 
   const classListId = student.eligibleStudent.classListId;
+  const catEnabled = await isClassServiceEnabled(classListId, "catTimetableEnabled");
+  const examEnabled = await isClassServiceEnabled(classListId, "examTimetableEnabled");
+  if (!catEnabled && !examEnabled) return [];
 
   const now = new Date();
 
@@ -821,6 +836,7 @@ export async function getTodayExams(userId: string) {
   const entries = await prisma.examEntry.findMany({
     where: {
       classListId,
+      examType: { in: [...(catEnabled ? ["CAT" as const] : []), ...(examEnabled ? ["END_SEMESTER" as const, "SUPPLEMENTARY" as const] : [])] },
       examDate: {
         gte: startOfDay,
         lte: endOfDay,
