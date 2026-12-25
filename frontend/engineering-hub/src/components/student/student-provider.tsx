@@ -62,7 +62,7 @@ type StudentContextValue = {
   error: string;
   availability: ClassAcademicAvailability | null;
   refreshStudent: () => Promise<void>;
-  refreshAvailability: (classListId?: string) => Promise<void>;
+  refreshAvailability: (classListId: string) => Promise<void>;
 };
 
 type ApiResponse<T> = {
@@ -89,11 +89,7 @@ export function StudentProvider({
   const [error, setError] = useState("");
   const [availability, setAvailability] = useState<ClassAcademicAvailability | null>(null);
 
-  const refreshAvailability = useCallback(async (classListId?: string) => {
-    const targetClassId =
-      classListId ??
-      student?.studentProfile?.eligibleStudent?.classList.id;
-
+  const refreshAvailability = useCallback(async (targetClassId: string) => {
     if (!targetClassId) {
       setAvailability(null);
       return;
@@ -122,7 +118,7 @@ export function StudentProvider({
       // Fail closed: do not expose class services if availability cannot be confirmed.
       setAvailability(unavailableDefaults);
     }
-  }, [student]);
+  }, []);
 
   const refreshStudent = useCallback(async () => {
     try {
