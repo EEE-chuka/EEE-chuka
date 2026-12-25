@@ -157,7 +157,7 @@ export default function ClassAvailabilityPage() {
         ) : error && !settings ? (
           <div className="rounded-2xl border border-red-100 bg-white p-6">
             <p className="text-sm text-red-700">{error}</p>
-            <button onClick={() => void loadSettings()} className="mt-4 rounded-lg bg-[#292469] px-4 py-2 text-sm font-semibold text-white">
+            <button type="button" onClick={() => void loadSettings()} className="mt-4 rounded-lg bg-[#292469] px-4 py-2 text-sm font-semibold text-white">
               Try again
             </button>
           </div>
