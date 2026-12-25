@@ -9,6 +9,7 @@ import {
   dashboardRoleLabels,
   type DashboardRole,
   type ClassAssistantPermission,
+  type ClassAcademicAvailability,
 } from "../dashboard-navigation";
 
 type DashboardSidebarProps = {
@@ -17,6 +18,7 @@ type DashboardSidebarProps = {
   onClose: () => void;
   permissions?: ClassAssistantPermission[];
   isMainRepresentative?: boolean;
+  availability?: ClassAcademicAvailability | null;
 };
 
 const icons: Record<string, string> = {
@@ -41,12 +43,14 @@ export default function DashboardSidebar({
   onClose,
   permissions = [],
   isMainRepresentative = false,
+  availability = null,
 }: DashboardSidebarProps) {
   const pathname = usePathname();
 
   const navigation = getDashboardNavigation(role, {
     permissions,
     isMainRepresentative,
+    availability,
   });
 
   const dashboardRoot =
