@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { useRouter } from "next/navigation";
+import type { ClassAcademicAvailability } from "@/components/dashboard/dashboard-navigation";
 
 export type StudentClass = {
   id: string;
@@ -59,7 +60,9 @@ type StudentContextValue = {
   classData: StudentClass | null;
   isLoading: boolean;
   error: string;
+  availability: ClassAcademicAvailability | null;
   refreshStudent: () => Promise<void>;
+  refreshAvailability: (classListId?: string) => Promise<void>;
 };
 
 type ApiResponse<T> = {
@@ -84,11 +87,48 @@ export function StudentProvider({
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
+  const [availability, setAvailability] = useState<ClassAcademicAvailability | null>(null);
+
+  const refreshAvailability = useCallback(async (classListId?: string) => {
+    const targetClassId =
+      classListId ??
+      student?.studentProfile?.eligibleStudent?.classList.id;
+
+    if (!targetClassId) {
+      setAvailability(null);
+      return;
+    }
+
+    const unavailableDefaults: ClassAcademicAvailability = {
+      classListId: targetClassId,
+      classTimetableEnabled: false,
+      catTimetableEnabled: false,
+      examTimetableEnabled: false,
+      examCardsEnabled: false,
+    };
+
+    try {
+      const response = await fetch(
+        `/api/academics/availability/${encodeURIComponent(targetClassId)}`,
+        { method: "GET", cache: "no-store" }
+      );
+      const result: ApiResponse<ClassAcademicAvailability> = await response.json();
+      if (!response.ok || !result.success || !result.data) {
+        setAvailability(unavailableDefaults);
+        return;
+      }
+      setAvailability(result.data);
+    } catch {
+      // Fail closed: do not expose class services if availability cannot be confirmed.
+      setAvailability(unavailableDefaults);
+    }
+  }, [student]);
 
   const refreshStudent = useCallback(async () => {
     try {
       setIsLoading(true);
       setError("");
+      setAvailability(null);
 
       const response = await fetch("/api/auth/me", {
         method: "GET",
@@ -135,6 +175,7 @@ export function StudentProvider({
         );
       }
 
+      await refreshAvailability(account.studentProfile.eligibleStudent.classList.id);
       setStudent(account);
     } catch (err) {
       setError(
@@ -145,7 +186,7 @@ export function StudentProvider({
     } finally {
       setIsLoading(false);
     }
-  }, [router]);
+  }, [router, refreshAvailability]);
 
   useEffect(() => {
     let active = true;
@@ -168,9 +209,11 @@ export function StudentProvider({
       classData,
       isLoading,
       error,
+      availability,
       refreshStudent,
+      refreshAvailability,
     }),
-    [student, classData, isLoading, error, refreshStudent]
+    [student, classData, isLoading, error, availability, refreshStudent, refreshAvailability]
   );
 
   return (
@@ -178,6 +221,10 @@ export function StudentProvider({
       {children}
     </StudentContext.Provider>
   );
+}
+
+export function useOptionalStudent() {
+  return useContext(StudentContext);
 }
 
 export function useStudent() {
