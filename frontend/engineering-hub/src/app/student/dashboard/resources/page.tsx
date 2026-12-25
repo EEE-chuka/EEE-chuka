@@ -44,7 +44,7 @@ type AcademicResource = {
   unit: ResourceUnit;
   academicYear: AcademicYear;
   semester: number;
-  digitalUrl?: string | null;
+  fileUrl?: string | null;
   fileName?: string | null;
   extractedText?: string | null;
   published: boolean;
@@ -288,9 +288,9 @@ function ResourcePreview({
           </span>
 
           {resource.sourceType === "DIGITAL" &&
-            resource.digitalUrl && (
+            resource.fileUrl && (
               <a
-                href={resource.digitalUrl}
+                href={resource.fileUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="rounded-xl bg-[#292469] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#40358B]"
