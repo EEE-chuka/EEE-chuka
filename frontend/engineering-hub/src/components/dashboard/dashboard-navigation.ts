@@ -16,6 +16,14 @@ export type ClassAssistantPermission =
   | "VIEW_EXAM_CARDS"
   | "MANAGE_ASSISTANTS";
 
+export type ClassAcademicAvailability = {
+  classListId: string;
+  classTimetableEnabled: boolean;
+  catTimetableEnabled: boolean;
+  examTimetableEnabled: boolean;
+  examCardsEnabled: boolean;
+};
+
 export type DashboardNavItem = {
   label: string;
   href: string;
