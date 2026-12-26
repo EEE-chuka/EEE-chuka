@@ -57,8 +57,10 @@
   --font-mono: var(--font-geist-mono);
 }
 
-body:has(.eh-public-mobile-nav) {
-  padding-bottom: calc(76px + env(safe-area-inset-bottom));
+@media (max-width: 767px) {
+  body:has(.eh-public-mobile-nav) {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
 }
 
 html {

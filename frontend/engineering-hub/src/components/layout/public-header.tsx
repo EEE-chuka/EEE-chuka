@@ -4,7 +4,16 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, ChevronRight, GraduationCap, House, LayoutGrid, Menu, Users, X } from "lucide-react";
+import {
+  CalendarDays,
+  ChevronRight,
+  GraduationCap,
+  House,
+  LayoutGrid,
+  Menu,
+  Users,
+  X,
+} from "lucide-react";
 import { ThemeSwitcher } from "@/components/theme/theme-switcher";
 
 const navigation = [
@@ -273,6 +282,7 @@ function PublicHeaderContent() {
               <Link
                 key={item.label}
                 href={item.href}
+                aria-current={active ? "page" : undefined}
                 className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[10px] font-semibold transition-colors ${
                   active
                     ? "text-[var(--eh-accent-strong)]"
