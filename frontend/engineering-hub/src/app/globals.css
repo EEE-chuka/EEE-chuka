@@ -78,6 +78,7 @@ body {
 :root[data-theme] [class*="bg-white"],
 :root[data-theme] [class*="bg-slate-50"],
 :root[data-theme] [class*="bg-slate-100"],
+:root[data-theme] [class*="bg-[#E8E0F5]"],
 :root[data-theme] [class*="bg-[#F7F8FC]"],
 :root[data-theme] [class*="bg-[#F5F8FC]"],
 :root[data-theme] [class*="bg-[#F9F8FC]"],
@@ -166,6 +167,38 @@ body {
 :root[data-theme] ::selection {
   background: var(--eh-accent);
   color: var(--eh-accent-contrast);
+}
+
+
+:root[data-theme] [class*="bg-[#EEF0FF]"],
+:root[data-theme] [class*="bg-[#F0F0FF]"],
+:root[data-theme] [class*="bg-[#F0ECFA]"],
+:root[data-theme] [class*="bg-[#EEE8FA]"],
+:root[data-theme] [class*="bg-[#F5F3FF]"] {
+  background-color: var(--eh-accent-soft) !important;
+}
+
+:root[data-theme] [class*="bg-[#201D55]"],
+:root[data-theme] [class*="bg-[#172033]"] {
+  background-color: var(--eh-surface-raised) !important;
+}
+
+:root[data-theme] [class*="bg-[#E8E0F5]"] {
+  background-color: var(--eh-background) !important;
+}
+
+:root[data-theme] [class*="bg-green-50"] {
+  background-color: var(--eh-accent-soft) !important;
+}
+
+:root[data-theme] [class*="text-green-700"],
+:root[data-theme] [class*="text-emerald-700"] {
+  color: var(--eh-accent-strong) !important;
+}
+
+:root[data-theme] [class*="ring-[#292469]"],
+:root[data-theme] [class*="ring-[#6C7EEA]"] {
+  --tw-ring-color: var(--eh-accent) !important;
 }
 
 /* Respect reduced-motion preferences for all non-essential transitions. */

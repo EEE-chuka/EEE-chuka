@@ -43,7 +43,9 @@ export function ThemeSwitcher({ compact = false }: ThemeSwitcherProps) {
             title={option.description}
             onClick={() => setTheme(option.value)}
             className={[
-              "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--eh-accent)] focus-visible:ring-offset-2",
+              compact
+                ? "inline-flex h-9 w-9 min-h-0 items-center justify-center rounded-xl border p-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--eh-accent)] focus-visible:ring-offset-2"
+                : "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--eh-accent)] focus-visible:ring-offset-2",
               active
                 ? "border-[var(--eh-accent)] bg-[var(--eh-accent-soft)] text-[var(--eh-accent-strong)]"
                 : "border-[var(--eh-border)] bg-[var(--eh-surface)] text-[var(--eh-muted)] hover:border-[var(--eh-accent)] hover:text-[var(--eh-text)]",
@@ -52,7 +54,7 @@ export function ThemeSwitcher({ compact = false }: ThemeSwitcherProps) {
             <Icon size={15} aria-hidden="true" />
             {!compact && <span>{option.label}</span>}
             {compact && <span className="hidden 2xl:inline">{option.label}</span>}
-            {active && <Check size={13} aria-hidden="true" />}
+            {active && !compact && <Check size={13} aria-hidden="true" />}
           </button>
         );
       })}
