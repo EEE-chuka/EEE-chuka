@@ -69,6 +69,7 @@ const [isLoading, setIsLoading] = useState(true);
   );
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
 
   // --------------------------------------------------
   // SLIDE TRANSITION
@@ -172,16 +173,23 @@ useEffect(() => {
   }, [isTransitioning, currentSlide]);
 
   // --------------------------------------------------
-  // AUTOMATIC SLIDE ROTATION
+  // REDUCED MOTION PREFERENCE
   // --------------------------------------------------
 
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const syncPreference = () => setReducedMotion(mediaQuery.matches);
+    syncPreference();
+    mediaQuery.addEventListener("change", syncPreference);
+    return () => mediaQuery.removeEventListener("change", syncPreference);
+  }, []);
 
   // --------------------------------------------------
   // AUTOMATIC SLIDE ROTATION
   // --------------------------------------------------
 
   useEffect(() => {
-    if (paused || slides.length <= 1 || isTransitioning) {
+    if (paused || reducedMotion || slides.length <= 1 || isTransitioning) {
       return;
     }
 
@@ -193,6 +201,7 @@ useEffect(() => {
     return () => clearTimeout(timer);
   }, [
     paused,
+    reducedMotion,
     slides.length,
     isTransitioning,
     currentSlide,
@@ -219,7 +228,7 @@ useEffect(() => {
 if (isLoading) {
   return (
     <section
-      className="min-h-[620px] bg-[#172033] md:min-h-[680px]"
+      className="min-h-[620px] bg-[var(--eh-surface-raised)] md:min-h-[680px]"
       aria-label="Loading homepage hero"
     />
   );
@@ -237,7 +246,7 @@ if (slides.length === 0) {
 
   return (
     <section
-      className="relative min-h-[620px] overflow-hidden bg-[#172033] md:min-h-[680px]"
+      className="relative min-h-[620px] overflow-hidden bg-[var(--eh-surface-raised)] md:min-h-[680px]"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
     >
@@ -268,10 +277,22 @@ if (slides.length === 0) {
       />
 
       {/* Dark gradient overlay */}
-      <div className="absolute inset-0 bg-gradient-to-r from-[#07101f]/95 via-[#07101f]/75 to-[#07101f]/25" />
+      <div
+        className="absolute inset-0"
+        style={{
+          backgroundImage:
+            "linear-gradient(90deg, color-mix(in srgb, var(--eh-background) 96%, transparent) 0%, color-mix(in srgb, var(--eh-background) 78%, transparent) 58%, color-mix(in srgb, var(--eh-background) 24%, transparent) 100%)",
+        }}
+      />
 
       {/* Bottom gradient */}
-      <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-[#07101f]/70 to-transparent" />
+      <div
+        className="absolute inset-x-0 bottom-0 h-40"
+        style={{
+          backgroundImage:
+            "linear-gradient(to top, color-mix(in srgb, var(--eh-background) 75%, transparent), transparent)",
+        }}
+      />
 
       {/* Content */}
       <div className="relative mx-auto flex min-h-[620px] max-w-7xl items-center px-6 py-20 md:min-h-[680px]">
@@ -281,7 +302,7 @@ if (slides.length === 0) {
             isTransitioning ? "hero-content-enter" : ""
           }`}
         >
-          <p className="mb-5 text-sm font-bold uppercase tracking-[0.25em] text-[#7DD3FC]">
+          <p className="mb-5 text-sm font-bold uppercase tracking-[0.25em] text-[var(--eh-accent-strong)]">
             ENGINEERING HUB
           </p>
 
@@ -299,7 +320,7 @@ if (slides.length === 0) {
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
               <Link
                 href={slide.linkUrl}
-                className="rounded-lg bg-[#6C7EEA] px-7 py-3.5 text-center text-sm font-semibold text-white shadow-lg transition-all hover:bg-[#596BD6] hover:shadow-xl"
+                className="rounded-lg bg-[var(--eh-accent)] px-7 py-3.5 text-center text-sm font-semibold text-[var(--eh-accent-contrast)] shadow-lg transition-all hover:brightness-110 hover:shadow-xl"
               >
                 {slide.buttonText}
               </Link>
@@ -315,7 +336,7 @@ if (slides.length === 0) {
           onClick={handlePrevious}
           disabled={isTransitioning}
           aria-label="Previous slide"
-          className="absolute left-5 top-1/2 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/20 text-white backdrop-blur-sm transition-all hover:bg-white hover:text-[#172033] disabled:cursor-not-allowed disabled:opacity-50 md:flex"
+          className="absolute left-5 top-1/2 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/20 text-white backdrop-blur-sm transition-all hover:bg-white hover:text-[var(--eh-accent-contrast)] disabled:cursor-not-allowed disabled:opacity-50 md:flex"
         >
           <svg
             width="20"
@@ -367,8 +388,8 @@ if (slides.length === 0) {
               aria-current={index === currentSlide ? "true" : undefined}
               className={`h-1.5 rounded-full transition-all disabled:cursor-not-allowed ${
                 index === currentSlide
-                  ? "w-10 bg-white"
-                  : "w-5 bg-white/40 hover:bg-white/70"
+                  ? "w-10 bg-[var(--eh-accent)]"
+                  : "w-5 bg-white/40 hover:bg-[var(--eh-accent)]"
               }`}
             />
           ))}
