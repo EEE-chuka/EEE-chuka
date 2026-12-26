@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronRight, Menu, X } from "lucide-react";
+import { ThemeSwitcher } from "@/components/theme/theme-switcher";
 
 const navigation = [
   { label: "Home", href: "/" },
@@ -118,6 +119,7 @@ function PublicHeaderContent() {
         </nav>
 
         <div className="hidden shrink-0 items-center gap-2 xl:flex">
+          <ThemeSwitcher compact />
           <Link
             href="/login"
             className="rounded-xl px-4 py-2.5 text-sm font-bold text-[#292469] transition-colors hover:bg-[#EEF0FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#292469] focus-visible:ring-offset-2"
@@ -229,6 +231,7 @@ function PublicHeaderContent() {
           </div>
 
           <div className="shrink-0 border-t border-slate-100 bg-slate-50/70 p-4">
+            <div className="mb-3"><ThemeSwitcher /></div>
             <Link
               href="/login"
               onClick={closeMenu}

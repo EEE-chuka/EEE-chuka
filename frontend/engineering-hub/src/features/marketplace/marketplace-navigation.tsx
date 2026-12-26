@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ThemeSwitcher } from "@/components/theme/theme-switcher";
 
 const links = [
   { name: "Browse", href: "/marketplace", icon: "store" },
@@ -190,6 +191,7 @@ export default function MarketplaceNavigation() {
             ))}
           </nav>
 
+          <div className="mr-2"><ThemeSwitcher compact /></div>
           <div className="relative ml-3">
             <button
               type="button"
@@ -242,6 +244,7 @@ export default function MarketplaceNavigation() {
             </Link>
 
             <div className="flex shrink-0 items-center gap-1">
+              <ThemeSwitcher compact />
               <button
                 type="button"
                 aria-label="Notifications"
@@ -373,6 +376,7 @@ export default function MarketplaceNavigation() {
             </nav>
 
             <div className="border-t border-[#E9DED0] p-5">
+              <div className="mb-4"><ThemeSwitcher /></div>
               <p className="text-xs leading-5 text-[#75685D]">
                 Discover great finds and connect with your campus community.
               </p>

@@ -46,30 +46,26 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
           method: "GET",
           cache: "no-store",
         });
-
         if (!response.ok) return;
 
         const result = (await response.json()) as {
           success?: boolean;
           data?: { id?: string; user?: { id?: string } };
         };
-
         const id = result.data?.id ?? result.data?.user?.id;
         if (!active || !result.success || !id) return;
 
         const accountTheme = window.localStorage.getItem(
           `${ACCOUNT_THEME_PREFIX}${id}`,
         );
-
         setUserId(id);
         if (isTheme(accountTheme)) setThemeState(accountTheme);
       } catch {
-        // Theme selection remains available locally if account lookup fails.
+        // Keep local theme selection available if account lookup is unavailable.
       }
     }
 
     void loadAccountPreference();
-
     return () => {
       active = false;
     };
@@ -81,6 +77,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     document.documentElement.dataset.theme = theme;
     window.localStorage.setItem(GUEST_THEME_KEY, theme);
 
+    // Account-scoped local persistence. Cross-device sync requires a user
+    // preference endpoint; the existing system-settings API is not suitable.
     if (userId) {
       window.localStorage.setItem(
         `${ACCOUNT_THEME_PREFIX}${userId}`,
@@ -107,12 +105,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
 export function useEngineeringHubTheme() {
   const context = useContext(ThemeContext);
-
   if (!context) {
-    throw new Error(
-      "useEngineeringHubTheme must be used inside ThemeProvider.",
-    );
+    throw new Error("useEngineeringHubTheme must be used inside ThemeProvider.");
   }
-
   return context;
 }

@@ -1,6 +1,8 @@
 
 "use client";
 
+import { ThemeSwitcher } from "@/components/theme/theme-switcher";
+
 type DashboardNavbarProps = {
   title: string;
   description?: string;
@@ -53,6 +55,7 @@ export default function DashboardNavbar({
       </div>
 
       <div className="ml-2 flex shrink-0 items-center gap-2 sm:gap-4">
+        <ThemeSwitcher compact />
         <div className="hidden h-9 w-40 items-center gap-2 rounded-xl border border-[#F0EDF5] bg-[#FAF9FC] px-3 lg:flex xl:w-52">
           <span className="text-base text-slate-400">⌕</span>
           <input
