@@ -4,7 +4,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronRight, Menu, X } from "lucide-react";
+import { CalendarDays, ChevronRight, GraduationCap, House, LayoutGrid, Menu, Users, X } from "lucide-react";
 import { ThemeSwitcher } from "@/components/theme/theme-switcher";
 
 const navigation = [
@@ -80,6 +80,7 @@ function PublicHeaderContent() {
   }
 
   return (
+    <>
     <header className="sticky top-0 z-50 w-full border-b border-slate-200/80 bg-white/95 shadow-sm backdrop-blur-xl">
       <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:h-20 sm:px-6 lg:px-8">
         <Link
@@ -253,6 +254,66 @@ function PublicHeaderContent() {
         </aside>
       </div>
     </header>
+
+      <nav
+        aria-label="Primary mobile navigation"
+        className="eh-public-mobile-nav fixed inset-x-0 bottom-0 z-50 border-t border-[var(--eh-border)] bg-[var(--eh-surface)] px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-8px_30px_rgba(0,0,0,0.22)] md:hidden"
+      >
+        <div className="mx-auto grid max-w-lg grid-cols-5">
+          {[
+            { label: "Home", href: "/", Icon: House },
+            { label: "Academics", href: "/academics", Icon: GraduationCap },
+            { label: "Communities", href: "/#communities", Icon: Users },
+            { label: "Events", href: "/#upcoming-events", Icon: CalendarDays },
+          ].map((item) => {
+            const active = isActiveRoute(pathname, item.href);
+            const Icon = item.Icon;
+
+            return (
+              <Link
+                key={item.label}
+                href={item.href}
+                className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[10px] font-semibold transition-colors ${
+                  active
+                    ? "text-[var(--eh-accent-strong)]"
+                    : "text-[var(--eh-muted)]"
+                }`}
+              >
+                <span
+                  className={`flex h-8 w-12 items-center justify-center rounded-full ${
+                    active ? "bg-[var(--eh-accent-soft)]" : ""
+                  }`}
+                >
+                  <Icon size={20} aria-hidden="true" />
+                </span>
+                <span className="max-w-full truncate">{item.label}</span>
+              </Link>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            aria-label="Open more Engineering Hub destinations"
+            aria-expanded={menuOpen}
+            className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[10px] font-semibold transition-colors ${
+              menuOpen
+                ? "text-[var(--eh-accent-strong)]"
+                : "text-[var(--eh-muted)]"
+            }`}
+          >
+            <span
+              className={`flex h-8 w-12 items-center justify-center rounded-full ${
+                menuOpen ? "bg-[var(--eh-accent-soft)]" : ""
+              }`}
+            >
+              <LayoutGrid size={20} aria-hidden="true" />
+            </span>
+            <span>More</span>
+          </button>
+        </div>
+      </nav>
+    </>
   );
 }
 
