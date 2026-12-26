@@ -85,6 +85,7 @@ body {
 :root[data-theme] [class~="bg-white/95"],
 :root[data-theme] [class~="bg-white/90"],
 :root[data-theme] [class~="bg-slate-50"],
+:root[data-theme] [class~="bg-slate-50/70"],
 :root[data-theme] [class~="bg-slate-100"],
 :root[data-theme] [class*="bg-[#E8E0F5]"],
 :root[data-theme] [class*="bg-[#F7F8FC]"],
@@ -95,6 +96,7 @@ body {
 :root[data-theme] [class*="bg-[#F8F6FC]"],
 :root[data-theme] [class*="bg-[#F9FAFB]"],
 :root[data-theme] [class*="bg-[#F2F4F7]"],
+:root[data-theme] [class*="bg-[#F8FAFD]"],
 :root[data-theme] [class*="bg-[#FFFCF4]"] {
   background-color: var(--eh-surface) !important;
 }

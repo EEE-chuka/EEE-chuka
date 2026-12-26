@@ -52,28 +52,34 @@ export function CommunitiesSection() {
     >
       {/* Engineering background */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-br from-[#EEF0FF] via-white to-[#E8F7FF]" />
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundImage:
+              "linear-gradient(135deg, var(--eh-surface-raised), var(--eh-surface) 55%, var(--eh-background))",
+          }}
+        />
 
         <div
           className="absolute inset-0 opacity-[0.035]"
           style={{
             backgroundImage: `
-              linear-gradient(#29258F 1px, transparent 1px),
-              linear-gradient(90deg, #29258F 1px, transparent 1px)
+              linear-gradient(var(--eh-accent) 1px, transparent 1px),
+              linear-gradient(90deg, var(--eh-accent) 1px, transparent 1px)
             `,
             backgroundSize: "48px 48px",
           }}
         />
 
-        <div className="absolute -left-40 -top-40 h-[520px] w-[520px] rounded-full bg-[#6C7EEA]/15 blur-3xl" />
+        <div className="absolute -left-40 -top-40 h-[520px] w-[520px] rounded-full blur-3xl" style={{ backgroundColor: "color-mix(in srgb, var(--eh-accent) 15%, transparent)" }} />
 
-        <div className="absolute -right-40 top-10 h-[520px] w-[520px] rounded-full bg-[#38BDF8]/15 blur-3xl" />
+        <div className="absolute -right-40 top-10 h-[520px] w-[520px] rounded-full blur-3xl" style={{ backgroundColor: "color-mix(in srgb, var(--eh-accent) 12%, transparent)" }} />
 
-        <div className="absolute bottom-0 left-1/2 h-72 w-72 -translate-x-1/2 rounded-full bg-[#0EA5A8]/5 blur-3xl" />
+        <div className="absolute bottom-0 left-1/2 h-72 w-72 -translate-x-1/2 rounded-full blur-3xl" style={{ backgroundColor: "color-mix(in srgb, var(--eh-accent) 5%, transparent)" }} />
 
         {/* Left circuit */}
         <svg
-          className="absolute left-[3%] top-[18%] hidden h-56 w-72 text-[#29258F]/10 lg:block"
+          className="absolute left-[3%] top-[18%] hidden h-56 w-72 text-[var(--eh-accent)]/10 lg:block"
           viewBox="0 0 300 220"
           fill="none"
           aria-hidden="true"
@@ -91,7 +97,7 @@ export function CommunitiesSection() {
 
         {/* Right circuit */}
         <svg
-          className="absolute right-[2%] top-[10%] hidden h-64 w-80 text-[#38BDF8]/10 lg:block"
+          className="absolute right-[2%] top-[10%] hidden h-64 w-80 text-[var(--eh-accent)]/10 lg:block"
           viewBox="0 0 320 250"
           fill="none"
           aria-hidden="true"
