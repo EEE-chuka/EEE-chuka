@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import {
   createContext,
   useCallback,
@@ -30,6 +31,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<EngineeringHubTheme>("ocean");
   const [userId, setUserId] = useState<string | null>(null);
   const [isReady, setIsReady] = useState(false);
+  const pathname = usePathname();
 
   useEffect(() => {
     const savedTheme = window.localStorage.getItem(GUEST_THEME_KEY);
@@ -46,6 +48,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
           method: "GET",
           cache: "no-store",
         });
+        if (response.status === 401) {
+          if (active) setUserId(null);
+          return;
+        }
         if (!response.ok) return;
 
         const result = (await response.json()) as {
@@ -69,7 +75,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [pathname]);
 
   useEffect(() => {
     if (!isReady) return;

@@ -27,6 +27,7 @@ export function ThemeSwitcher({ compact = false }: ThemeSwitcherProps) {
 
   return (
     <div
+      role="group"
       aria-label="Choose Engineering Hub theme"
       className={compact ? "flex items-center gap-1" : "grid gap-2 sm:grid-cols-2"}
     >
